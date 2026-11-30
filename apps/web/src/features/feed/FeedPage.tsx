@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { Link, useSearchParams } from "react-router-dom";
 import { isMusicFeedItem, type TimelineItem, type PostView } from "../../api/indexer";
 import { useServices } from "../../api/services";
-import { Button, Empty, Notice, Tabs } from "../../components/ui";
+import { Button, Empty, Notice } from "../../components/ui";
 import { errorMessage } from "../../util/format";
 import { useVault } from "../../vault/context";
 import { Icon } from "../../components/Icon";
@@ -14,7 +14,7 @@ import { BrowserPluginPromo } from "../../components/BrowserPluginPromo";
 import { QuickComposer } from "../../components/QuickComposer";
 import { useProfileName } from "../profile/useProfileName";
 
-type Tab = "all" | "public" | "friends";
+type Tab = "public" | "friends";
 
 export function usePagedPosts<T extends { postId: string } = PostView>(load: (cursor?: string) => Promise<{ items: T[]; nextCursor: string | null }>, deps: unknown[]) {
   const version = useRef(0);
@@ -96,7 +96,7 @@ function FeedPanel({ scope, viewer, active }: { scope: Tab; viewer: string | und
     const timer = window.setInterval(refresh, 3000);
     return () => window.clearInterval(timer);
   }, [active, hasPending, feed.refresh]);
-  return <section hidden={!active} role="tabpanel" id={`feed-${scope}`} aria-label={scope === "all" ? "All posts" : scope === "public" ? "Public" : "Friends"} className="feed-panel">
+  return <section hidden={!active} id={`feed-${scope}`} aria-label={scope === "public" ? "Public posts" : "Friends posts"} className="feed-panel">
     {scope === "friends" && !viewer && <Notice kind="info">Unlock your account to see posts from your friends.</Notice>}
     {feed.error && <Notice kind="error">{feed.error}</Notice>}
     {!indexer.configured && <Empty>Configure an indexer in Settings to load posts.</Empty>}
@@ -113,21 +113,19 @@ export function FeedPage() {
   const status = useVault(s => s.status);
   const viewer = status === "unlocked" ? account : undefined;
   const [params, setParams] = useSearchParams();
-  const guest = !account;
-  const tab: Tab = guest ? "public" : params.get("feed") === "friends" ? "friends" : params.get("feed") === "public" ? "public" : "all";
+  const tab: Tab = params.get("feed") === "friends" ? "friends" : "public";
   const name = useProfileName(account ?? "");
-  const options: Tab[] = guest ? ["public"] : ["all", "public", "friends"];
+  const options: Tab[] = ["public", "friends"];
   const [visited, setVisited] = useState<Tab[]>([tab]);
   useEffect(() => { setVisited(previous => previous.includes(tab) ? previous : [...previous, tab]); }, [tab]);
   const [direction, setDirection] = useState(1);
-  const changeTab = (next: Tab) => { setDirection(options.indexOf(next) > options.indexOf(tab) ? 1 : -1); setParams(next === "all" ? {} : { feed: next }, { replace: true }); };
+  const changeTab = (next: Tab) => { setDirection(options.indexOf(next) > options.indexOf(tab) ? 1 : -1); setParams(next === "public" ? {} : { feed: next }, { replace: true }); };
   const swipe = useSwipeTabs(direction => { const next = options[options.indexOf(tab) + direction]; if (next) changeTab(next); });
   return <div className="page feed-page">
     <h1 className="visually-hidden">Feed</h1>
-    <Link to="/compose" className="btn btn-primary mobile-compose" aria-label="New post"><Icon name="plus"/></Link>
+    <Link to={tab === "friends" ? "/compose?audience=friends" : "/compose"} className="btn btn-primary mobile-compose" aria-label="New post"><Icon name="plus"/></Link>
     <BrowserPluginPromo variant="inline"/>
-    <div className="feed-tabs"><Tabs<Tab> value={tab} label="Feed scope" onChange={changeTab} options={options.map(value => ({ value, label: value === "all" ? "All posts" : value === "public" ? <><Icon name="globe" size={17}/> Public</> : <><Icon name="lock" size={17}/> Friends</> }))} /><span className="feed-sort">Most recent</span></div>
-    <QuickComposer account={account} name={name}/>
+    <QuickComposer account={account} name={name} audience={tab === "friends" ? "friends" : "public"}/>
     <div className="feed-panels" style={{ "--feed-enter": `${direction * 12}px` } as CSSProperties} {...swipe} key={viewer ?? "locked"}>
       {options.filter(scope => visited.includes(scope) || scope === tab).map(scope => <FeedPanel key={scope} scope={scope} viewer={viewer} active={tab === scope}/>)}
     </div>

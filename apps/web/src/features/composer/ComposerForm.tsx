@@ -1,18 +1,19 @@
 import { QuotePreview } from "../feed/QuotePreview";
 import { markdownText } from "../../util/markdownText";
 import { ZoomableImage } from "../../components/ZoomableImage";
-import { MediaCapture, type CapturedMedia, type ClipKind } from "../media/MediaCapture";
+import { MediaCapture, readRecording, type CapturedMedia, type ClipKind } from "../media/MediaCapture";
+import { ClipPlayer } from "../media/ClipPlayer";
+import { uploadKind } from "./uploadSelection";
 import { prepareClip, prepareVideoClip } from "../media/clipArchive";
 import { uploadHostedRecording } from "../media/hostedRecording";
 import { isClipLocation } from "@osp/sdk";
 import { createVideoPoster } from "../media/videoPoster";
-import { AttachmentDialog } from "./AttachmentDialog";
 import { GroupPicker } from "./GroupPicker";
 import { AccountPicker } from "../library/AccountPicker";
 import { prepareArchivedPhoto } from "./archivePhoto";
 /** Text + audience + optional media reference, ending in an explicit confirmation dialog. */
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AUDIENCE, LIMITS, POST_TEXT_MAX_CHARACTERS, voiceStorageUnits, validatePoll, PHOTO_MAX_BYTES, HOSTED_MEDIA_DEFAULT_MAX_BYTES, PHOTO_BLOCK_BYTES, PHOTO_RATES, photoCost, requirePhotoLibrary } from "@osp/sdk";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { AUDIENCE, LIMITS, POST_TEXT_MAX_CHARACTERS, voiceStorageUnits, validatePoll, PHOTO_MAX_BYTES, HOSTED_MEDIA_DEFAULT_MAX_BYTES, HOSTED_FILE_MAX_BYTES, MUSIC_MAX_BYTES, VOICE_MAX_BYTES, photoCost, requirePhotoLibrary } from "@osp/sdk";
 import { usesExternalMedia } from "../../api/mediaStorage";
 import { Button, ConfirmDialog, Field, Notice } from "../../components/ui";
 import { errorMessage } from "../../util/format";
@@ -43,6 +44,7 @@ export interface ComposerFormProps {
   replyTo?: string;
   edit?: DraftRecord["edit"] & { text: string; audience: number; media?: MediaAttachment[] };
   initialMode?: "post" | ClipKind;
+  initialFiles?: File[];
   defaultAudience?: number;
   selectedAccounts?: string[];
   collectionId?: string;
@@ -53,13 +55,16 @@ export interface ComposerFormProps {
   onCancel?: () => void;
 }
 
-export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, replyGuard, edit, initialMode = "post", defaultAudience = AUDIENCE.EVERYONE, selectedAccounts = [], collectionId: fixedCollectionId, galleryOnly = false, audienceLocked = false, compact = false, onSubmitted, onCancel }: ComposerFormProps) {
+export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, replyGuard, edit, initialMode = "post", initialFiles, defaultAudience = AUDIENCE.EVERYONE, selectedAccounts = [], collectionId: fixedCollectionId, galleryOnly = false, audienceLocked = false, compact = false, onSubmitted, onCancel }: ComposerFormProps) {
   const account = useVault((s) => s.account) ?? "";
   const session = useVault(s => s.session), vault = useVaultStore();
   const { resolved, protocol } = useServices();
-  const photoInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadController = useRef<AbortController | undefined>(undefined);
+  const initialSelectionStarted = useRef(false);
+  const recordMenu = useRef<HTMLDetailsElement>(null);
+  const formattingId = useId();
+  const [formattingVisible, setFormattingVisible] = useState(false);
   const previews = useRef(new Map<string,string>());
   const [uploadStatus,setUploadStatus] = useState("");
   const [fileReadFailed,setFileReadFailed] = useState(false);
@@ -75,24 +80,18 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
   const collectionId = fixedCollectionId ?? draft?.collectionId ?? (groupAudience ? chosenGroup || undefined : undefined);
   const needsGroup = groupAudience && !collectionId;
   const [selected,setSelected] = useState(draft?.selectedAccounts ?? selectedAccounts);
-  const photoLimit = useRef(PHOTO_MAX_BYTES);
-  const [tool, setTool] = useState<"photo">();
   const [quote, setQuote] = useState(draft?.quote ?? initialQuote);
   const [alsoPost,setAlsoPost] = useState(!galleryOnly);
   const [media, setMedia] = useState<MediaAttachment[]>(draft?.media?.map(m => ({ ...m, contentHash: bytesOf(m.contentHash) })) ?? edit?.media ?? []);
-  const [chosenMode, setMode] = useState<"post" | ClipKind>(initialMode);
-  const [captured, setCaptured] = useState<CapturedMedia>();
+  const [recordingKind, setRecordingKind] = useState<ClipKind | undefined>(initialMode === "post" ? undefined : initialMode);
   const [capturing, setCapturing] = useState(false);
-  const clip = media.find(m => isClipLocation(m.url));
-  const mode = clip ? (clip.mime.startsWith("video/") ? "video" : "voice") : chosenMode;
-  const needsClip = mode !== "post" && !clip;
   const [attaching, setAttaching] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [confirm, setConfirm] = useState<DraftRecord | undefined>();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => () => { uploadController.current?.abort(); for (const url of previews.current.values()) URL.revokeObjectURL(url); previews.current.clear(); },[session]);
-  useEffect(() => { if (!session) { setMedia([]); setCaptured(undefined); setConfirm(undefined); } },[session]);
+  useEffect(() => { setAttaching(false); setUploadStatus(""); if (!session) { setMedia([]); setRecordingKind(undefined); setConfirm(undefined); } },[session]);
 
   useEffect(() => {
     if (draft) {
@@ -121,69 +120,73 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
   const remaining = pollEnabled ? 500 - text.length : hosted ? POST_TEXT_MAX_CHARACTERS - text.length : LIMITS.maxEnvelopeBytes - bytes;
   const tooLong = remaining < 0;
 
-  const addPhotos = async (files: File[]) => {
-    if (!session || !protocol || !resolved.deployment || attaching || !files.length) return;
-    if (media.length + files.length > LIMITS.maxMediaRefs) { setError(`Choose at most ${LIMITS.maxMediaRefs - media.length} more photos.`); return; }
+  const addUploads = async (files: File[], recording?: CapturedMedia) => {
+    if (!can.ok || busy || !session || !protocol || !resolved.deployment || uploadController.current || !files.length) return;
+    if (media.length + files.length > LIMITS.maxMediaRefs) { setError(`Choose at most ${LIMITS.maxMediaRefs - media.length} more attachments.`); return; }
     const controller = new AbortController(); uploadController.current = controller;
+    const check = () => { if (controller.signal.aborted || vault.getState().session !== session) throw Error("Upload cancelled."); };
     setAttaching(true); setError(undefined); setFileReadFailed(false);
     try {
-      await requirePhotoLibrary(protocol);
+      // Validate every selection before starting a mixed-file upload.
+      const kinds = files.map(uploadKind);
+      if (galleryOnly && kinds.some(kind => kind !== "image")) throw Error("Choose images for your photo library.");
       for (let i = 0; i < files.length; i++) {
-        setUploadStatus(`Preparing photo ${i + 1} of ${files.length}…`);
-        const bytes = await preparePhoto(files[i]!, controller.signal, (hosted ? HOSTED_MEDIA_DEFAULT_MAX_BYTES : photoLimit.current) - (encrypted ? 16 : 0));
-        if (controller.signal.aborted || vault.getState().session !== session) return;
-        setUploadStatus(`${encrypted ? "Encrypting" : "Preparing"} photo ${i + 1} of ${files.length}…`);
-        const attachment = prepareArchivedPhoto(bytes, protocol, encrypted);
-        if (controller.signal.aborted || vault.getState().session !== session) return;
-        const previous = previews.current.get(attachment.url); if (previous) URL.revokeObjectURL(previous);
-        previews.current.set(attachment.url,URL.createObjectURL(new Blob([new Uint8Array(bytes)],{ type: "image/jpeg" })));
-        setMedia(current => [...current,attachment]);
+        check();
+        const file = files[i]!, kind = kinds[i]!;
+        setUploadStatus(`Preparing attachment ${i + 1} of ${files.length}…`);
+        let item: MediaAttachment, preview: Blob;
+        if (kind === "image") {
+          await requirePhotoLibrary(protocol); check();
+          const bytes = await preparePhoto(file, controller.signal, (hosted ? HOSTED_MEDIA_DEFAULT_MAX_BYTES : PHOTO_MAX_BYTES) - (encrypted ? 16 : 0));
+          check();
+          item = prepareArchivedPhoto(bytes, protocol, encrypted);
+          preview = new Blob([new Uint8Array(bytes)], { type: "image/jpeg" });
+        } else {
+          const value = recording ?? await readRecording(file, controller.signal, kind, hosted ? HOSTED_FILE_MAX_BYTES : kind === "video" ? MUSIC_MAX_BYTES : VOICE_MAX_BYTES, hosted);
+          check();
+          if (hosted) item = await uploadHostedRecording(value, { client: protocol, signer: session.identity.signer, payment: resolved.payment }, session.identity.account, encrypted, check,
+            (received, total) => setUploadStatus(received < total ? `Uploading attachment ${i + 1} of ${files.length} · ${Math.round(received / total * 100)}%` : "Finishing upload…"), controller.signal);
+          else {
+            const bytes = new Uint8Array(await value.file.arrayBuffer()); check();
+            const source = { bytes, mime: value.mime, durationMs: value.durationMs };
+            item = kind === "video" ? await prepareVideoClip(source, protocol, encrypted) : prepareClip(source, kind, protocol, encrypted);
+          }
+          check();
+          if (kind === "video") {
+            const poster = await createVideoPoster(value.file, controller.signal); check();
+            if (poster) {
+              const photo = prepareArchivedPhoto(poster, protocol, encrypted);
+              item.videoPoster = { ...photo, contentHash: toBase64url(photo.contentHash) };
+            }
+          }
+          preview = value.file;
+        }
+        check();
+        const previous = previews.current.get(item.url); if (previous) URL.revokeObjectURL(previous);
+        previews.current.set(item.url, URL.createObjectURL(preview));
+        setMedia(items => [...items, item]);
       }
-    } catch (error) { if (!controller.signal.aborted) { setError(errorMessage(error)); setFileReadFailed(error instanceof PhotoReadError); } }
-    finally { setAttaching(false); setUploadStatus(""); }
+      if (recording) setRecordingKind(undefined);
+    } catch (error) {
+      if (!controller.signal.aborted && vault.getState().session === session) { setError(errorMessage(error)); setFileReadFailed(error instanceof PhotoReadError); }
+    } finally {
+      if (uploadController.current === controller) {
+        uploadController.current = undefined;
+        setAttaching(false); setUploadStatus("");
+      }
+    }
   };
+  // Defer until after StrictMode's setup/cleanup probe so a selection uploads once.
+  useEffect(() => {
+    if (!initialFiles?.length || !can.ok || !session || !protocol || !resolved.deployment || initialSelectionStarted.current) return;
+    const timer = window.setTimeout(() => { initialSelectionStarted.current = true; void addUploads(initialFiles); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [initialFiles, can.ok, session, protocol, resolved.deployment]);
+
   const removeMedia = (index: number) => {
     const item = media[index], preview = item && previews.current.get(item.url);
     if (preview) { URL.revokeObjectURL(preview); previews.current.delete(item!.url); }
     setMedia(list => list.filter((_,i) => i !== index));
-  };
-
-  const addClip = async (value: CapturedMedia | undefined) => {
-    if (!value) {
-      setCaptured(undefined);
-      setMedia(items => items.filter(m => !isClipLocation(m.url)));
-      return;
-    }
-    if (mode === "post" || !session || !protocol || attaching) return;
-    const controller = new AbortController();
-    uploadController.current = controller;
-    setAttaching(true);
-    setError(undefined);
-    try {
-      const check = () => { if (controller.signal.aborted || vault.getState().session !== session) throw Error("Upload cancelled."); };
-      let item: MediaAttachment;
-      if (hosted) item = await uploadHostedRecording(value, { client: protocol, signer: session.identity.signer, payment: resolved.payment }, session.identity.account, encrypted, check,
-        (received, total) => setUploadStatus(received < total ? `Uploading recording · ${Math.round(received / total * 100)}%` : "Finishing recording upload…"), controller.signal);
-      else {
-        const bytes = new Uint8Array(await value.file.arrayBuffer()); check();
-        const source = { bytes, mime: value.mime, durationMs: value.durationMs };
-        item = mode === "video" ? await prepareVideoClip(source, protocol, encrypted) : prepareClip(source, mode, protocol, encrypted);
-      }
-      if (mode === "video") {
-        const poster = await createVideoPoster(value.file, controller.signal);
-        if (poster && !controller.signal.aborted) {
-          const photo = prepareArchivedPhoto(poster, protocol, encrypted);
-          item.videoPoster = { ...photo, contentHash: toBase64url(photo.contentHash) };
-        }
-      }
-      if (controller.signal.aborted || vault.getState().session !== session) return;
-      setMedia(items => [...items.filter(m => !isClipLocation(m.url)), item]);
-      setCaptured(value);
-    } catch (e) {
-      if (!controller.signal.aborted) setError(errorMessage(e));
-    } finally {
-      if (!controller.signal.aborted) { setAttaching(false); setUploadStatus(""); }
-    }
   };
 
   const prepare = async () => {
@@ -192,9 +195,9 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
       setError(can.reason);
       return;
     }
-    if (attaching || capturing || needsClip || needsGroup) return;
+    if (attaching || capturing || needsGroup) return;
     if ((galleryOnly || text.trim().length === 0) && !media.length && !quote) {
-      setError(galleryOnly ? "Add a photo first." : "Write something or add a photo first.");
+      setError(galleryOnly ? "Add a photo first." : "Write something or upload a file first.");
       return;
     }
     setBusy(true);
@@ -234,7 +237,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
       setPollEnabled(false);
       setPollOptions(["", ""]);
       setMedia([]);
-      setCaptured(undefined);
+      setRecordingKind(undefined);
       for (const url of previews.current.values()) URL.revokeObjectURL(url); previews.current.clear();
       onSubmitted?.(accepted);
     } catch (e) {
@@ -266,81 +269,64 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
         <option value={AUDIENCE.EVERYONE}>Public</option><option value={AUDIENCE.FRIENDS}>Friends</option><option value={AUDIENCE.CUSTOM}>Private · selected people</option>
         {(collectionId || (!galleryOnly && !replyTo && !edit && !draft?.edit)) && <option value="group">Group</option>}
       </select>}</Field></div>
-      {!galleryOnly && !edit && !draft?.edit && <div className="composer-modes" role="group" aria-label={replyTo ? "Reply format" : "Post format"}>
-        {(["post", "voice", ...(replyTo ? [] : ["video"])] as Array<"post" | ClipKind>).map(kind =>
-          <Button key={kind} aria-pressed={kind === mode} disabled={attaching || capturing || busy || !!pollEnabled || media.length > 0} variant={kind === mode ? "primary" : "ghost"} onClick={() => { setMode(kind); setError(undefined); }}>
-            <Icon name={kind === "video" ? "camera" : kind === "voice" ? "mic" : "edit"} size={17}/>{kind === "video" ? "Video" : kind === "voice" ? "Voice" : replyTo ? "Text" : "Post"}
-          </Button>)}
-      </div>}
+      <div className="composer-modes">
+        {!galleryOnly && !edit && !draft?.edit && <details ref={recordMenu} className="composer-record-menu" onKeyDown={event => { if (event.key === "Escape" && recordMenu.current) { recordMenu.current.open = false; recordMenu.current.querySelector("summary")?.focus(); } }}>
+          <summary className="btn btn-ghost" aria-label="Record audio or video"><Icon name="mic" size={17}/>Record<Icon name="chevron" size={14}/></summary>
+          <div className="composer-record-options" role="group" aria-label="Recording options">
+            {(["voice", "video"] as ClipKind[]).map(kind => <Button key={kind} variant="ghost" disabled={attaching || capturing || busy || needsGroup || !can.ok || media.length >= LIMITS.maxMediaRefs} onClick={() => { setRecordingKind(kind); setError(undefined); if (recordMenu.current) recordMenu.current.open = false; }}><Icon name={kind === "voice" ? "mic" : "camera"} size={18}/>{kind === "voice" ? "Audio" : "Video"}</Button>)}
+          </div>
+        </details>}
+        <Button variant="ghost" className="composer-format-toggle" aria-label="Formatting options" title="Formatting options" aria-expanded={formattingVisible} aria-controls={formattingId} onClick={() => setFormattingVisible(value => !value)}><Icon name="chevron" size={18}/></Button>
+      </div>
       </div></div>
       {groupAudience && !fixedCollectionId && !draft?.collectionId && <GroupPicker value={chosenGroup} onChange={setChosenGroup} disabled={attaching || busy || capturing || media.length > 0}/>}
       {audience === AUDIENCE.CUSTOM && !groupAudience && !audienceLocked && !replyGuard && !draft?.replyGuard && !collectionId && !draft?.collectionId && <AccountPicker value={selected} onChange={setSelected} disabled={busy || !!draft?.publication}/>}
       {collectionId && <p className="hint">Only current group members receive this post. Membership is checked again before publishing.</p>}
       {galleryOnly && !edit && <label className="gallery-also-post"><input type="checkbox" checked={alsoPost} onChange={e=>setAlsoPost(e.target.checked)}/>Also share as a post</label>}
       {media.length > 0 && <p className="hint">Remove attachments before changing who can see this post.</p>}
-      {mode !== "post" && <div className="clip-compose">
-        <p className="hint">{hosted ? mode === "video" ? "Full-length videos · MP4 or WebM · up to 2 GiB · included in free usage" : "Record or upload audio and podcasts · no duration limit · up to 2 GiB · included in free usage" : mode === "video" ? `10–30 seconds · MP4 or WebM · up to 10 MiB · ${tokenFree ? "included in free usage" : `100 ${currency} per upload`}` : tokenFree ? "Up to 2 minutes · included in free usage" : "Up to 2 minutes · 1 usage unit per 32 KiB"}</p>
-        {clip?.videoPoster && <p className="hint">{tokenFree ? "Video preview ready." : "Video preview ready · 1 photo usage unit from your free/regenerating OSAT capacity."}</p>}
-        {clip && captured && captured.file.size > clip.size && <span className="hint">Lossless transfer: {(clip.size / 1024).toFixed(0)} KiB transferred · {(captured.file.size / 1024).toFixed(0)} KiB original</span>}
-        {clip && !captured ? <div className="row"><span>{mode === "video" ? "Attached video" : "Attached voice recording"} · {(clip.size / 1024).toFixed(0)} KiB</span><Button onClick={() => void addClip(undefined)}>Remove attachment</Button></div> :
-          <MediaCapture key={`${account}:${session ? "open" : "locked"}:${mode}`} kind={mode} hosted={hosted} value={captured} onChange={value => void addClip(value)} onBusyChange={setCapturing} disabled={!can.ok || needsGroup || attaching || busy}/>}
+      {recordingKind && <div className="clip-compose">
+        <div className="row row-between"><strong>{recordingKind === "video" ? "Record video" : "Record audio"}</strong><Button variant="ghost" disabled={attaching || capturing} aria-label="Close recording" onClick={() => setRecordingKind(undefined)}><Icon name="close" size={18}/></Button></div>
+        <MediaCapture key={`${account}:${session ? "open" : "locked"}:${recordingKind}`} kind={recordingKind} hosted={hosted} recordingOnly onChange={value => { if (value) void addUploads([value.file], value); }} onBusyChange={setCapturing} disabled={!can.ok || needsGroup || attaching || busy}/>
       </div>}
       <div className="composer-content">
       <Field label={pollEnabled ? "Your poll question" : edit ? "Edit your post" : replyTo ? "Your reply" : <span className="visually-hidden">Write a post</span>} hint={hosted || pollEnabled ? tooLong ? `${(-remaining).toLocaleString()} characters over the limit` : `${remaining.toLocaleString()} characters left` : tooLong ? `${-remaining} bytes over the limit` : `${remaining} bytes left`}>
         {id => <RichPostEditor id={id} account={account} value={text} onValueChange={setText}
           maxLength={pollEnabled ? 500 : hosted ? POST_TEXT_MAX_CHARACTERS : LIMITS.maxEnvelopeBytes} invalid={tooLong}
           label={pollEnabled ? "Your poll question" : edit ? "Edit your post" : replyTo ? "Your reply" : "Write a post"}
-          placeholder={pollEnabled ? "Ask a question…" : mode !== "post" ? "Add a caption (optional)…" : replyTo ? "Write a reply…" : "Write a post…"}
-          required={!galleryOnly && !media.length && !quote}/>}
+          placeholder={pollEnabled ? "Ask a question…" : replyTo ? "Write a reply…" : "Write a post…"}
+          formattingVisible={formattingVisible} formattingId={formattingId} required={!galleryOnly && !media.length && !quote}/>}
       </Field>
       </div>
+      <details className="composer-privacy"><summary><Icon name={encrypted ? "lock" : "globe"} size={16}/>{encrypted ? collectionId || groupAudience ? "Only group members can read this post." : audience === AUDIENCE.CUSTOM ? "Only selected people can read this post." : "Only your friends can read this post." : "Anyone can read this post."}</summary><p>{audience === AUDIENCE.CUSTOM ? "Encrypted for selected accounts. Removing access creates a new version; earlier copies and keys cannot be taken back." : encrypted ? friendsExplanation : everyoneExplanation}</p></details>
+      <div className="composer-tools">
+        <Button disabled={attaching || capturing || busy || needsGroup || !can.ok || media.length >= LIMITS.maxMediaRefs} onClick={() => fileInput.current?.click()}><Icon name="upload" size={18}/>Upload</Button>
+        {!galleryOnly && !collectionId && !edit && !draft?.edit && !replyTo && <Button variant={pollEnabled ? "primary" : "default"} disabled={encrypted || busy || attaching || capturing || !!draft?.publication} aria-pressed={pollEnabled} onClick={() => setPollEnabled(v => !v)}><Icon name="poll" size={18}/>Poll</Button>}
+        <Button className="composer-submit" type="submit" variant="primary" busy={busy} disabled={attaching || capturing || needsGroup || !ready || !can.ok || tooLong || ((galleryOnly || text.trim().length === 0) && !media.length && !quote)}>Post</Button>
+        {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
+      </div>
       {quote && <div className="composer-quote"><QuotePreview quote={quote}/>{!edit && !draft?.edit && <Button variant="ghost" onClick={() => setQuote(undefined)}><Icon name="close" size={16}/>Remove shared post</Button>}</div>}
-      {mode === "post" && <div className="composer-tools">
-        <Button disabled={attaching || needsGroup || !can.ok || media.length >= LIMITS.maxMediaRefs} onClick={() => hosted ? photoInput.current?.click() : setTool("photo")}><Icon name="photo" size={18}/>Add photos</Button>
-      {!galleryOnly && !collectionId && !edit && !draft?.edit && !replyTo && <Button variant={pollEnabled ? "primary" : "default"} disabled={encrypted || busy || !!draft?.publication} aria-pressed={pollEnabled} onClick={() => setPollEnabled(v => !v)}><Icon name="poll" size={18}/>{pollEnabled ? "Remove poll" : "Add poll"}</Button>}
-      </div>}
       {pollEnabled && <fieldset className="poll-editor"><legend>Poll answers</legend>
         <p className="hint">Use the post text as your question. Answers are public. Answering adds participation, not an upvote. The question and answers cannot be edited after publishing.</p>
-        {pollOptions.map((option, i) => <div className="row" key={i}><Field label={`Answer ${i + 1}`}>{id => <RichPostEditor id={id} account={account} value={option} maxLength={120} compact label={`Answer ${i + 1}`} placeholder="Write an answer…" required onValueChange={value => setPollOptions(items => items.map((v,j) => j === i ? value : v))}/>}</Field>
+        {pollOptions.map((option, i) => <div className="row" key={i}><Field label={`Answer ${i + 1}`}>{id => <RichPostEditor id={id} account={account} value={option} maxLength={120} compact formattingVisible={formattingVisible} label={`Answer ${i + 1}`} placeholder="Write an answer…" required onValueChange={value => setPollOptions(items => items.map((v,j) => j === i ? value : v))}/>}</Field>
           <Button variant="ghost" disabled={pollOptions.length <= 2} onClick={() => setPollOptions(items => items.filter((_, j) => j !== i))}>Remove answer {i + 1}</Button></div>)}
         <Button disabled={pollOptions.length >= 8} onClick={() => setPollOptions(items => [...items, ""])}>Add answer</Button>
         <Field label="Poll duration">{id => <select id={id} value={pollHours} disabled={!!draft?.poll} onChange={e => setPollHours(Number(e.target.value))}><option value={1}>1 hour</option><option value={24}>1 day</option><option value={72}>3 days</option><option value={168}>7 days</option></select>}</Field>
       </fieldset>}
-      <details className="composer-privacy"><summary><Icon name={encrypted ? "lock" : "globe"} size={16}/>{encrypted ? collectionId || groupAudience ? "Only group members can read this post." : audience === AUDIENCE.CUSTOM ? "Only selected people can read this post." : "Only your friends can read this post." : "Anyone can read this post."}</summary><p>{audience === AUDIENCE.CUSTOM ? "Encrypted for selected accounts. Removing access creates a new version; earlier copies and keys cannot be taken back." : encrypted ? friendsExplanation : everyoneExplanation}</p></details>
       <div className={fileReadFailed || uploadStatus ? "photo-tools" : undefined}>
 
-        <input ref={photoInput} className="visually-hidden" type="file" accept="image/*" multiple aria-label="Choose photos" disabled={attaching || !can.ok} onChange={e => { const input = e.currentTarget; const files = Array.from(input.files ?? []); void addPhotos(files).finally(() => { input.value = ""; }); }}/>
-        <input ref={fileInput} className="visually-hidden" type="file" multiple aria-label="Choose photo files" disabled={attaching || !can.ok} onChange={e => { const input = e.currentTarget; const files = Array.from(input.files ?? []); void addPhotos(files).finally(() => { input.value = ""; }); }}/>
+        <input ref={fileInput} className="visually-hidden" tabIndex={-1} type="file" accept={galleryOnly ? "image/*" : "image/*,video/*,audio/*"} multiple aria-label="Choose post attachments" disabled={attaching || capturing || busy || !can.ok} onChange={e => { const input = e.currentTarget; const files = Array.from(input.files ?? []); input.value = ""; void addUploads(files); }}/>
         {fileReadFailed && <Button variant="ghost" disabled={attaching || !can.ok} onClick={() => fileInput.current?.click()}>Choose from files</Button>}
         {uploadStatus && <span role="status">{uploadStatus}</span>}
-        {attaching && uploadStatus && <Button variant="ghost" onClick={() => { uploadController.current?.abort(); setAttaching(false); setUploadStatus(""); }}>Cancel upload</Button>}
+        {attaching && uploadStatus && <Button variant="ghost" onClick={() => { uploadController.current?.abort(); uploadController.current = undefined; setAttaching(false); setUploadStatus(""); }}>Cancel upload</Button>}
 
       </div>
-      {media.length > 0 && <div className="composer-photos">{media.map((m,i) => isClipLocation(m.url) ? null : <div className="composer-photo" key={`${m.url}:${i}`}>
-        {previews.current.has(m.url) ? <div className="ipfs-photo"><ZoomableImage src={previews.current.get(m.url)} alt={m.altText || "Attached photo"}/></div> : (m.url.startsWith("ipfs://") || m.url.startsWith("osp-photo://")) ? <MediaPhoto location={m.url} hash={toBase64url(m.contentHash)} mime={m.mime} encryption={m.encryption} alt={m.altText}/> : <span className="mono">{m.url}</span>}
+      {media.length > 0 && <div className="composer-photos">{media.map((m,i) => <div className="composer-photo" key={`${m.url}:${i}`}>
+        {isClipLocation(m.url) ? previews.current.has(m.url) ? m.mime.startsWith("video/") ? <video controls playsInline preload="metadata" src={previews.current.get(m.url)} aria-label="Attached video"/> : <audio controls preload="metadata" src={previews.current.get(m.url)} aria-label="Attached audio"/> : <ClipPlayer media={m}/> : previews.current.has(m.url) ? <div className="ipfs-photo"><ZoomableImage src={previews.current.get(m.url)} alt={m.altText || "Attached photo"}/></div> : (m.url.startsWith("ipfs://") || m.url.startsWith("osp-photo://")) ? <MediaPhoto location={m.url} hash={toBase64url(m.contentHash)} mime={m.mime} encryption={m.encryption} alt={m.altText}/> : <span className="mono">{m.url}</span>}
         <Field label={`Attachment ${i + 1} description (optional)`}>{id => <input id={id} value={m.altText ?? ""} maxLength={160} onChange={e => setMedia(list => list.map((item,j) => j === i ? { ...item,altText: e.target.value } : item))}/>}</Field>
-        <Button variant="ghost" onClick={() => removeMedia(i)}>Remove attachment {i + 1}</Button>
+        <Button variant="ghost" disabled={attaching || capturing || busy} onClick={() => removeMedia(i)}>Remove attachment {i + 1}</Button>
       </div>)}</div>}
-      {tool === "photo" && !hosted && <AttachmentDialog title="Photo size budget" onClose={() => setTool(undefined)}>
-        <p className="hint">{tokenFree ? "Choose the maximum image size to upload." : "Choose a maximum per photo. Storage uses free capacity first, then regenerating OSAT capacity. You'll see the actual cost before publishing."}</p>
-        <div className="photo-budget-options">{PHOTO_RATES.map(units => <Button key={units} onClick={() => {
-          photoLimit.current = units * PHOTO_BLOCK_BYTES;
-          setTool(undefined);
-          photoInput.current?.click();
-        }}><strong>Up to {units * PHOTO_BLOCK_BYTES / 1024} KiB</strong>{!tokenFree && <small>{units} usage {units === 1 ? "unit" : "units"}</small>}</Button>)}</div>
-      </AttachmentDialog>}
       {error && <Notice kind="error">{error}</Notice>}
       {!can.ok && <Notice kind="warning">{can.reason}</Notice>}
-      <div className="row">
-        <Button type="submit" variant="primary" busy={busy} disabled={attaching || capturing || needsClip || needsGroup || !ready || !can.ok || tooLong || ((galleryOnly || text.trim().length === 0) && !media.length && !quote)}>
-          {edit ? "Review edit" : replyTo ? "Review reply" : "Review and publish"}
-        </Button>
-        {onCancel && (
-          <Button variant="ghost" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-      </div>
       <ConfirmDialog
         open={confirm !== undefined}
         title={edit ? "Publish this edit?" : replyTo ? "Publish this reply?" : "Publish this post?"}

@@ -1,16 +1,20 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useRef } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { Avatar, Icon } from "./Icon";
 import { PublicJoinPrompt } from "./PublicJoinPrompt";
+import { stageUploads } from "../features/composer/uploadSelection";
 
-export function QuickComposer({ account, name }: { account?: string; name?: string }) {
-  const [audience, setAudience] = useState("public");
+export function QuickComposer({ account, name, audience = "public" }: { account?: string; name?: string; audience?: "public" | "friends" }) {
+  const navigate = useNavigate(), input = useRef<HTMLInputElement>(null);
   const to = `/compose?audience=${audience}`;
   if (!account) return <PublicJoinPrompt/>;
   return <div className="quick-composer">
     <Avatar account={account ?? ""} name={name}/>
     <Link className="compose-prompt" to={to}>What’s happening?</Link>
-    <select aria-label="New post audience" value={audience} onChange={event => setAudience(event.target.value)}><option value="public">Public</option><option value="friends">Friends</option></select>
-    <Link className="btn btn-primary" to={to}><Icon name="plus" size={18}/><span>Post</span></Link>
+    <button type="button" className="quick-upload" aria-label="Upload image, video, or audio" onClick={() => input.current?.click()}><Icon name="upload" size={23}/><span>Upload</span></button>
+    <input ref={input} type="file" className="visually-hidden" tabIndex={-1} accept="image/*,video/*,audio/*" multiple aria-label="Choose post attachments" onChange={event => {
+      const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = "";
+      if (files.length) navigate(`${to}&upload=${stageUploads(files)}`);
+    }}/>
   </div>;
 }
