@@ -15,7 +15,7 @@ import { findMentionQuery } from "./mentionText";
 import { emptyRichDocument, richEditorExtensions, safeEditorLink } from "./richEditorSchema";
 import { cleanPastedHtml } from "./richPaste";
 
-interface Props { id: string; account?: string; value: string; onValueChange: (value: string) => void; maxLength: number; label: string; placeholder: string; disabled?: boolean; required?: boolean; invalid?: boolean; compact?: boolean }
+interface Props { id: string; account?: string; value: string; onValueChange: (value: string) => void; maxLength: number; label: string; placeholder: string; disabled?: boolean; required?: boolean; invalid?: boolean; compact?: boolean; formattingVisible?: boolean; formattingId?: string }
 interface Person { account: string; name: string }
 type Query = { from: number; to: number; text: string };
 export function RichPostEditor(props: Props) {
@@ -141,13 +141,13 @@ export function RichPostEditor(props: Props) {
     ["Code", "</>", editor.isActive("code"), () => editor.chain().focus().toggleCode().run()],
   ] as const : [];
   return <div ref={host} className={`rich-post-editor mention-editor${props.compact ? " rich-post-compact" : ""}`} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as globalThis.Node | null)) setQuery(undefined); }}>
-    <div className="markdown-toolbar" role="group" aria-label="Post formatting">
+    <div id={props.formattingId} hidden={props.formattingVisible === false} className="markdown-toolbar" role="group" aria-label="Post formatting">
       {buttons.filter(([label]) => !props.compact || ["Bold", "Italic", "Code"].includes(label)).map(([label,glyph,pressed,command]) => <button key={label} type="button" aria-label={label} title={label} aria-pressed={pressed} disabled={props.disabled} onMouseDown={e => e.preventDefault()} onClick={() => run(command)}>{label === "Bold" ? <strong>{glyph}</strong> : label === "Italic" ? <em>{glyph}</em> : glyph}</button>)}
       <button type="button" aria-label="Link" title="Link" aria-pressed={editor?.isActive("link") ?? false} disabled={props.disabled} onMouseDown={e => e.preventDefault()} onClick={() => { setLink(String(editor?.getAttributes("link").href ?? "")); setLinkError(""); setQuery(undefined); }}>Link</button>
       <button type="button" aria-label="Undo" title="Undo" disabled={props.disabled || !editor?.can().undo()} onMouseDown={e => e.preventDefault()} onClick={() => run(() => { editor?.chain().focus().undo().run(); })}>↶</button>
       <button type="button" aria-label="Redo" title="Redo" disabled={props.disabled || !editor?.can().redo()} onMouseDown={e => e.preventDefault()} onClick={() => run(() => { editor?.chain().focus().redo().run(); })}>↷</button>
     </div>
-    {link !== undefined && <div className="editor-link-tools"><label>Link URL<input type="url" value={link} placeholder="https://…" onChange={event => setLink(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); applyLink(); } if (event.key === "Escape") { event.preventDefault(); setLink(undefined); } }}/></label><button type="button" className="btn" onClick={applyLink}>Apply</button><button type="button" className="btn btn-ghost" onClick={() => setLink(undefined)}>Cancel link</button>{linkError && <p role="status">{linkError}</p>}</div>}
+    {link !== undefined && props.formattingVisible !== false && <div className="editor-link-tools"><label>Link URL<input type="url" value={link} placeholder="https://…" onChange={event => setLink(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); applyLink(); } if (event.key === "Escape") { event.preventDefault(); setLink(undefined); } }}/></label><button type="button" className="btn" onClick={applyLink}>Apply</button><button type="button" className="btn btn-ghost" onClick={() => setLink(undefined)}>Cancel link</button>{linkError && <p role="status">{linkError}</p>}</div>}
     <EditorContent editor={editor}/>
     {error && <p className="hint" role="status">{error}</p>}
     {query && <div className="mention-dropdown" data-placement={above ? "above" : "below"}>

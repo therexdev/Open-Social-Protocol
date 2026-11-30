@@ -65,7 +65,7 @@ async function render(audience: number) {
   await act(async () => {
     setPostText(textarea, "A post to test publishing");
   });
-  await click("Review and publish");
+  await click("Post");
   return { textarea, onSubmitted };
 }
 
@@ -90,8 +90,8 @@ describe("ComposerForm publish confirmation", () => {
     const textarea = richInput();
     expect(textarea.getAttribute("data-max-characters")).toBe("100000"); expect(textarea.textContent!.length).toBeGreaterThan(50000);
     expect(container.textContent).toContain("characters left");
-    expect(button("Review and publish").disabled).toBe(false);
-    await click("Review and publish"); await click("Publish to Everyone");
+    expect(button("Post").disabled).toBe(false);
+    await click("Post"); await click("Publish to Everyone");
     expect(transport.start.mock.calls[0]![0].draft.text).toBe(text);
   });
   it.each([[AUDIENCE.EVERYONE, "Everyone"], [AUDIENCE.FRIENDS, "Friends"]] as const)("publishes to %s exactly once after local saving, without waiting for network confirmation", async (audience, label) => {
@@ -142,7 +142,7 @@ it("preserves the poll definition through review and background publishing", asy
   transport.start.mockImplementation(async (r: PublishRequest) => r.draft);
   await act(async () => root.render(<ComposerForm draft={draft}/>));
   expect(container.textContent).toContain("Poll answers");
-  await click("Review and publish");
+  await click("Post");
   expect(container.querySelector("dialog")?.textContent).toContain("First");
   await click("Publish to Everyone");
   expect(transport.start.mock.calls[0]![0].draft.poll).toEqual(poll);
@@ -156,7 +156,7 @@ it.each([AUDIENCE.EVERYONE, AUDIENCE.FRIENDS])("preserves a saved mention target
   transport.start.mockImplementation(async (r: PublishRequest) => r.draft);
   await act(async () => root.render(<MemoryRouter><ComposerForm draft={draft}/></MemoryRouter>));
   expect(richInput().textContent).toBe("Hello @Alex Kim!");
-  await click("Review and publish");
+  await click("Post");
   expect(container.querySelector("dialog .mention-link")?.getAttribute("href")).toBe(`/u/${target}`);
   await click(`Publish to ${audience === AUDIENCE.EVERYONE ? "Everyone" : "Friends"}`);
   expect(transport.start.mock.calls[0]![0].draft.text).toBe(text);
@@ -169,29 +169,50 @@ it("puts the poll button below the framed content box and omits the removed prom
   expect(container.textContent).not.toContain("Type @ followed by a name or address to tag someone.");
   const content = container.querySelector(".composer-content")!, tools = container.querySelector(".composer-tools")!;
   expect(content.querySelector("[contenteditable=true]")).toBeTruthy();
+  const privacy = container.querySelector(".composer-privacy")!;
+  expect(content.compareDocumentPosition(privacy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(privacy.compareDocumentPosition(tools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(tools.querySelector("button[type=submit]")?.textContent).toBe("Post");
   expect(content.compareDocumentPosition(tools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(tools.textContent).toContain("Add photos"); expect(tools.textContent).toContain("Add poll");
-  await click("Add poll"); expect(container.querySelector(".poll-editor")).toBeTruthy();
+  expect(tools.textContent).toContain("Upload"); expect(tools.textContent).toContain("Poll");
+  await click("Poll"); expect(container.querySelector(".poll-editor")).toBeTruthy();
 });
 
-it("chooses the photo budget before opening files and can dismiss either attachment dialog", async () => {
+it("offers one upload picker for images, video and audio without format tabs", async () => {
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   await act(async () => root.render(<ComposerForm/>));
-  expect(container.textContent).not.toContain("Post content");
+  const input = container.querySelector<HTMLInputElement>('input[aria-label="Choose post attachments"]')!;
+  const chooseFile = vi.spyOn(input, "click");
+  await click("Upload");
+  expect(chooseFile).toHaveBeenCalledOnce();
+  expect(input.accept).toBe("image/*,video/*,audio/*");
+  expect(input.multiple).toBe(true);
   expect(richInput()?.getAttribute("spellcheck")).toBe("true");
-  const chooseFile = vi.spyOn(container.querySelector<HTMLInputElement>('input[aria-label="Choose photos"]')!, "click");
-  await click("Add photos");
-  expect(container.querySelector("dialog[open] h2")?.textContent).toBe("Photo size budget");
-  expect(chooseFile).not.toHaveBeenCalled();
-  await act(async () => container.querySelector<HTMLButtonElement>('dialog[open] button[aria-label="Close"]')!.click());
-  expect(container.querySelector("dialog[open]")).toBeNull();
-  await click("Add photos");
-  await click("Up to 64 KiB2 usage units");
-  expect(chooseFile).toHaveBeenCalledTimes(1);
-  expect(container.querySelector("dialog[open]")).toBeNull();
-  expect(container.textContent).not.toContain("Add media by URL");
+  expect(container.querySelector('[aria-label="Post format"]')).toBeNull();
   expect(container.querySelector("dialog[open]")).toBeNull();
   expect(transport.start).not.toHaveBeenCalled();
+});
+
+it("reveals formatting above the editor and offers audio/video through Record", async () => {
+  container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
+  await act(async () => root.render(<ComposerForm/>));
+  const toolbar = container.querySelector<HTMLElement>('[aria-label="Post formatting"]')!;
+  const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Formatting options"]')!;
+  expect(toolbar.hidden).toBe(true);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => toggle.click());
+  expect(toolbar.hidden).toBe(false);
+  expect(toggle.getAttribute("aria-controls")).toBe(toolbar.id);
+  expect(toolbar.compareDocumentPosition(richInput()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await act(async () => toggle.click());
+  expect(toolbar.hidden).toBe(true);
+  await click("Audio");
+  expect(container.querySelector('[aria-label="Voice attachment"]')).toBeTruthy();
+  expect(container.textContent).not.toContain("Choose audio");
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Close recording"]')!.click());
+  await click("Video");
+  expect(container.querySelector('[aria-label="Video attachment"]')).toBeTruthy();
+  expect(container.textContent).not.toContain("Choose video");
 });
 
 it("selects a verified group from the regular composer and queues the post to that group", async () => {
@@ -217,9 +238,9 @@ it("selects a verified group from the regular composer and queues the post to th
   await act(async () => {
     setPostText(text, "See you tonight");
   });
-  expect(button("Review and publish").disabled).toBe(true);
+  expect(button("Post").disabled).toBe(true);
   await act(async () => { groupSelect!.value = group; groupSelect!.dispatchEvent(new Event("change", { bubbles: true })); });
-  await click("Review and publish");
+  await click("Post");
   await click("Publish to group");
   expect(transport.start.mock.calls[0]![0].draft).toMatchObject({ collectionId: group, audience: AUDIENCE.CUSTOM, text: "See you tonight" });
 });
@@ -228,8 +249,8 @@ it("opens hosted photo files directly without asking for a chain size budget", a
   transport.hosted = true;
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   await act(async () => root.render(<ComposerForm/>));
-  const chooseFile = vi.spyOn(container.querySelector<HTMLInputElement>('input[aria-label="Choose photos"]')!, "click");
-  await click("Add photos");
+  const chooseFile = vi.spyOn(container.querySelector<HTMLInputElement>('input[aria-label="Choose post attachments"]')!, "click");
+  await click("Upload");
   expect(chooseFile).toHaveBeenCalledOnce();
   expect(container.textContent).not.toContain("Photo size budget");
 });
@@ -245,7 +266,7 @@ it("formats the poll question and answer visually and publishes their Markdown i
   await act(async () => { question.editor.commands.selectAll(); question.editor.commands.toggleBold(); first.editor.commands.selectAll(); first.editor.commands.toggleItalic(); });
   expect(question.querySelector("strong")?.textContent).toBe("Choose?");
   expect(first.querySelector("em")?.textContent).toBe("First");
-  await click("Review and publish");
+  await click("Post");
   expect(container.querySelector("dialog .preview strong")?.textContent).toBe("Choose?");
   expect(container.querySelector("dialog li em")?.textContent).toBe("First");
   await click("Publish to Everyone");
@@ -259,11 +280,11 @@ it("reviews a quote without requiring commentary and preserves the reference in 
   transport.start.mockImplementation(async (r:PublishRequest)=>r.draft);
   const onClose=vi.fn();
   await act(async()=>root.render(<MemoryRouter><ComposerForm quote={quote} onClose={onClose}/></MemoryRouter>));
-  expect(button('Review and publish').disabled).toBe(false);
+  expect(button('Post').disabled).toBe(false);
   expect(container.querySelector('.composer-author-row strong')?.textContent).toBe('You');
   expect(container.querySelector('.composer-author-row select')).toBeTruthy();expect(container.querySelector('.composer-identity .composer-modes')).toBeTruthy();
   expect(container.textContent).not.toContain('Add media by URL');
-  await click('Review and publish'); await click('Publish to Everyone');
+  await click('Post'); await click('Publish to Everyone');
   expect(transport.start.mock.calls[0]![0].draft.quote).toEqual(quote);
   expect(transport.start.mock.calls[0]![0].draft.text).toBe('');
   await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="Close composer"]')!.click());expect(onClose).toHaveBeenCalledOnce();
