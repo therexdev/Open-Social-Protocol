@@ -74,7 +74,7 @@ function AccountName({ account }: { account: string }) {
 export function AccountLink({ account, name, className }: { account: string; name?: string; className?: string }) {
   return (
     <Link to={`/u/${account}`} className={`account-link ${className ?? ""}`.trim()} title={account}>
-      {name || <AccountName account={account}/>}
+      {name || <AccountName account={account}/>}<VerificationBadge account={account}/>
     </Link>
   );
 }
@@ -183,3 +183,4 @@ export function Tabs<T extends string>({ value, options, onChange, label }: { va
     </div>
   );
 }
+import { VerificationBadge } from "../features/kai/VerificationBadge";

@@ -101,7 +101,7 @@ it.skipIf(!checkpoint)("real App: both request directions, removal, retained old
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
       container!.querySelector<HTMLInputElement>('input[name="audience"][value="1"]')!.click();
     });
-    await click("Review and publish");
+    await click("Post");
     await click("Publish to Friends", true);
     await wait("published content rendered", () => postText(text));
     pass(`UI published: ${text}`);

@@ -4,6 +4,7 @@ import { usePrivateMessaging } from "../features/messages/PrivateMessagingProvid
 import { useMessagePeople } from "../features/messages/useMessagePeople";
 import { BrowserPluginPromo } from "./BrowserPluginPromo";
 import { Avatar, Icon } from "./Icon";
+import { Topics } from "./Topics";
 
 /** Only mounted when the desktop rail is visible. Uses real connections and local chats. */
 export function SocialRail({ promotePlugin = false }: { promotePlugin?: boolean }) {
@@ -24,7 +25,6 @@ export function SocialRail({ promotePlugin = false }: { promotePlugin?: boolean 
       {!chats.length && <p>Keep the conversation going in private.</p>}
       <Link className="rail-link" to="/messages">Open messages <Icon name="arrow" size={16}/></Link>
     </section>
-    <div className="rail-note"><Icon name="lock" size={18}/><p>Your connections belong to you.<br/>Your friends-only posts are encrypted.</p></div>
-    <div className="rail-footer"><Link to="/browser-plugin">Browser Plugin</Link><Link to="/about">About Open Social</Link><Link to="/settings">Settings</Link><span>Built on an open protocol.</span></div>
+    <Topics/>
   </aside>;
 }

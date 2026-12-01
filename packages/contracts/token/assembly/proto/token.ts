@@ -5400,4 +5400,867 @@ export namespace token {
       this.value = value;
     }
   }
+
+  export class membership_config {
+    static encode(message: membership_config, writer: Writer): void {
+      const unique_name_identity = message.identity;
+      if (unique_name_identity !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_identity);
+      }
+
+      const unique_name_native_token = message.native_token;
+      if (unique_name_native_token !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_native_token);
+      }
+
+      const unique_name_treasury = message.treasury;
+      if (unique_name_treasury !== null) {
+        writer.uint32(26);
+        writer.bytes(unique_name_treasury);
+      }
+
+      const unique_name_ai_treasury = message.ai_treasury;
+      if (unique_name_ai_treasury !== null) {
+        writer.uint32(34);
+        writer.bytes(unique_name_ai_treasury);
+      }
+
+      const unique_name_quote_signer = message.quote_signer;
+      if (unique_name_quote_signer !== null) {
+        writer.uint32(42);
+        writer.bytes(unique_name_quote_signer);
+      }
+
+      if (message.version != 0) {
+        writer.uint32(48);
+        writer.uint32(message.version);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): membership_config {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new membership_config();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.identity = reader.bytes();
+            break;
+
+          case 2:
+            message.native_token = reader.bytes();
+            break;
+
+          case 3:
+            message.treasury = reader.bytes();
+            break;
+
+          case 4:
+            message.ai_treasury = reader.bytes();
+            break;
+
+          case 5:
+            message.quote_signer = reader.bytes();
+            break;
+
+          case 6:
+            message.version = reader.uint32();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    identity: Uint8Array | null;
+    native_token: Uint8Array | null;
+    treasury: Uint8Array | null;
+    ai_treasury: Uint8Array | null;
+    quote_signer: Uint8Array | null;
+    version: u32;
+
+    constructor(
+      identity: Uint8Array | null = null,
+      native_token: Uint8Array | null = null,
+      treasury: Uint8Array | null = null,
+      ai_treasury: Uint8Array | null = null,
+      quote_signer: Uint8Array | null = null,
+      version: u32 = 0
+    ) {
+      this.identity = identity;
+      this.native_token = native_token;
+      this.treasury = treasury;
+      this.ai_treasury = ai_treasury;
+      this.quote_signer = quote_signer;
+      this.version = version;
+    }
+  }
+
+  export class membership_quote {
+    static encode(message: membership_quote, writer: Writer): void {
+      const unique_name_chain_id = message.chain_id;
+      if (unique_name_chain_id !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_chain_id);
+      }
+
+      const unique_name_contract_id = message.contract_id;
+      if (unique_name_contract_id !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_contract_id);
+      }
+
+      const unique_name_account = message.account;
+      if (unique_name_account !== null) {
+        writer.uint32(26);
+        writer.bytes(unique_name_account);
+      }
+
+      const unique_name_payer = message.payer;
+      if (unique_name_payer !== null) {
+        writer.uint32(34);
+        writer.bytes(unique_name_payer);
+      }
+
+      if (message.version != 0) {
+        writer.uint32(40);
+        writer.uint32(message.version);
+      }
+
+      if (message.tier != 0) {
+        writer.uint32(48);
+        writer.uint32(message.tier);
+      }
+
+      if (message.months != 0) {
+        writer.uint32(56);
+        writer.uint32(message.months);
+      }
+
+      if (message.usd_cents != 0) {
+        writer.uint32(64);
+        writer.uint32(message.usd_cents);
+      }
+
+      if (message.monthly_credits != 0) {
+        writer.uint32(72);
+        writer.uint32(message.monthly_credits);
+      }
+
+      if (message.amount != 0) {
+        writer.uint32(80);
+        writer.uint64(message.amount);
+      }
+
+      if (message.ai_amount != 0) {
+        writer.uint32(88);
+        writer.uint64(message.ai_amount);
+      }
+
+      const unique_name_nonce = message.nonce;
+      if (unique_name_nonce !== null) {
+        writer.uint32(98);
+        writer.bytes(unique_name_nonce);
+      }
+
+      if (message.issued_at != 0) {
+        writer.uint32(104);
+        writer.uint64(message.issued_at);
+      }
+
+      if (message.expires_at != 0) {
+        writer.uint32(112);
+        writer.uint64(message.expires_at);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): membership_quote {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new membership_quote();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.chain_id = reader.bytes();
+            break;
+
+          case 2:
+            message.contract_id = reader.bytes();
+            break;
+
+          case 3:
+            message.account = reader.bytes();
+            break;
+
+          case 4:
+            message.payer = reader.bytes();
+            break;
+
+          case 5:
+            message.version = reader.uint32();
+            break;
+
+          case 6:
+            message.tier = reader.uint32();
+            break;
+
+          case 7:
+            message.months = reader.uint32();
+            break;
+
+          case 8:
+            message.usd_cents = reader.uint32();
+            break;
+
+          case 9:
+            message.monthly_credits = reader.uint32();
+            break;
+
+          case 10:
+            message.amount = reader.uint64();
+            break;
+
+          case 11:
+            message.ai_amount = reader.uint64();
+            break;
+
+          case 12:
+            message.nonce = reader.bytes();
+            break;
+
+          case 13:
+            message.issued_at = reader.uint64();
+            break;
+
+          case 14:
+            message.expires_at = reader.uint64();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    chain_id: Uint8Array | null;
+    contract_id: Uint8Array | null;
+    account: Uint8Array | null;
+    payer: Uint8Array | null;
+    version: u32;
+    tier: u32;
+    months: u32;
+    usd_cents: u32;
+    monthly_credits: u32;
+    amount: u64;
+    ai_amount: u64;
+    nonce: Uint8Array | null;
+    issued_at: u64;
+    expires_at: u64;
+
+    constructor(
+      chain_id: Uint8Array | null = null,
+      contract_id: Uint8Array | null = null,
+      account: Uint8Array | null = null,
+      payer: Uint8Array | null = null,
+      version: u32 = 0,
+      tier: u32 = 0,
+      months: u32 = 0,
+      usd_cents: u32 = 0,
+      monthly_credits: u32 = 0,
+      amount: u64 = 0,
+      ai_amount: u64 = 0,
+      nonce: Uint8Array | null = null,
+      issued_at: u64 = 0,
+      expires_at: u64 = 0
+    ) {
+      this.chain_id = chain_id;
+      this.contract_id = contract_id;
+      this.account = account;
+      this.payer = payer;
+      this.version = version;
+      this.tier = tier;
+      this.months = months;
+      this.usd_cents = usd_cents;
+      this.monthly_credits = monthly_credits;
+      this.amount = amount;
+      this.ai_amount = ai_amount;
+      this.nonce = nonce;
+      this.issued_at = issued_at;
+      this.expires_at = expires_at;
+    }
+  }
+
+  export class membership_purchase {
+    static encode(message: membership_purchase, writer: Writer): void {
+      const unique_name_id = message.id;
+      if (unique_name_id !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_id);
+      }
+
+      const unique_name_quote = message.quote;
+      if (unique_name_quote !== null) {
+        writer.uint32(18);
+        writer.fork();
+        membership_quote.encode(unique_name_quote, writer);
+        writer.ldelim();
+      }
+
+      const unique_name_periods = message.periods;
+      if (unique_name_periods.length !== 0) {
+        for (let i = 0; i < unique_name_periods.length; ++i) {
+          writer.uint32(24);
+          writer.uint64(unique_name_periods[i]);
+        }
+      }
+
+      const unique_name_transaction_id = message.transaction_id;
+      if (unique_name_transaction_id !== null) {
+        writer.uint32(34);
+        writer.bytes(unique_name_transaction_id);
+      }
+
+      if (message.block_height != 0) {
+        writer.uint32(40);
+        writer.uint64(message.block_height);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): membership_purchase {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new membership_purchase();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.id = reader.bytes();
+            break;
+
+          case 2:
+            message.quote = membership_quote.decode(reader, reader.uint32());
+            break;
+
+          case 3:
+            message.periods.push(reader.uint64());
+            break;
+
+          case 4:
+            message.transaction_id = reader.bytes();
+            break;
+
+          case 5:
+            message.block_height = reader.uint64();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    id: Uint8Array | null;
+    quote: membership_quote | null;
+    periods: Array<u64>;
+    transaction_id: Uint8Array | null;
+    block_height: u64;
+
+    constructor(
+      id: Uint8Array | null = null,
+      quote: membership_quote | null = null,
+      periods: Array<u64> = [],
+      transaction_id: Uint8Array | null = null,
+      block_height: u64 = 0
+    ) {
+      this.id = id;
+      this.quote = quote;
+      this.periods = periods;
+      this.transaction_id = transaction_id;
+      this.block_height = block_height;
+    }
+  }
+
+  export class membership_schedule {
+    static encode(message: membership_schedule, writer: Writer): void {
+      const unique_name_values = message.values;
+      for (let i = 0; i < unique_name_values.length; ++i) {
+        writer.uint32(10);
+        writer.fork();
+        membership_purchase.encode(unique_name_values[i], writer);
+        writer.ldelim();
+      }
+    }
+
+    static decode(reader: Reader, length: i32): membership_schedule {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new membership_schedule();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.values.push(
+              membership_purchase.decode(reader, reader.uint32())
+            );
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    values: Array<membership_purchase>;
+
+    constructor(values: Array<membership_purchase> = []) {
+      this.values = values;
+    }
+  }
+
+  export class init_memberships_arguments {
+    static encode(message: init_memberships_arguments, writer: Writer): void {
+      const unique_name_value = message.value;
+      if (unique_name_value !== null) {
+        writer.uint32(10);
+        writer.fork();
+        membership_config.encode(unique_name_value, writer);
+        writer.ldelim();
+      }
+    }
+
+    static decode(reader: Reader, length: i32): init_memberships_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new init_memberships_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.value = membership_config.decode(reader, reader.uint32());
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    value: membership_config | null;
+
+    constructor(value: membership_config | null = null) {
+      this.value = value;
+    }
+  }
+
+  @unmanaged
+  export class init_memberships_result {
+    static encode(message: init_memberships_result, writer: Writer): void {}
+
+    static decode(reader: Reader, length: i32): init_memberships_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new init_memberships_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    constructor() {}
+  }
+
+  export class purchase_membership_arguments {
+    static encode(
+      message: purchase_membership_arguments,
+      writer: Writer
+    ): void {
+      const unique_name_quote = message.quote;
+      if (unique_name_quote !== null) {
+        writer.uint32(10);
+        writer.fork();
+        membership_quote.encode(unique_name_quote, writer);
+        writer.ldelim();
+      }
+
+      const unique_name_signature = message.signature;
+      if (unique_name_signature !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_signature);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): purchase_membership_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new purchase_membership_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.quote = membership_quote.decode(reader, reader.uint32());
+            break;
+
+          case 2:
+            message.signature = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    quote: membership_quote | null;
+    signature: Uint8Array | null;
+
+    constructor(
+      quote: membership_quote | null = null,
+      signature: Uint8Array | null = null
+    ) {
+      this.quote = quote;
+      this.signature = signature;
+    }
+  }
+
+  export class purchase_membership_result {
+    static encode(message: purchase_membership_result, writer: Writer): void {
+      const unique_name_value = message.value;
+      if (unique_name_value !== null) {
+        writer.uint32(10);
+        writer.fork();
+        membership_purchase.encode(unique_name_value, writer);
+        writer.ldelim();
+      }
+    }
+
+    static decode(reader: Reader, length: i32): purchase_membership_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new purchase_membership_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.value = membership_purchase.decode(reader, reader.uint32());
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    value: membership_purchase | null;
+
+    constructor(value: membership_purchase | null = null) {
+      this.value = value;
+    }
+  }
+
+  @unmanaged
+  export class get_membership_config_arguments {
+    static encode(
+      message: get_membership_config_arguments,
+      writer: Writer
+    ): void {}
+
+    static decode(
+      reader: Reader,
+      length: i32
+    ): get_membership_config_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_membership_config_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    constructor() {}
+  }
+
+  export class get_membership_config_result {
+    static encode(message: get_membership_config_result, writer: Writer): void {
+      const unique_name_value = message.value;
+      if (unique_name_value !== null) {
+        writer.uint32(10);
+        writer.fork();
+        membership_config.encode(unique_name_value, writer);
+        writer.ldelim();
+      }
+    }
+
+    static decode(reader: Reader, length: i32): get_membership_config_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_membership_config_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.value = membership_config.decode(reader, reader.uint32());
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    value: membership_config | null;
+
+    constructor(value: membership_config | null = null) {
+      this.value = value;
+    }
+  }
+
+  export class get_membership_arguments {
+    static encode(message: get_membership_arguments, writer: Writer): void {
+      const unique_name_account = message.account;
+      if (unique_name_account !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_account);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): get_membership_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_membership_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.account = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    account: Uint8Array | null;
+
+    constructor(account: Uint8Array | null = null) {
+      this.account = account;
+    }
+  }
+
+  export class get_membership_result {
+    static encode(message: get_membership_result, writer: Writer): void {
+      const unique_name_values = message.values;
+      for (let i = 0; i < unique_name_values.length; ++i) {
+        writer.uint32(10);
+        writer.fork();
+        membership_purchase.encode(unique_name_values[i], writer);
+        writer.ldelim();
+      }
+
+      if (message.timestamp != 0) {
+        writer.uint32(16);
+        writer.uint64(message.timestamp);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): get_membership_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_membership_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.values.push(
+              membership_purchase.decode(reader, reader.uint32())
+            );
+            break;
+
+          case 2:
+            message.timestamp = reader.uint64();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    values: Array<membership_purchase>;
+    timestamp: u64;
+
+    constructor(values: Array<membership_purchase> = [], timestamp: u64 = 0) {
+      this.values = values;
+      this.timestamp = timestamp;
+    }
+  }
+
+  export class get_membership_purchase_arguments {
+    static encode(
+      message: get_membership_purchase_arguments,
+      writer: Writer
+    ): void {
+      const unique_name_id = message.id;
+      if (unique_name_id !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_id);
+      }
+    }
+
+    static decode(
+      reader: Reader,
+      length: i32
+    ): get_membership_purchase_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_membership_purchase_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.id = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    id: Uint8Array | null;
+
+    constructor(id: Uint8Array | null = null) {
+      this.id = id;
+    }
+  }
+
+  export class get_membership_purchase_result {
+    static encode(
+      message: get_membership_purchase_result,
+      writer: Writer
+    ): void {
+      const unique_name_value = message.value;
+      if (unique_name_value !== null) {
+        writer.uint32(10);
+        writer.fork();
+        membership_purchase.encode(unique_name_value, writer);
+        writer.ldelim();
+      }
+    }
+
+    static decode(reader: Reader, length: i32): get_membership_purchase_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_membership_purchase_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.value = membership_purchase.decode(reader, reader.uint32());
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    value: membership_purchase | null;
+
+    constructor(value: membership_purchase | null = null) {
+      this.value = value;
+    }
+  }
+
+  export class membership_purchased_event {
+    static encode(message: membership_purchased_event, writer: Writer): void {
+      const unique_name_value = message.value;
+      if (unique_name_value !== null) {
+        writer.uint32(10);
+        writer.fork();
+        membership_purchase.encode(unique_name_value, writer);
+        writer.ldelim();
+      }
+    }
+
+    static decode(reader: Reader, length: i32): membership_purchased_event {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new membership_purchased_event();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.value = membership_purchase.decode(reader, reader.uint32());
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    value: membership_purchase | null;
+
+    constructor(value: membership_purchase | null = null) {
+      this.value = value;
+    }
+  }
 }

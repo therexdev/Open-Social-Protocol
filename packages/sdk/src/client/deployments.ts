@@ -16,6 +16,8 @@ export interface DeploymentContract {
 }
 
 export interface Deployment {
+  /** Enabled only after the membership upgrade and initialization are verified. */
+  memberships?: boolean;
   /** Upgradeable appreciation token; ordinary social actions remain token-free. */
   appreciation?: boolean;
   economy?: "token-free" | "token";
@@ -76,11 +78,13 @@ export function loadDeployment(input: string | unknown): Deployment {
     };
   }
   if (d.appreciation === true && contracts.token.reserved) throw new DeploymentError("Appreciation token must be deployed before activation");
+  if (d.memberships === true && contracts.token.reserved) throw new DeploymentError("Membership contract must be deployed before activation");
   const strings = (v: unknown): string[] | undefined =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined;
   return {
     network: d.network,
     ...(d.appreciation === true && { appreciation: true }),
+    ...(d.memberships === true && { memberships: true }),
     ...(d.economy === "token-free" && { economy: "token-free" as const }),
     chainId: d.chainId,
     rpc: d.rpc as string[],

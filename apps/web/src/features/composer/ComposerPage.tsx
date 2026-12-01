@@ -11,12 +11,15 @@ import { usePublish } from "./usePublish";
 import { errorMessage } from "../../util/format";
 import { Icon } from "../../components/Icon";
 import { RichText } from "../../components/RichText";
+import { clearStagedUploads, getStagedUploads } from "./uploadSelection";
 
 export function ComposerPage() {
   const session = useSession();
   const navigate = useNavigate();
   const { start } = usePublish();
   const [params, setParams] = useSearchParams();
+  const [initialFiles] = useState(() => getStagedUploads(params.get("upload")));
+  useEffect(() => { clearStagedUploads(params.get("upload")); }, [params]);
   const [drafts, setDrafts] = useState<DraftRecord[]>([]);
   const [resume, setResume] = useState<DraftRecord | undefined>();
   const [error, setError] = useState<string | undefined>();
@@ -59,6 +62,7 @@ export function ComposerPage() {
           onClose={() => navigate("/")}
           initialMode={params.get("mode") === "video" ? "video" : params.get("mode") === "voice" ? "voice" : "post"}
           draft={resume}
+          initialFiles={resume ? undefined : initialFiles}
           defaultAudience={params.get("audience") === "friends" ? AUDIENCE.FRIENDS : AUDIENCE.EVERYONE}
           onSubmitted={(draft) => {
             void reload();

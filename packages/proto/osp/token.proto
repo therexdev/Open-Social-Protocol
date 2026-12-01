@@ -474,3 +474,60 @@ message settle_music_payment_result {}
 message get_music_payment_arguments { bytes id = 1; }
 message get_music_payment_result { music_escrow value = 1; }
 message music_payment_event { bytes id = 1; music_escrow value = 2; }
+
+// Membership revenue never enters the redeemable OSAT reserve. Version 1 prices
+// and monthly credit entitlements are fixed in the contract, in USD cents.
+message membership_config {
+  bytes identity = 1 [(koinos.btype) = ADDRESS];
+  bytes native_token = 2 [(koinos.btype) = ADDRESS];
+  bytes treasury = 3 [(koinos.btype) = ADDRESS];
+  bytes ai_treasury = 4 [(koinos.btype) = ADDRESS];
+  bytes quote_signer = 5 [(koinos.btype) = ADDRESS];
+  uint32 version = 6;
+}
+message membership_quote {
+  bytes chain_id = 1;
+  bytes contract_id = 2 [(koinos.btype) = ADDRESS];
+  bytes account = 3 [(koinos.btype) = ADDRESS];
+  bytes payer = 4 [(koinos.btype) = ADDRESS];
+  uint32 version = 5;
+  uint32 tier = 6;
+  uint32 months = 7;
+  uint32 usd_cents = 8;
+  uint32 monthly_credits = 9;
+  uint64 amount = 10 [jstype = JS_STRING];
+  uint64 ai_amount = 11 [jstype = JS_STRING];
+  bytes nonce = 12;
+  uint64 issued_at = 13 [jstype = JS_STRING];
+  uint64 expires_at = 14 [jstype = JS_STRING];
+}
+message membership_purchase {
+  bytes id = 1;
+  membership_quote quote = 2;
+  // Calendar month boundaries in UTC, including the exclusive end boundary.
+  repeated uint64 periods = 3 [jstype = JS_STRING];
+  bytes transaction_id = 4;
+  uint64 block_height = 5 [jstype = JS_STRING];
+}
+message membership_schedule { repeated membership_purchase values = 1; }
+// @description Activate paid memberships once, without touching OSAT balances
+// @read-only false
+message init_memberships_arguments { membership_config value = 1; }
+message init_memberships_result {}
+// @description Purchase or queue a prepaid membership using a short-lived USD quote
+// @read-only false
+message purchase_membership_arguments { membership_quote quote = 1; bytes signature = 2; }
+message purchase_membership_result { membership_purchase value = 1; }
+// @description Read membership payment configuration
+// @read-only true
+message get_membership_config_arguments {}
+message get_membership_config_result { membership_config value = 1; }
+// @description Read active and queued membership terms; an expired badge is invalid
+// @read-only true
+message get_membership_arguments { bytes account = 1 [(koinos.btype) = ADDRESS]; }
+message get_membership_result { repeated membership_purchase values = 1; uint64 timestamp = 2 [jstype = JS_STRING]; }
+// @description Read immutable purchase evidence for irreversible credit reconciliation
+// @read-only true
+message get_membership_purchase_arguments { bytes id = 1; }
+message get_membership_purchase_result { membership_purchase value = 1; }
+message membership_purchased_event { membership_purchase value = 1; }

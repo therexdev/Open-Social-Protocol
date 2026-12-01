@@ -54,3 +54,4 @@ export * from "./postText.js";
 export { JsonRpcProvider } from "./client/jsonRpcProvider.js";
 
 export * from "./appreciation.js";
+export * from "./memberships.js";
