@@ -76,7 +76,14 @@ export function Unlock() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     await run(async () => {
-      await rpc("vault.unlock", { passphrase });
+      try {
+        await rpc("vault.unlock", { passphrase });
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("cannot unlock vault: wrong passphrase or corrupted data")) {
+          throw new Error("This passphrase did not open the saved browser connection. It may differ from your account passphrase. Use Reconnect existing account below to set a new connection passphrase.");
+        }
+        throw error;
+      }
       setPassphrase("");
       await refreshStatus();
     });
@@ -84,12 +91,13 @@ export function Unlock() {
   return (
     <div className="content">
       <div className="card">
-        <h1>Unlock</h1>
-        <p className="muted">Account {status?.account}</p>
+        <h2>Unlock browser connection</h2>
+        <p className="muted account-address">Account {status?.account}</p>
+        <p className="muted">Enter the passphrase you chose when connecting this browser to Facebook and X. It can be different from the passphrase for your full Open Social account.</p>
         <form onSubmit={submit}>
           <label>
-            <span className="lbl">Passphrase</span>
-            <input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoComplete="current-password" autoFocus />
+            <span className="lbl">Browser connection passphrase</span>
+            <input name="browser-connection-passphrase" type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoComplete="current-password" autoFocus />
           </label>
           <button className="primary" type="submit" disabled={busy || passphrase.length === 0}>
             Unlock

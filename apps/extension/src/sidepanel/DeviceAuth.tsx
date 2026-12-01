@@ -57,8 +57,8 @@ export function DeviceAuth({ identity }: { identity?: () => string } = {}) {
             <span>Keep the identity seed in the site connection too (optional)</span>
           </label>
           <label>
-            <span className="lbl">Passphrase (needed to re-encrypt the vault)</span>
-            <input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoComplete="current-password" />
+            <span className="lbl">Browser connection passphrase</span>
+            <input name="browser-connection-passphrase" type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoComplete="current-password" />
           </label>
           <div className="row">
             <button className="primary" type="submit" disabled={busy || !deployed || passphrase.length === 0}>

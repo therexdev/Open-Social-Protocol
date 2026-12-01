@@ -202,6 +202,22 @@ export class VaultManager {
     return this.storeOwnerVault(imported.seed, imported.keyVersion, passphrase);
   }
 
+  /**
+   * Recover only this connection using proof of ownership of the same account. The old
+   * passphrase is not needed: validate the identity and encrypt its replacement before
+   * writing anything. Other account data, drafts and settings are never removed.
+   * A fresh device key needs explicit on-chain authorization after reconnecting.
+   */
+  async reconnect(json: string, passphrase: string): Promise<UnlockedSession> {
+    checkPassphrase(passphrase);
+    const record = await this.record();
+    if (!record) throw new VaultError("There is no browser connection to reconnect. Connect your account first.");
+    const imported = importIdentity(json);
+    if (imported.account !== record.account) throw new VaultError("This identity does not match the connected account. Unlock the matching full account to reconnect.");
+    if (imported.keyVersion < record.keyVersion) throw new VaultError("This identity backup is older than the connection's encryption keys. Use your current full account or latest identity backup.");
+    return this.storeOwnerVault(imported.seed, imported.keyVersion, passphrase);
+  }
+
   private sessionFromSecrets(record: VaultRecord, secrets: VaultSecrets): UnlockedSession {
     if (!secrets.deviceSecret || !secrets.deviceAddress) throw new VaultError("The vault has no device key; remove the account and import it again.");
     if (signerFromSecret(secrets.deviceSecret).getAddress() !== secrets.deviceAddress) throw new VaultError("The vault's device key does not match its address.");
