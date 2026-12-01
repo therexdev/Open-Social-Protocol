@@ -1,4 +1,3 @@
-import { Topics } from "./Topics";
 /** App shell: header, navigation (bottom bar on small screens), deployment banner, toasts. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
@@ -119,9 +118,8 @@ export function Layout({ children }: { children: ReactNode }) {
     <a className="skip-link" href="#main">Skip to content</a>
     <aside className="sidebar">
       <Link to="/" className="brand" aria-label={`${APP_NAME} home`}><span>Open<span className="brand-light"> Social</span></span></Link>
-      <nav className="desktop-nav" aria-label="Primary">{primary.map(item => navItem(item))}{navItem(secondary.find(item=>item.to==="/kai")!)}</nav>
-      <Topics/>
-      <div className="sidebar-bottom">{navItem(secondary.find(item=>item.to==="/groups")!)}{navItem(secondary.find(item=>item.to==="/settings")!)}<button className="nav-item" onClick={() => setMenuOpen(true)}><Icon name="more" size={22}/>More</button><Link className="btn btn-primary create-post" to="/compose"><Icon name="plus" size={19}/>Create a post</Link>{account && <div className="sidebar-profile"><Avatar account={account} name={name}/><Link to="/account"><strong>{name}</strong><small>Your account</small></Link></div>}</div>
+      <nav className="desktop-nav" aria-label="Primary">{[primary[0], secondary.find(item=>item.to==="/groups")!, ...primary.slice(1), secondary.find(item=>item.to==="/kai")!].map(item => navItem(item))}</nav>
+      <div className="sidebar-bottom">{navItem(secondary.find(item=>item.to==="/settings")!)}<button className="nav-item" onClick={() => setMenuOpen(true)}><Icon name="more" size={22}/>More</button><Link className="btn btn-primary create-post" to="/compose"><Icon name="plus" size={19}/>Create a post</Link>{account && <div className="sidebar-profile"><Avatar account={account} name={name}/><Link to="/account"><strong>{name}</strong><small>Your account</small></Link></div>}</div>
     </aside>
     <div className="app-workspace">
       <header className="topbar">

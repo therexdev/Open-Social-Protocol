@@ -7,6 +7,7 @@ import { sha256 } from "../../util/bytes";
 import { submitAction, withAccountSubmission, type SubmitContext } from "../../tx/submit";
 import { checkWalletTransfer, transferOutcomeUnknown, walletTransferStore, type PendingWalletTransfer } from "../wallet/walletService";
 import prepaidAbi from "./prepaid-usd-abi.json";
+import { kaiRequest } from "./request";
 
 const PIN = {
   native: import.meta.env.VITE_OSP_KAI_NATIVE || "19GYjDBVXU7keLbYvMLazsGQn3GTWHjHkK",
@@ -39,6 +40,8 @@ export const usd = (cents:number) => (cents/100).toLocaleString("en-US",{style:"
 /** Only the unlocked OSP vault owns these short-lived, wallet-scoped credentials. */
 export class KaiClient {
   private authenticating?: Promise<void>;
+  private overviewRequest?: Promise<KaiOverview>;
+  private readonly abort = new AbortController();
   private closed=false;
   capabilities!: Json;
   constructor(readonly session:Session, readonly protocol:ProtocolClient, readonly store:EncryptedStore<KaiState>, public state:KaiState, readonly payments?:EncryptedStore<NonNullable<KaiState["pendingPayment"]>>) {}
@@ -53,19 +56,18 @@ export class KaiClient {
     state.pendingPayment=saved || state.pendingPayment;
     const client=new KaiClient(session,protocol,store,state,payments);await client.save();return client;
   }
-  close(){this.closed=true;this.state={deviceId:"",messages:[],usePurchased:false,search:false};}
+  close(){this.closed=true;this.abort.abort();this.state={deviceId:"",messages:[],usePurchased:false,search:false};}
   async save(){if(this.closed)throw new Error("Unlock your Open Social account again.");const {pendingPayment,...state}=this.state;await this.store.save(state);}
   private async raw(path:string,body?:unknown,token?:string,id?:string):Promise<any> {
     if(this.closed)throw new Error("Unlock your Open Social account again.");
-    const response=await fetch(`${service}/open-social${path}`,{method:body===undefined?"GET":"POST",credentials:"omit",redirect:"error",
+    return kaiRequest(service,path,{method:body===undefined?"GET":"POST",credentials:"omit",redirect:"error",
       headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(token?{Authorization:`Bearer ${token}`,"X-OSP-Account":this.session.identity.account}:{}),...(id?{"Idempotency-Key":id}:{})},
-      body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(path==="/chat"?200000:30000)});
-    const value=await response.json();if(!response.ok)throw Object.assign(new Error(value.error?.message || value.error || "KAI is temporarily unavailable."),{status:response.status});return value;
+      body:body===undefined?undefined:JSON.stringify(body)},this.abort.signal);
   }
   private async authenticate() {
     if(this.authenticating)return this.authenticating;
     this.authenticating=(async()=>{
-      const c=this.capabilities=await this.raw("/capabilities"), address=this.session.identity.signer.getAddress();
+      const c=this.capabilities ||= await this.raw("/capabilities"), address=this.session.identity.signer.getAddress();
       if(c.chainId!==this.protocol.chainId || c.identity!==this.protocol.deployment.contracts.identity.address || c.membershipContract!==this.protocol.deployment.contracts.token.address || c.token!==PIN.native || c.credits!==PIN.credits || c.verifier!==PIN.verifier || c.masterNode!==PIN.masterNode || c.wallet.serviceOrigin!==new URL(service).origin || c.wallet.target.chainId!==this.protocol.chainId || c.wallet.target.credits!==PIN.credits)throw new Error("KAI is not configured for the selected Open Social network.");
       if(this.state.token && (this.state.expiresAt || 0)>Date.now()+60000)return;
       const challenge=await this.raw("/auth/challenge",{account:this.session.identity.account,address,deviceId:this.state.deviceId});
@@ -84,7 +86,11 @@ export class KaiClient {
       throw error;
     }
   }
-  async overview(){if(this.payments)this.state.pendingPayment=await this.payments.load();return this.call<KaiOverview>("/overview");}
+  async overview(){
+    if(this.overviewRequest)return this.overviewRequest;
+    this.overviewRequest=(async()=>{if(this.payments)this.state.pendingPayment=await this.payments.load();return this.call<KaiOverview>("/overview");})();
+    try{return await this.overviewRequest;}finally{this.overviewRequest=undefined;}
+  }
   async chat(text:string,model:string,linked=false) {
     if(!this.state.pendingChat){
       const messages=[...this.state.messages,{role:"user" as const,content:text}];
@@ -110,7 +116,7 @@ export class KaiClient {
     this.state.pendingChat=undefined;await this.save();
   }
   async creditQuote(dollars:string) {
-    if(!/^(?:[1-9][0-9]{0,3})(?:\.[0-9]{1,2})?$/.test(dollars))throw new Error("Enter $1–$9,999 with up to two decimal places.");
+    if(!/^(?:[1-9][0-9]{0,3})(?:\.[0-9]{1,2})?$/.test(dollars) || Number(dollars)>1000)throw new Error("Enter $1–$1,000 with up to two decimal places.");
     const value=await this.call("/credits/quote",{dollars,intentId:crypto.randomUUID()}), q=value.args?.purchase_quote;
     const address=this.session.identity.signer.getAddress(), abi=new Serializer(prepaidAbi.types);
     if(!q || q.account!==toBase64url(utils.decodeBase58(address)) || value.args.account!==q.account || q.amount!==value.args.amount || Number(q.expires_at)<=Date.now() || Number(q.expires_at)-Number(q.issued_at)>300000 || Number(q.issued_at)>Date.now()+30000 || BigInt(q.credits)!==BigInt(q.amount)*BigInt(q.usd_per_koin)/100000000n || BigInt(q.credits)<BigInt(Math.round(Number(dollars)*100))*1000000n)throw new Error("Credit purchase quote failed validation.");

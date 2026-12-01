@@ -4,13 +4,14 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SocialRail } from "./SocialRail";
 import { useProfiles } from "../stores/profiles";
-const h = vi.hoisted(() => ({ indexer: { configured: true, graph: vi.fn(), profile: vi.fn() } }));
+const h = vi.hoisted(() => ({ indexer: { configured: true, graph: vi.fn(), profile: vi.fn(), feed: vi.fn() } }));
 vi.mock("../api/services", () => ({ useServices: () => ({ indexer: h.indexer }) }));
 vi.mock("../vault/context", () => ({ useVault: (select: any) => select({ account: "alice", status: "unlocked" }) }));
 vi.mock("../features/messages/PrivateMessagingProvider", () => ({ usePrivateMessaging: () => ({ snapshot: { chats: [] } }) }));
+vi.mock("../features/composer/PublishingProvider", () => ({ usePublishing: () => ({ posts: [] }) }));
 let root: Root, box: HTMLDivElement;
 const empty = { friends: [], blocked: [], following: [], followers: [], pendingIncoming: [], pendingOutgoing: [] };
-beforeEach(() => { vi.clearAllMocks(); useProfiles.setState({ profiles: {}, fetchedAt: {}, pending: {} }); h.indexer.graph.mockResolvedValue(empty); box = document.createElement("div"); root = createRoot(box); });
+beforeEach(() => { vi.clearAllMocks(); useProfiles.setState({ profiles: {}, fetchedAt: {}, pending: {} }); h.indexer.graph.mockResolvedValue(empty); h.indexer.feed.mockResolvedValue({ items: [] }); box = document.createElement("div"); root = createRoot(box); });
 afterEach(async () => { await act(async () => root.unmount()); });
 const show = async () => { await act(async () => root.render(<MemoryRouter><SocialRail promotePlugin/></MemoryRouter>)); };
 it("keeps the settled empty state through a pending and failed background refresh", async () => {

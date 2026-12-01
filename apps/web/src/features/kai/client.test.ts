@@ -27,3 +27,6 @@ it("rejects a validly signed quote charging more than the USD amount selected by
 it("rejects quotes for another wallet and expired quotes before any signing",async()=>{
   const {c,q}=await fixture();q.expires_at=String(Date.now()-1);await expect(c.creditQuote("5")).rejects.toThrow("validation");q.expires_at=String(Date.now()+300000);q.account=utils.encodeBase64url(utils.decodeBase58(treasury));await expect(c.creditQuote("5")).rejects.toThrow("validation");
 });
+it("rejects top-ups over the server purchase limit before requesting a quote",async()=>{
+  const {c}=await fixture();await expect(c.creditQuote("1000.01")).rejects.toThrow("$1–$1,000");expect(c.call).not.toHaveBeenCalled();
+});

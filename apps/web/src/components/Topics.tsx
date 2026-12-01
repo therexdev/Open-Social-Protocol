@@ -20,7 +20,7 @@ export function Topics() {
   }, [store]);
   useEffect(() => { if (published) void store.refresh(true); }, [published, store]);
   useEffect(() => { void store.refresh(); }, [location.pathname, store]);
-  return <section className="sidebar-topics" aria-label="Recent public topics"><div className="topics-heading"><h2>Recent topics</h2><button type="button" className="icon-button" aria-label="Refresh topics" title="Refresh topics" onClick={() => void store.refresh(true)}><Icon name="refresh" size={14}/></button></div>
+  return <section className="rail-card rail-topics" aria-label="Recent public topics"><div className="rail-heading"><h2>Recent topics</h2><button type="button" className="icon-button" aria-label="Refresh topics" title="Refresh topics" onClick={() => void store.refresh(true)}><Icon name="refresh" size={14}/></button></div>
     <form onSubmit={event => { event.preventDefault(); const tag = normalizeTag(String(new FormData(event.currentTarget).get("tag") ?? "").trim()); if (tag) navigate(tagHref(tag)); }}><Icon name="search" size={16}/><input name="tag" aria-label="Search hashtags" placeholder="Search topics" maxLength={64}/></form>
     {snapshot.topics.slice(0,4).map(topic => <Link key={topic.tag} to={tagHref(topic.tag)} title={`Used in ${topic.posts} recent public ${topic.posts === 1 ? "post" : "posts"}`}># <span>{topic.tag}</span></Link>)}
     {!snapshot.topics.length && <p className="hint">{snapshot.loading ? "Finding recent topics…" : snapshot.unavailable ? "Topics are temporarily unavailable." : "No hashtags in recent public posts yet."}</p>}

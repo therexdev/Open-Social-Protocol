@@ -6,7 +6,7 @@ import { creditNumber } from "./client";
 import { useKai } from "./useKai";
 
 export function KaiPage() {
-  const {client,overview,error,setError,loading,refresh,redraw}=useKai();
+  const {client,overview,error,setError,loading,refreshing,refresh,redraw}=useKai();
   const [text,setText]=useState(""),[busy,setBusy]=useState(false),[chosen,setChosen]=useState(""),[linked,setLinked]=useState(false);
   const available=overview?.models.filter(m=>m.available) || [], model=chosen || available.find(m=>/gpt.*oss/i.test(m.model))?.model || available[0]?.model || "";
   async function send() {
@@ -16,6 +16,7 @@ export function KaiPage() {
   return <section className="kai-page">
     <header className="kai-heading"><div><span className="kai-eyebrow">YOUR OPEN SOCIAL ASSISTANT</span><h1><span className="kai-orb" aria-hidden="true">✦</span> KAI</h1><p>Ask, explore, and find your next idea.</p></div><Link className="btn" to="/account">Credits & membership</Link></header>
     {loading && <Spinner label="Opening KAI"/>}
+    {refreshing && overview && <p className="hint" role="status">Updating credits…</p>}
     {error && <Notice kind="error">{error} <Button variant="ghost" onClick={()=>void refresh()}>Refresh</Button></Notice>}
     {overview && <div className="kai-credit-strip"><span><strong>{creditNumber(overview.credits.free.available)}</strong> free today</span><span><strong>{creditNumber(overview.credits.membership.available)}</strong> membership</span><span><strong>{creditNumber(overview.credits.purchased.available)}</strong> purchased</span></div>}
     <div className="kai-conversation" role="log" aria-label="Conversation with KAI" aria-live="polite">

@@ -3,7 +3,7 @@ import { MusicDeliverySync } from "./features/music/MusicDeliverySync";
 import { GroupsPage, CollectionPage } from "./features/library/LibraryPages";
 /** Routes and the account gate: empty vault -> onboarding, locked -> unlock screen, unlocked -> app. */
 import { useEffect, useRef, type ReactNode } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { ServicesProvider, useServices, type ServicesProviderProps } from "./api/services";
 import { BrowserPluginPage } from "./features/plugin/BrowserPluginPage";
 import { AboutPage } from "./features/about/AboutPage";
@@ -95,8 +95,10 @@ function OwnProfile() {
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/kai" element={<RequireAccount><KaiPage/></RequireAccount>}/>
-      <Route path="/account" element={<RequireAccount><AccountPage/></RequireAccount>}/>
+      <Route element={<RequireAccount><KaiProvider><Outlet/></KaiProvider></RequireAccount>}>
+        <Route path="/kai" element={<KaiPage/>}/>
+        <Route path="/account" element={<AccountPage/>}/>
+      </Route>
       <Route
         path="/music/:id"
         element={
@@ -253,3 +255,4 @@ export function App({ vault = defaultVault, settings, services }: AppProps) {
 import { KaiPage } from "./features/kai/KaiPage";
 import "./features/kai/kai.css";
 import { AccountPage } from "./features/kai/AccountPage";
+import { KaiProvider } from "./features/kai/useKai";

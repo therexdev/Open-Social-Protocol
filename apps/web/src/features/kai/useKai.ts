@@ -1,18 +1,40 @@
-import { useCallback, useEffect, useState } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 import { useServices } from "../../api/services";
 import { useSession } from "../session";
 import { KaiClient, type KaiOverview } from "./client";
 
-export function useKai() {
+function useKaiState() {
   const session=useSession(), {protocol}=useServices();
-  const [client,setClient]=useState<KaiClient>(),[overview,setOverview]=useState<KaiOverview>(),[error,setError]=useState(""),[loading,setLoading]=useState(true),[version,setVersion]=useState(0);
+  const location=useLocation(),active=useRef<KaiClient>(undefined),readAt=useRef(0);
+  const [client,setClient]=useState<KaiClient>(),[overview,setOverview]=useState<KaiOverview>(),[error,setError]=useState(""),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[version,setVersion]=useState(0);
   const redraw=useCallback(()=>setVersion(v=>v+1),[]);
   useEffect(()=>{
-    let disposed=false, created:KaiClient|undefined;setClient(undefined);setOverview(undefined);setLoading(true);setError("");
+    let disposed=false, created:KaiClient|undefined;setClient(undefined);setOverview(undefined);setLoading(true);setRefreshing(false);setError("");readAt.current=0;
     if(!session || !protocol){setLoading(false);return;}
-    void KaiClient.create(session,protocol).then(async c=>{created=c;if(disposed){c.close();return;}setClient(c);try{const view=await c.overview();if(!disposed)setOverview(view);}catch(e){if(!disposed)setError((e as Error).message);}finally{if(!disposed)setLoading(false);}}).catch(e=>{if(!disposed){setError(e.message);setLoading(false);}});
-    return()=>{disposed=true;created?.close();};
+    void KaiClient.create(session,protocol).then(async c=>{created=c;if(disposed){c.close();return;}active.current=c;setClient(c);try{const view=await c.overview();if(!disposed){setOverview(view);readAt.current=Date.now();}}catch(e){if(!disposed)setError((e as Error).message);}finally{if(!disposed)setLoading(false);}}).catch(e=>{if(!disposed){setError(e.message);setLoading(false);}});
+    return()=>{disposed=true;active.current=undefined;created?.close();};
   },[session,protocol]);
-  const refresh=useCallback(async()=>{if(!client)return;setError("");try{setOverview(await client.overview());redraw();}catch(e){setError((e as Error).message);}},[client,redraw]);
-  return {client,overview,error,setError,loading,refresh,redraw,version};
+  const refresh=useCallback(async()=>{
+    if(!client || active.current!==client)return;setError("");setRefreshing(true);
+    try{const view=await client.overview();if(active.current===client){setOverview(view);readAt.current=Date.now();redraw();}}
+    catch(e){if(active.current===client)setError((e as Error).message);}
+    finally{if(active.current===client){setRefreshing(false);setLoading(false);}}
+  },[client,redraw]);
+  useEffect(()=>{
+    const update=()=>{if(readAt.current && Date.now()-readAt.current>30_000 && document.visibilityState!=="hidden")void refresh();};
+    update();window.addEventListener("focus",update);window.addEventListener("online",update);
+    return()=>{window.removeEventListener("focus",update);window.removeEventListener("online",update);};
+  },[location.pathname,refresh]);
+  const current=client?.session===session && client?.protocol===protocol;
+  return {client:current?client:undefined,overview:current?overview:undefined,error,setError,loading,refreshing,refresh,redraw,version};
+}
+
+const Context=createContext<ReturnType<typeof useKaiState>|undefined>(undefined);
+/** One unlocked KAI session serves both routes, including an in-flight load. */
+export function KaiProvider({children}:{children:ReactNode}) {
+  return createElement(Context.Provider,{value:useKaiState()},children);
+}
+export function useKai() {
+  const value=useContext(Context);if(!value)throw new Error("KaiProvider is missing");return value;
 }
