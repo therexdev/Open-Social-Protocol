@@ -7,6 +7,7 @@ import { useVault } from "../vault/context";
 import { Button } from "./ui";
 import { cachedMediaBytes, rememberMediaBytes } from "../api/mediaCache";
 import { ZoomableImage } from "./ZoomableImage";
+import { queueMediaLoad } from "../api/mediaLoading";
 
 export interface MediaPhotoProps { location: string; hash: string; mime: string; alt?: string; decorative?: boolean; preview?: boolean; encryption?: { key: string; nonce: string } }
 /** Only verified raster bytes become a blob URL. Private URLs are revoked on lock/unmount. */
@@ -29,7 +30,7 @@ export function MediaPhoto({ location, hash, mime, alt = "Attached photo", encry
     let objectUrl: string | undefined;
     const controller = new AbortController();
     setLoaded(undefined);
-    void (async () => {
+    void queueMediaLoad(controller.signal, async () => {
       try {
         if (!(IMAGE_MIMES as readonly string[]).includes(mime)) throw new Error("Unsupported photo format");
         let bytes = cachedMediaBytes(location, hash);
@@ -53,7 +54,7 @@ export function MediaPhoto({ location, hash, mime, alt = "Attached photo", encry
         objectUrl = URL.createObjectURL(new Blob([new Uint8Array(plain)],{ type: mime }));
         setLoaded({ id,url: objectUrl, session });
       } catch (error) { if (!controller.signal.aborted) setLoaded({ id,error: error instanceof Error ? error.message : "Photo unavailable", session }); }
-    })();
+    }).catch(() => { /* An unmounted photo can leave the waiting queue. */ });
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   },[id,gatewayKey,visible,retry,services,encryption ? session : undefined]);
   const result = loaded?.id === id && (!encryption || !!session && loaded.session === session) ? loaded : undefined;

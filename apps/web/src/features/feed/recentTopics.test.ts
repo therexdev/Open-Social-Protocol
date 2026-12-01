@@ -14,7 +14,7 @@ it("shows real recent tags, normalizes duplicates, and replaces edited and delet
   await store.refresh();
   expect(store.getSnapshot().topics[0]!.tag).toBe("new");
   expect(store.getSnapshot().topics.find(t => t.tag === "old")!.posts).toBe(1);
-  expect(feed).toHaveBeenCalledWith({ scope: "public", limit: 30 });
+  expect(feed).toHaveBeenCalledWith({ scope: "public", limit: 10, deferContent: true });
   feed.mockResolvedValue({ items: [post("old", "#Updated", 3), { ...post("new", "#New", 2), state: 1 }], nextCursor: null });
   await store.refresh(true);
   expect(store.getSnapshot().topics.map(t => t.tag)).toEqual(["updated"]);

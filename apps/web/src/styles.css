@@ -681,6 +681,9 @@ a { text-underline-offset: 3px; }
 .feed-panels { touch-action: pan-y pinch-zoom; min-height: 300px; }
 .feed-pagination { margin-top: 1.25rem; justify-content: center; min-height: 44px; }
 .feed-pagination .btn { font-size: .8rem; color: var(--muted); }
+.feed-load-more { display: flex; justify-content: center; min-height: 1px; margin-top: 1rem; }
+.feed-item { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 360px; }
+.feed-item-placeholder { min-height: 320px; }
 .post-header { flex-wrap: nowrap; gap: .75rem; }
 .post-heading { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: .1rem; }
 .post-author { font-size: .94rem; line-height: 1.35; overflow-wrap: anywhere; }

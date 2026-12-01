@@ -18,6 +18,11 @@ it("syncs and replays during a hosting outage, then hydrates posts and searchabl
     await indexer.syncer!.syncToHead();
     const checkpoint = indexer.db.lastCheckpoint();
     expect(fetchFn).not.toHaveBeenCalled();
+    for (const version of ["v1", "v2"]) {
+      const feed = (await indexer.api.inject({ method: "GET", url: `/${version}/feed?limit=5&content=deferred` })).json();
+      expect(feed.items[0].envelope).toBe(toBase64url(encodeContentReference(ref)));
+    }
+    expect(fetchFn).not.toHaveBeenCalled();
     const path = `/v1/posts/${toBase64url(id)}`;
     expect((await indexer.api.inject({ method: "GET", url: path })).json().envelope).toBe(toBase64url(encodeContentReference(ref)));
     replayProjections(indexer.db);

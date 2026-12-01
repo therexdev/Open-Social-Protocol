@@ -23,7 +23,7 @@ export class RecentTopics {
     const run = async () => {
       if (!this.indexer.configured) { this.publish({ topics: [], loading: false, unavailable: true }); return; }
       try {
-        const page = await this.indexer.feed({ scope: "public", limit: 30 });
+        const page = await this.indexer.feed({ scope: "public", limit: 10, deferContent: true });
         const posts = [...new Map(page.items.filter(p => p.audience === 0 && p.state === LIFECYCLE.ACTIVE && !p.collectionId && !p.galleryOnly && !p.replyTo).map(p => [p.postId, p])).values()];
         const found = new Map<string, RecentTopic>();
         let cursor = 0;
@@ -47,7 +47,7 @@ export class RecentTopics {
             }
           }
         };
-        await Promise.all([worker(), worker()]);
+        await worker();
         while (this.tags.size > 150) this.tags.delete(this.tags.keys().next().value!);
         this.lastRead = Date.now();
         this.publish({ topics: [...found.values()].sort((a,b) => b.lastUsed - a.lastUsed || b.posts - a.posts || a.tag.localeCompare(b.tag)).slice(0,8), loading: false, unavailable: false });

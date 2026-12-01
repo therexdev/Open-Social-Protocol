@@ -6,6 +6,7 @@ import { useSettings } from "../../stores/settings";
 import { useEconomy } from "./EconomyContext";
 import { MusicFeedCard } from "../music/MusicFeedCard";
 import { PostCard } from "../feed/PostCard";
+import { DeferredFeedItem } from "../feed/DeferredFeedItem";
 
 function loadSeen(key: string): Set<string> {
   try { return new Set(JSON.parse(sessionStorage.getItem(key) ?? "[]") as string[]); } catch { return new Set(); }
@@ -55,5 +56,7 @@ export function PromotedFeed({ items, viewer, scope, active, onChanged }: { item
     });
   }, [promotions, muted, seen]);
   const rendered = insertPromotions<TimelineItem>(items, placements, new Set());
-  return <div className="post-list">{rendered.filter(post => !muted.includes(post.author)).map(post => isMusicFeedItem(post) ? <MusicFeedCard key={post.postId} item={post}/> : <Placement key={`${post.postId}:${post.contentHash}`} post={post} seen={seen} storageKey={storageKey} onChanged={onChanged}/>)}</div>;
+  return <div className="post-list">{rendered.filter(post => !muted.includes(post.author)).map((post, index) => <DeferredFeedItem key={`${post.postId}:${post.contentHash}`} active={active} eager={index < 2}>
+    {isMusicFeedItem(post) ? <MusicFeedCard item={post}/> : <Placement post={post} seen={seen} storageKey={storageKey} onChanged={onChanged}/>}
+  </DeferredFeedItem>)}</div>;
 }
