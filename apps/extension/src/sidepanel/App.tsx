@@ -18,6 +18,7 @@ import { FeedPage } from "../../../web/src/features/feed/FeedPage";
 import { ComposerPage } from "../../../web/src/features/composer/ComposerPage";
 import { PostPage } from "../../../web/src/features/post/PostPage";
 import { ProfilePage } from "../../../web/src/features/profile/ProfilePage";
+import { HandleProfilePage } from "../../../web/src/features/profile/HandleProfilePage";
 import { GroupsPage, CollectionPage } from "../../../web/src/features/library/LibraryPages";
 import { FriendsPage } from "../../../web/src/features/friends/FriendsPage";
 import { MessagesPage } from "../../../web/src/features/messages/MessagesPage";
@@ -65,6 +66,7 @@ export function ExtensionRoutes() {
     <Route path="/recover" element={<RecoveryPage/>}/>
     <Route path="/browser-plugin" element={<BrowserPluginPage/>}/>
     <Route path="/about" element={<AboutPage/>}/>
+    <Route path="/:profileHandle" element={<HandleProfilePage/>}/>
     <Route path="*" element={<Navigate to="/" replace/>}/>
   </Routes>;
 }
