@@ -1,6 +1,7 @@
 import { ZoomableImage } from "../../components/ZoomableImage";
 import { useEffect, useRef, useState } from "react";
-import { contentHash, photoCost, PHOTO_MAX_BYTES, HOSTED_MEDIA_DEFAULT_MAX_BYTES, photoLocation, profilePhotoId, toBase64url } from "@osp/sdk";
+import { contentHash, photoCost, PHOTO_MAX_BYTES, HOSTED_MEDIA_DEFAULT_MAX_BYTES, photoLocation, profilePhotoId, toBase64url, prepareHandle, normalizeHandle } from "@osp/sdk";
+import { HandleField } from "./HandleField";
 import { usesExternalMedia } from "../../api/mediaStorage";
 import { buildProfileDocument, parseProfileUri, PROFILE_URI_MAX_CHARS } from "../../api/profiles";
 import type { ProfileView } from "../../api/indexer";
@@ -26,7 +27,7 @@ function Preview({ bytes, label }: { bytes: Uint8Array; label: string }) {
   return url ? <ZoomableImage className="profile-editor-preview" src={url} alt={label}/> : null;
 }
 
-export function ProfileEditor({ account, view, onDone }: { account: string; view: ProfileView; onDone: () => void }) {
+export function ProfileEditor({ account, view, onDone }: { account: string; view: ProfileView; onDone: (handle?: string) => void }) {
   const ctx = useSubmitContext(), vault = useVaultStore();
   const hosted = !!ctx && usesExternalMedia(ctx.client);
   // Snapshot the profile once. A background indexer refresh must not replace the
@@ -34,6 +35,7 @@ export function ProfileEditor({ account, view, onDone }: { account: string; view
   const [original] = useState(view);
   const [base] = useState(() => parseProfileUri(original.profileUri));
   const [name, setName] = useState(base?.display_name ?? ""), [bio, setBio] = useState(base?.bio ?? "");
+  const [handle, setHandle] = useState(base?.handle ?? "");
   const [photos, setPhotos] = useState<Partial<Record<Slot, SelectedPhoto>>>({});
   const [preparing, setPreparing] = useState(false), [saving, setSaving] = useState(false), [error, setError] = useState("");
   const [failedPhoto, setFailedPhoto] = useState<Slot>();
@@ -45,7 +47,7 @@ export function ProfileEditor({ account, view, onDone }: { account: string; view
     return () => { active.current = false; prepareController.current?.abort(); };
   }, []);
   const document = buildProfileDocument({
-    ...base, display_name: name.trim(), bio: bio.trim(),
+    ...base, display_name: name.trim(), bio: bio.trim(), handle: normalizeHandle(handle),
     ...(photos.avatar && { avatar: undefined, avatar_photo_hash: photos.avatar.digest }),
     ...(photos.banner && { banner_photo_hash: photos.banner.digest }),
   });
@@ -85,6 +87,11 @@ export function ProfileEditor({ account, view, onDone }: { account: string; view
     setSaving(true); setError(""); busy.current = true;
     try {
       await checkProfile();
+      const selectedHandle = normalizeHandle(handle);
+      // Revalidate even unchanged handles when saving. Clearing the preference
+      // keeps the registered nickname in the wallet and needs no registry call.
+      const handleOps = selectedHandle ? await prepareHandle(ctx.client, account, selectedHandle, ctx.signer.getAddress()) : [];
+      assertActive();
       for (const photo of Object.values(photos)) {
         if (!photo) continue;
         const url = photoLocation(ctx.client.deployment.contracts.publications.address, profilePhotoId(account, photo.digest));
@@ -92,9 +99,9 @@ export function ProfileEditor({ account, view, onDone }: { account: string; view
         rememberMediaBytes(url, toBase64url(photo.digest), photo.bytes);
       }
       const op = await ctx.client.ops.identity.update_profile({ account, profile_hash: document.hash, profile_uri: document.uri });
-      await submitAction(ctx, [op], { label: "Saving your profile", success: "Profile saved", beforeSubmit: checkProfile });
+      await submitAction(ctx, [...handleOps, op], { label: "Saving your profile", success: "Profile saved", beforeSubmit: checkProfile });
       useProfiles.getState().set(account, { ...original, profileHash: toBase64url(document.hash), profileUri: document.uri });
-      if (active.current) onDone();
+      if (active.current) onDone(selectedHandle);
     } catch (e) {
       if (active.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -105,6 +112,8 @@ export function ProfileEditor({ account, view, onDone }: { account: string; view
 
   return <form onSubmit={event => { event.preventDefault(); void save(); }}>
     <Field label="Display name">{id => <input id={id} value={name} onChange={e => setName(e.target.value)} maxLength={64} disabled={saving}/>}</Field>
+    <HandleField client={ctx?.client} account={account} value={handle} onChange={setHandle} disabled={saving}/>
+    {base?.handle && !handle && <p className="hint">Your profile will use its wallet-address URL. You will still own your registered handle.</p>}
     <Field label="About you">{id => <textarea id={id} value={bio} onChange={e => setBio(e.target.value)} rows={3} maxLength={300} spellCheck disabled={saving}/>}</Field>
     <div className="profile-editor-photos">{(["avatar", "banner"] as const).map(slot => {
       const label = slot === "avatar" ? "Profile picture" : "Profile banner", selected = photos[slot];
@@ -128,6 +137,6 @@ export function ProfileEditor({ account, view, onDone }: { account: string; view
       {failedPhoto && <div className="row"><Button disabled={preparing || saving} onClick={() => filePicker.current?.click()}>Choose from files</Button></div>}
     </Notice>}
     <div className="row"><Button type="submit" variant="primary" busy={saving} disabled={preparing || remaining < 0 || !ctx}>Save profile</Button>
-      <Button variant="ghost" onClick={onDone} disabled={saving}>Cancel</Button></div>
+      <Button variant="ghost" onClick={() => onDone(base?.handle)} disabled={saving}>Cancel</Button></div>
   </form>;
 }

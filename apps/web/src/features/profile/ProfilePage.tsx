@@ -3,7 +3,9 @@ import { MusicSection } from "../music/MusicSection";
 import { PhotoGallery, CollectionList } from "../library/LibraryPages";
 /** Own or others' profile: name and bio from the profile document, posts, relationship actions. */
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { ProfileUrl } from "./ProfileUrl";
+import { profilePath } from "./profileHandle";
 import { useServices } from "../../api/services";
 import { ProfileEditor } from "./ProfileEditor";
 import { ProfileImage } from "./ProfileImage";
@@ -18,8 +20,10 @@ import { RelationshipActions, useGraph } from "../friends/RelationshipActions";
 import { useCanAct } from "../session";
 import { useProfileInfo } from "./useProfileName";
 
-export function ProfilePage() {
-  const { account = "" } = useParams();
+export function ProfilePage({ resolvedAccount }: { resolvedAccount?: string } = {}) {
+  const params = useParams();
+  const account = resolvedAccount ?? params.account ?? "";
+  const navigate = useNavigate();
   const [search] = useSearchParams();
   const requestedTab = search.get("tab");
   const { indexer } = useServices();
@@ -55,6 +59,7 @@ export function ProfilePage() {
           <div className="profile-identity">
             <Avatar account={account} name={info?.displayName} large/>
             <h1>{info?.displayName || shortAddress(account)} <VerificationBadge account={account}/></h1>
+            <ProfileUrl account={account} handle={info?.document?.handle}/>
             <p className="mono muted address">
               {account} <CopyButton text={account} label="Copy address" />
             </p>
@@ -77,7 +82,7 @@ export function ProfilePage() {
             )}
           </div>
         </div>
-        {editing && mine && view && <ProfileEditor key={account} account={account} view={view} onDone={() => setEditing(false)} />}
+        {editing && mine && view && <ProfileEditor key={account} account={account} view={view} onDone={handle => { setEditing(false); navigate(profilePath(account, handle), { replace: true }); }} />}
       </Card>
       <Tabs value={tab} onChange={setTab} label="Profile views" options={tabOrder.map(value => ({ value, label: value[0]!.toUpperCase() + value.slice(1) }))}/>
       {tab === "videos" && <VideoSection key={`${account}:${viewer ?? "guest"}`} owner={account}/>}

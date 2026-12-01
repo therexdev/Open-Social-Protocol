@@ -9,6 +9,7 @@ import { validAppreciationPurchaseBundle, musicOperationUnits, decodeWalletTrans
 import type { CallContractOperationJson, OperationJson } from "@osp/sdk";
 import { utils } from "koilib";
 import { actorField, deviceMaySign, type Allowlist } from "./policy.js";
+import { decodeNicknameMint, nicknameRegistry, NICKNAME_ENTRIES } from "@osp/sdk";
 
 export const STATUS_FOR_CATEGORY: Readonly<Record<SponsorErrorCategory, number>> = {
   quota_exceeded: 429,
@@ -155,6 +156,23 @@ function inspectOperations(operations: unknown, payee: string, ctx: ValidationCo
       throw new SponsorRefusal("too_large", `operation ${index}: ${allowed.contract}.${allowed.method} args are ${bytes} bytes (limit ${ctx.limits.maxBytesPerOp})`);
     }
     const operation: CallContractOperationJson = { contract_id: call.contract_id, entry_point: call.entry_point, args: typeof call.args === "string" ? call.args : "" };
+    if (allowed.contract === "nicknames") {
+      // One claim, atomically accompanied by the signing account's profile write.
+      // No transfers, approvals, administrative calls, foreign recipients or bulk minting.
+      const other = operations[index === 0 ? 1 : 0] as OperationJson | undefined;
+      const profile = isRecord(other) && isRecord(other.call_contract) ? ctx.contracts.decodeOperation(other) : undefined;
+      let claim;
+      try { claim = decodeNicknameMint(operation.args ?? ""); }
+      catch { throw new SponsorRefusal("invalid_transaction", "Invalid handle claim arguments"); }
+      if (call.contract_id !== nicknameRegistry(ctx.contracts.deployment) || call.entry_point !== NICKNAME_ENTRIES.mint ||
+        operations.length !== 2 || claim.account !== payee || profile?.contract !== "identity" ||
+        !["register", "update_profile"].includes(profile.method) || profile.args.account !== payee ||
+        !(profile.args.profile_hash instanceof Uint8Array) || profile.args.profile_hash.length !== 32 ||
+        typeof profile.args.profile_uri !== "string" || !profile.args.profile_uri)
+        throw new SponsorRefusal("method_not_allowed", "Handle claims require one matching account registration or profile update");
+      out.push({ index, contract: "nicknames", method: "mint", entryPoint: call.entry_point, contractId: call.contract_id, argsBytes: bytes, actor: payee, operation });
+      continue;
+    }
     if (allowed.contract === "native") {
       if (allowed.method === "transfer") {
         let args;

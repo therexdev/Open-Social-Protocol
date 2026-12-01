@@ -1,4 +1,5 @@
 import { TippingSettings } from "../tipping/TippingSettings";
+import { ProfileSettings } from "../profile/ProfileSettings";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useServices } from "../../api/services";
@@ -303,6 +304,7 @@ export function SettingsPage() {
       </Card>
       <MusicCacheSection />
       </section><section hidden={section !== "account"} aria-label="Account settings">
+      {account && status === "unlocked" && <ProfileSettings key={account} account={account}/>}
       <Card title="Your account">
         {status === "unlocked" ? (
           <IdentitySection />

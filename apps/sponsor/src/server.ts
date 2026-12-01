@@ -490,6 +490,9 @@ export class SponsorService {
       // than trying to decode the native token with the protocol ABI or charging
       // a recovered owner's separate wallet as another social identity.
       if (op.contract === "native" && op.method === "approve") continue;
+      // Validated as one claim plus this account's profile write; charge that
+      // identity operation below so signup and later claims share its Mana budget.
+      if (op.contract === "nicknames" && op.method === "mint") continue;
       const decoded = client.contracts.decodeOperation({ call_contract: op.operation });
       if (!decoded) throw new SponsorRefusal("method_not_allowed", "An account-bound social operation is required");
       const args = decoded.args as Record<string, unknown>;
