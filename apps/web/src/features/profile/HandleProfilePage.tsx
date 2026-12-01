@@ -24,7 +24,7 @@ export function HandleProfilePage() {
   if (!profileHandle.startsWith("@")) return <Navigate to="/" replace/>;
   if (!protocol) return <div className="page"><Notice kind="warning">Connect to the network to open this profile.</Notice></div>;
   if (result?.key !== profileHandle) return <Spinner label="Finding profile"/>;
-  if (result.account) return <ProfilePage key={result.account} resolvedAccount={result.account}/>;
+  if (result.account) return <ProfilePage key={result.account} resolvedAccount={result.account} resolvedHandle={handle}/>;
   return <div className="page narrow"><Card title={result.error ? "Profile lookup unavailable" : "Handle not linked"}>
     <p>{result.error ?? `@${handle} is not linked to an Open Social profile.`}</p>
     {result.error && <Button onClick={() => setRetry(value => value + 1)}>Retry</Button>}

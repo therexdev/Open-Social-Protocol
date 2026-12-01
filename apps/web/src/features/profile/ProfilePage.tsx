@@ -20,7 +20,7 @@ import { RelationshipActions, useGraph } from "../friends/RelationshipActions";
 import { useCanAct } from "../session";
 import { useProfileInfo } from "./useProfileName";
 
-export function ProfilePage({ resolvedAccount }: { resolvedAccount?: string } = {}) {
+export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccount?: string; resolvedHandle?: string } = {}) {
   const params = useParams();
   const account = resolvedAccount ?? params.account ?? "";
   const navigate = useNavigate();
@@ -59,7 +59,7 @@ export function ProfilePage({ resolvedAccount }: { resolvedAccount?: string } = 
           <div className="profile-identity">
             <Avatar account={account} name={info?.displayName} large/>
             <h1>{info?.displayName || shortAddress(account)} <VerificationBadge account={account}/></h1>
-            <ProfileUrl account={account} handle={info?.document?.handle}/>
+            <ProfileUrl account={account} handle={info?.document?.handle} resolvedHandle={resolvedHandle}/>
             <p className="mono muted address">
               {account} <CopyButton text={account} label="Copy address" />
             </p>

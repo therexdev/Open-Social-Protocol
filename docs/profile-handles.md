@@ -9,6 +9,11 @@ or under Settings → Your account → Display name and handle.
 - Account-address links remain valid and open the verified custom URL when one
   is available. Posts, friendships, messaging keys and membership remain tied to
   the account. Existing mentions continue to reference the account address.
+- Address redirects read the account's current signed profile directly, including
+  hosted documents, so a missing or stale indexed handle cannot block them.
+  Temporary read failures retry after the RPC cooldown; the address page stays
+  usable while waiting. Redirects preserve the selected tab and replace the
+  browser history entry, and copied profile links use the verified handle.
 - Clearing the handle field switches the profile back to its address URL without
   burning or transferring the nickname. There is no automatic name migration.
 - Claims and profile writes are submitted in one atomic transaction. Taken or
