@@ -2,6 +2,7 @@ import { ShareMenu } from "./ShareMenu";
 import { QuotePreview } from "./QuotePreview";
 import { PostEditLink } from "../post/PostEditLink";
 import { PollCard } from "../polls/PollCard";
+import { OsatEarned } from "../tipping/OsatEarned";
 import { PostEconomyActions } from "../tokens/PostEconomyActions";
 /** One post in a list or on its page: author, audience, decrypted body, media, reactions. */
 import { useState } from "react";
@@ -166,11 +167,12 @@ export function OpenedPostCard({ post, onChanged, expanded = false, content }: P
       {post.promoted && <p className="promotion-label"><Icon name="spark" size={14}/> Promoted · paid for by the author</p>}
       <footer className="post-footer">
         <PostEconomyActions post={post} onChanged={onChanged}>
-          <ReactionPicker id={post.postId} reactions={post.reactions} disabled={deleted} onChanged={onChanged}/>
+          <ReactionPicker author={post.author} id={post.postId} reactions={post.reactions} disabled={deleted} onChanged={onChanged}/>
           {expanded
             ? <a className="btn btn-ghost engagement-icon" title="Comments" aria-label={`Comments (${post.replyCount})`} href="#post-comments"><Icon name="message" size={18}/>{post.replyCount || ""}</a>
             : <Link className="btn btn-ghost engagement-icon" title="Comments" aria-label={`Comments (${post.replyCount})`} to={`/post/${post.postId}#post-comments`}><Icon name="message" size={18}/>{post.replyCount || ""}</Link>}
           <ShareMenu post={post} canQuote={post.state === LIFECYCLE.ACTIVE && post.audience === AUDIENCE.EVERYONE && !post.collectionId && content?.status === "plain"}/>
+          <OsatEarned postId={post.postId} amount={post.appreciationEarned}/>
         </PostEconomyActions>
         {expanded && (
           <Details summary="Details">

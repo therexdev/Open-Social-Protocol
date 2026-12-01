@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { TippingSettings } from "../tipping/TippingSettings";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { useServices } from "../../api/services";
 import { Button, Card, ConfirmDialog, Details, Field, Notice } from "../../components/ui";
 import { APP_VERSION, DEPLOYMENT_REGISTRY, DOCS, knownNetworks, presetRpc, ENV } from "../../config";
@@ -280,9 +281,12 @@ export function SettingsPage() {
   const account = useVault((s) => s.account);
   const status = useVault((s) => s.status);
   const { resolved } = useServices();
-  const [section, setSection] = useState("account");
+  const location = useLocation();
+  const [section, setSection] = useState(new URLSearchParams(location.search).has("tipping") ? "tipping" : "account");
+  useEffect(() => { if (new URLSearchParams(location.search).has("tipping")) setSection("tipping"); }, [location.search]);
   const sections: { value: string; label: string; icon: IconName; detail: string }[] = [
     { value: "account", label: "Account & security", icon: "profile", detail: "Your identity, backups, and account protection." },
+    { value: "tipping", label: "Tipping", icon: "heart", detail: "Show your appreciation for others’ content with OSAT." },
     { value: "connections", label: "Privacy & connections", icon: "lock", detail: "Manage your friends, private conversations, and blocked accounts." },
     { value: "devices", label: "Devices & recovery", icon: "shield", detail: "Connected devices and people you trust." },
     { value: "network", label: "Network & endpoints", icon: "globe", detail: "Choose the services that connect you to the protocol." },
@@ -292,6 +296,7 @@ export function SettingsPage() {
     <div className="page settings-page">
       <div className="page-header"><div><h1>Settings</h1><p className="page-subtitle">Make this space your own.</p></div></div>
       <div className="settings-layout"><nav className="settings-nav" aria-label="Settings categories">{sections.map(item => <button key={item.value} className={`nav-item${section === item.value ? " active" : ""}`} aria-current={section === item.value ? "page" : undefined} onClick={() => setSection(item.value)}><Icon name={item.icon} size={20}/>{item.label}</button>)}</nav><div className="settings-content"><p className="settings-description">{sections.find(item => item.value === section)?.detail}</p>
+      <section hidden={section !== "tipping"} aria-label="Tipping settings"><TippingSettings/></section>
       <section hidden={section !== "network"} aria-label="Network settings">
       <Card title="Network and endpoints">
         <EndpointsSection />

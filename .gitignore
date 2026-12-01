@@ -46,3 +46,6 @@ deployments/localnet.json
 apps/extension/dist.zip
 # Public testnet rehearsal receipts are uploaded by CI, not source files.
 testnet-evidence/
+
+# Pending signed OSAT deployment requests are local recovery checkpoints.
+deployment-progress/*-appreciation.json

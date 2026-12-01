@@ -29,7 +29,7 @@ vi.mock("../../vault/context", () => ({
     }),
   useVaultStore: () => ({ getState: () => ({ session: mocks.session, keepUnlocked: mocks.keepUnlocked }) }),
 }));
-vi.mock("../session", () => ({ useSubmitContext: () => mocks.submit, useMe: () => mocks.session?.identity, useCanAct: () => ({ ok: !!mocks.session }) }));
+vi.mock("../session", () => ({ useSubmitContext: () => mocks.submit, useSession: () => mocks.session, useMe: () => mocks.session?.identity, useCanAct: () => ({ ok: !!mocks.session }) }));
 vi.mock("./musicService", async () => ({
   ...(await vi.importActual<typeof import("./musicService")>("./musicService")),
   musicDraftStore: async () => mocks.storage,

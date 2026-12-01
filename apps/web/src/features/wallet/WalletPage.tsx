@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { formatWalletAmount, parseWalletAmount, walletBalance, walletTransferOperation, type WalletBalance, type WalletToken } from "@osp/sdk";
+import { appreciationAvailable, formatWalletAmount, parseWalletAmount, walletBalance, walletTransferOperation, type WalletBalance, type WalletToken } from "@osp/sdk";
 import { useServices } from "../../api/services";
 import { Button, Card, CopyButton, Field, Notice } from "../../components/ui";
 import { humanizeError } from "../../tx/submit";
 import { useMe, useSession, useSubmitContext } from "../session";
-import { checkWalletTransfer, sendWalletTransfer, walletTransferStore, type PendingWalletTransfer, type TransferStore, type WalletReview } from "./walletService";
+import { checkWalletTransfer, sendAppreciationExchange, sendWalletTransfer, walletTransferStore, type PendingWalletTransfer, type TransferStore, type WalletReview } from "./walletService";
 
 export function WalletPage() {
   const me = useMe(), { protocol } = useServices();
@@ -13,7 +13,9 @@ export function WalletPage() {
 }
 function WalletPanel() {
   const me = useMe(), session = useSession(), ctx = useSubmitContext(), { protocol, resolved } = useServices();
-  const [token, setToken] = useState<WalletToken>(protocol?.deployment?.economy === "token-free" ? "native" : "osat"), [balance, setBalance] = useState<WalletBalance>();
+  const [token, setToken] = useState<WalletToken>(protocol?.deployment?.economy === "token-free" && !protocol.deployment.appreciation ? "native" : "osat"), [balance, setBalance] = useState<WalletBalance>();
+  const appreciation = appreciationAvailable(protocol);
+  const [exchangeAmount, setExchangeAmount] = useState("10");
   const [to, setTo] = useState(""), [amount, setAmount] = useState(""), [all, setAll] = useState(false);
   const [loading, setLoading] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [notice, setNotice] = useState(""), [review, setReview] = useState<WalletReview>();
@@ -57,14 +59,27 @@ function WalletPanel() {
     } catch (e) { if (alive.current) setError(humanizeError(e)); }
     finally { running.current = false; if (alive.current) setBusy(false); }
   };
+  const prepareExchange = async (exchange: "buy" | "redeem") => {
+    if (!protocol || !me || !store || pending || running.current) return;
+    running.current = true; setBusy(true); setError(""); setNotice("");
+    try {
+      const saved = await store.load();
+      if (saved) { setPending(saved); throw new Error("Check your pending wallet transaction first."); }
+      const source = await walletBalance(protocol, exchange === "buy" ? "native" : "osat", me.account, me.signer.getAddress());
+      const value = parseWalletAmount(exchangeAmount, 8);
+      if (BigInt(source.available) < BigInt(value)) throw new Error(`Not enough ${source.symbol} available.`);
+      if (alive.current) setReview({ balance: source, to: me.signer.getAddress(), amount: value, all: false, account: me.account, exchange });
+    } catch (e) { if (alive.current) setError(humanizeError(e)); }
+    finally { running.current = false; if (alive.current) setBusy(false); }
+  };
   const confirm = async () => {
     if (!ctx || !review || !store || running.current) return;
     running.current = true; setBusy(true); setError("");
     try {
-      const id = await sendWalletTransfer(ctx, review, store, p => { if (alive.current) setPending(p); });
+      const id = await (review.exchange ? sendAppreciationExchange : sendWalletTransfer)(ctx, review, store, p => { if (alive.current) setPending(p); });
       if (!alive.current) return;
       setPending(undefined); setReview(undefined); setAmount(""); setAll(false);
-      setNotice(`Sent ${formatWalletAmount(review.amount, review.balance.decimals)} ${review.balance.symbol}. Transaction ${id}`);
+      setNotice(review.exchange ? `${review.exchange === "buy" ? "Bought" : "Redeemed"} ${formatWalletAmount(review.amount, 8)} OSAT. Transaction ${id}` : `Sent ${formatWalletAmount(review.amount, review.balance.decimals)} ${review.balance.symbol}. Transaction ${id}`);
       await refresh();
     } catch (e) {
       const saved = await store.load();
@@ -98,26 +113,34 @@ function WalletPanel() {
       <p className="wallet-address">{pending.transaction.id}</p>
       <Button onClick={() => void check()} busy={busy}>Check transfer status</Button>
     </Card>}
+    {appreciation && <Card title="Open Social Appreciation Token">
+      <p>Show your appreciation for others’ content with OSAT.</p>
+      <p><strong>Current rate: 1 OSAT = 1 {nativeSymbol}</strong></p>
+      <Field label="OSAT amount">{id => <input id={id} inputMode="decimal" value={exchangeAmount} disabled={blocked || Boolean(review)} onChange={e => setExchangeAmount(e.target.value)}/>}</Field>
+      <div className="button-row"><Button variant="primary" disabled={blocked || Boolean(review)} onClick={() => void prepareExchange("buy")}>Buy OSAT</Button><Button disabled={blocked || Boolean(review)} onClick={() => void prepareExchange("redeem")}>Redeem OSAT</Button></div>
+      <p className="hint">For tipping on Open Social. Contracts are project-controlled and upgradeable. Redemption rates and availability may change. <Link to="/tokens">Details</Link></p>
+    </Card>}
     <Card title="Your balance" actions={<Button onClick={() => { setError(""); void refresh(); }} disabled={busy || loading || !protocol}>Refresh</Button>}>
-      <Field label="Token">{id => <select id={id} value={token} disabled={blocked || Boolean(review)} onChange={e => changeToken(e.target.value as WalletToken)}>{protocol?.deployment?.economy !== "token-free" && <option value="osat">OSAT — Open Social action tokens</option>}<option value="native">{nativeSymbol} — Koinos native token</option></select>}</Field>
+      <Field label="Token">{id => <select id={id} value={token} disabled={blocked || Boolean(review)} onChange={e => changeToken(e.target.value as WalletToken)}>{(appreciation || protocol?.deployment?.economy !== "token-free") && <option value="osat">OSAT — Open Social {appreciation ? "Appreciation Token" : "action tokens"}</option>}<option value="native">{nativeSymbol} — Koinos native token</option></select>}</Field>
       <p className="token-number">{balance ? formatWalletAmount(balance.balance, balance.decimals) : "—"} <small>{symbol}</small></p>
       {balance && <p>{formatWalletAmount(balance.available, balance.decimals)} {symbol} available to send{balance.locked !== "0" ? ` · ${formatWalletAmount(balance.locked, balance.decimals)} ${symbol} recharging` : ""}</p>}
-      <p className="hint">Network: {resolved.network}{token === "osat" ? ". Send all includes only fully charged OSAT." : protocol?.deployment?.economy === "token-free" ? ". Previous Mana use can temporarily lock some tokens. Native wallet transfers use your own Mana during this launch." : ". Previous Mana use can temporarily lock some tokens. This transfer’s Mana is covered by Open Social."}</p>
+      <p className="hint">Network: {resolved.network}{token === "osat" ? appreciation ? ". OSAT appreciation tokens are available for tipping, transfer or redemption." : ". Send all includes only fully charged OSAT." : protocol?.deployment?.economy === "token-free" && !appreciation ? ". Previous Mana use can temporarily lock some tokens. Native wallet transfers use your own Mana during this launch." : ". Previous Mana use can temporarily lock some tokens. This transfer’s Mana is covered by Open Social."}</p>
       {balance && <div className="wallet-receive"><span className="hint">Your {symbol} address</span><code className="wallet-address">{balance.address}</code><CopyButton text={balance.address} label="Copy address" /></div>}
       {token === "native" && balance && me && balance.address !== me.account && <p className="hint">Native tokens are held by your current signing wallet. Your Open Social profile has a separate address.</p>}
     </Card>
-    <Card title={review ? "Review transfer" : "Send tokens"}>
+    <Card title={review?.exchange ? review.exchange === "buy" ? "Review OSAT purchase" : "Review OSAT redemption" : review ? "Review transfer" : "Send tokens"}>
       {review ? <div className="form-stack">
         <p className="token-number">{formatWalletAmount(review.amount, review.balance.decimals)} <small>{review.balance.symbol}</small></p>
+        {review.exchange && <p>{review.exchange === "buy" ? `Receive ${formatWalletAmount(review.amount, 8)} OSAT for the amount below.` : `Receive ${formatWalletAmount(review.amount, 8)} ${nativeSymbol}.`} Current rate: 1 OSAT = 1 {nativeSymbol}.</p>}
         <dl className="wallet-review"><dt>To</dt><dd>{review.to}</dd><dt>From</dt><dd>{review.balance.address}</dd><dt>Network</dt><dd>{resolved.network}</dd><dt>Mana</dt><dd>Covered by Open Social · no transfer fee</dd></dl>
-        <div className="button-row"><Button onClick={() => setReview(undefined)} disabled={busy}>Edit</Button><Button variant="primary" onClick={() => void confirm()} busy={busy} disabled={Boolean(pending)}>Confirm send</Button></div>
+        <div className="button-row"><Button onClick={() => setReview(undefined)} disabled={busy}>Edit</Button><Button variant="primary" onClick={() => void confirm()} busy={busy} disabled={Boolean(pending)}>{review.exchange ? review.exchange === "buy" ? "Confirm purchase" : "Confirm redemption" : "Confirm send"}</Button></div>
       </div> : <form className="form-stack" onSubmit={e => { e.preventDefault(); void prepare(); }}>
         <Field label="Recipient address" hint={token === "osat" ? "The recipient must have an Open Social account." : "Enter the recipient’s Koinos wallet address."}>{id => <input id={id} value={to} onChange={e => setTo(e.target.value)} autoComplete="off" spellCheck={false} disabled={blocked}/>}</Field>
-        <Field label={`Amount (${symbol})`} hint={token === "osat" ? "Whole OSAT tokens." : "Up to 8 decimal places."}>{id => <div className="wallet-amount"><input id={id} inputMode={token === "osat" ? "numeric" : "decimal"} value={amount} onChange={e => { setAmount(e.target.value); setAll(false); }} disabled={blocked}/><Button disabled={blocked || !balance || loading || balance.available === "0"} onClick={() => { if (balance) { setAmount(formatWalletAmount(balance.available, balance.decimals)); setAll(true); } }}>Send all</Button></div>}</Field>
+        <Field label={`Amount (${symbol})`} hint={token === "osat" && !appreciation ? "Whole OSAT tokens." : "Up to 8 decimal places."}>{id => <div className="wallet-amount"><input id={id} inputMode={token === "osat" && !appreciation ? "numeric" : "decimal"} value={amount} onChange={e => { setAmount(e.target.value); setAll(false); }} disabled={blocked}/><Button disabled={blocked || !balance || loading || balance.available === "0"} onClick={() => { if (balance) { setAmount(formatWalletAmount(balance.available, balance.decimals)); setAll(true); } }}>Send all</Button></div>}</Field>
         <p className="hint">Send all uses the available balance when you review. Mana is provided by the platform. If sponsorship is unavailable, you can try again later; your account will not pay Mana.</p>
         <Button type="submit" variant="primary" busy={busy} disabled={blocked || loading || !balance || balance.available === "0" || !to.trim() || !amount}>Review transfer</Button>
       </form>}
     </Card>
-    <p><Link to="/tokens">OSAT activity, rewards and recharge details</Link></p>
+    <p><Link to="/tokens">OSAT details and activity</Link></p>
   </div>;
 }

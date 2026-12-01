@@ -26,7 +26,7 @@ it("projects immutable share correlation through edits, replay and source deleti
     const checkpoint=indexer.db.lastCheckpoint(); replayProjections(indexer.db);
     expect((await indexer.api.inject({method:'GET',url:path})).json()).toEqual(before);
     expect(indexer.db.lastCheckpoint()).toEqual(checkpoint);
-    expect(indexer.db.schemaVersion).toBe(9);
+    expect(indexer.db.schemaVersion).toBe(10);
   } finally {await indexer.close();}
 });
 
@@ -40,8 +40,8 @@ it("upgrades an existing schema 8 database in place without losing a post or its
     await indexer.syncer!.syncToHead();const checkpoint=indexer.db.lastCheckpoint();await indexer.close();
     // Recreate the exact pre-upgrade posts schema while keeping its persisted data.
     const legacy=new DatabaseSync(file);
-    legacy.exec("DROP INDEX posts_quote; ALTER TABLE posts DROP COLUMN quote_post_id; ALTER TABLE posts DROP COLUMN quote_version; UPDATE meta SET value='8' WHERE key='schema_version';");legacy.close();
+    legacy.exec("DROP TABLE appreciation_earnings; DROP INDEX posts_quote; ALTER TABLE posts DROP COLUMN quote_post_id; ALTER TABLE posts DROP COLUMN quote_version; UPDATE meta SET value='8' WHERE key='schema_version';");legacy.close();
     const upgraded=new IndexerDb(file);
-    try{expect(upgraded.schemaVersion).toBe(9);expect(upgraded.lastCheckpoint()).toEqual(checkpoint);expect(upgraded.get('SELECT author,quote_post_id,quote_version FROM posts WHERE post_id=?',toBase64url(id))).toEqual({author,quote_post_id:'',quote_version:''});}finally{upgraded.close();}
+    try{expect(upgraded.schemaVersion).toBe(10);expect(upgraded.lastCheckpoint()).toEqual(checkpoint);expect(upgraded.get('SELECT author,quote_post_id,quote_version FROM posts WHERE post_id=?',toBase64url(id))).toEqual({author,quote_post_id:'',quote_version:''});}finally{upgraded.close();}
   }finally{rmSync(dir,{recursive:true,force:true});}
 });

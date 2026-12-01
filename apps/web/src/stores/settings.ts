@@ -24,6 +24,8 @@ export interface Settings {
   autoLockMinutes: number;
   /** Everyone-audience posts from accounts you muted (client only). */
   muted: string[];
+  /** Preferences scoped to network + account; importing an identity never enables spending. */
+  tipping?: Record<string, import("@osp/sdk").TippingPreferences>;
 }
 
 export interface SettingsState extends Settings {
@@ -65,6 +67,7 @@ function sanitize(raw: unknown, defaults: Settings): Settings {
     payment: validPayment,
     autoLockMinutes: autoLock,
     muted: strings(r.muted),
+    tipping: r.tipping && typeof r.tipping === "object" && !Array.isArray(r.tipping) ? r.tipping as Record<string, import("@osp/sdk").TippingPreferences> : {},
   };
 }
 
@@ -103,6 +106,7 @@ export function createSettingsStore(options: SettingsStoreOptions = {}): Setting
     payment: state.payment,
     autoLockMinutes: state.autoLockMinutes,
     muted: state.muted,
+    tipping: state.tipping,
   });
   return create<SettingsState>()((set, get) => ({
     ...load(),

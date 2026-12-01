@@ -364,7 +364,7 @@ export function buildApi(options: ApiOptions): FastifyInstance {
     const comment = commentId ? Buffer.from(commentId, "base64url") : undefined;
     if (comment && (comment.length !== 32 || toBase64url(comment) !== commentId)) throw new ApiError(400, "invalid_request", "invalid comment id");
     const target = toBase64url(musicEngagementId(bytes, comment));
-    return { reactions: q.reactionSummary(db, target, viewer), economy: q.postEconomy(db, target, viewer) };
+    return { appreciationEarned: db.get<{amount: string}>("SELECT amount FROM appreciation_earnings WHERE post_id=?", target)?.amount ?? "0", reactions: q.reactionSummary(db, target, viewer), economy: q.postEconomy(db, target, viewer) };
   });
 
   app.get("/v1/posts/:postId", async (request, reply) => {

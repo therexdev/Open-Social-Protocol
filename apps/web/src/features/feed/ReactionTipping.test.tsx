@@ -1,0 +1,47 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { beforeEach, afterEach, expect, it, vi } from "vitest";
+import { toBase64url } from "@osp/sdk";
+import { useSettings } from "../../stores/settings";
+import { ReactionPicker } from "./ReactionPicker";
+const h = vi.hoisted(() => ({ react: vi.fn(), tip: vi.fn(), balance: vi.fn(), paid: vi.fn(), free: vi.fn(), store: vi.fn() }));
+vi.mock("../session", () => ({
+  useMe: () => ({ account: "alice" }), useCanAct: () => ({ ok: true }), useSession: () => ({ identity: { account: "alice" } }),
+  useSubmitContext: () => ({ signer: { getAddress: () => "alice" }, client: { deployment: { appreciation: true, contracts: { token: { address: "osat" } } }, reads: { token: { get_appreciation_balance: h.balance } }, ops: { publications: { react: h.react }, token: { tip_reaction: h.tip } } } }),
+}));
+vi.mock("../wallet/walletService", () => ({ walletTransferStore: h.store, sendReactionAppreciation: h.paid }));
+vi.mock("../../tx/submit", () => ({ submitAction: h.free, humanizeError: (error: Error) => error.message }));
+let root: Root, box: HTMLDivElement;
+const id = toBase64url(new Uint8Array(32).fill(11));
+beforeEach(() => {
+  vi.clearAllMocks();
+  useSettings.setState({ network: "mainnet", tipping: { "mainnet:alice": { enabled: true, amount: "0.25", allReactions: false, reactions: [1] } } });
+  h.balance.mockResolvedValue({ value: "100000000" }); h.react.mockResolvedValue({ reaction: true }); h.tip.mockResolvedValue({ tip: true });
+  h.store.mockResolvedValue({}); h.paid.mockResolvedValue({ events: [{ name: "osp.token.appreciation_tipped", data: { total: "25000000" } }] });
+  box = document.createElement("div"); document.body.append(box); root = createRoot(box);
+});
+afterEach(async () => { await act(async () => root.unmount()); box.remove(); });
+async function render(author = "bob") { await act(async () => root.render(<ReactionPicker author={author} id={id} reactions={{ total: 0, byType: {}, viewer: [] }}/>)); }
+async function click(label: string) { await act(async () => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click()); }
+it("sends the opted-in heart and quarter OSAT in one transaction, and never tips its removal", async () => {
+  await render(); await click("React"); await click("Love");
+  expect(h.paid).toHaveBeenCalledWith(expect.anything(), [{ reaction: true }, { tip: true }], expect.objectContaining({ amount: "25000000", to: "bob" }), expect.anything());
+  expect(h.free).not.toHaveBeenCalled();
+  await click("Change reaction, Love"); await click("Remove Love reaction");
+  expect(h.paid).toHaveBeenCalledTimes(1);
+  expect(h.free.mock.calls[0]?.[1]).toEqual([{ reaction: true }]);
+});
+it("keeps unselected reactions free", async () => {
+  await render(); await click("React"); await click("Happy");
+  expect(h.paid).not.toHaveBeenCalled(); expect(h.balance).not.toHaveBeenCalled(); expect(h.free).toHaveBeenCalledTimes(1);
+});
+it("saves the reaction with an explanation when the balance cannot fund a tip", async () => {
+  h.balance.mockResolvedValue({ value: "0" });
+  await render(); await click("React"); await click("Love");
+  expect(h.paid).not.toHaveBeenCalled(); expect(h.free).toHaveBeenCalledTimes(1);
+  expect(box.textContent).toContain("Reaction saved without a tip");
+});
+it("never sends appreciation to the reacting account's own content", async () => {
+  await render("alice"); await click("React"); await click("Love");
+  expect(h.paid).not.toHaveBeenCalled(); expect(h.free).toHaveBeenCalledTimes(1);
+});

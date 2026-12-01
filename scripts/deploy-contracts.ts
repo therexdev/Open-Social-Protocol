@@ -71,8 +71,10 @@ async function main(): Promise<void> {
 
   const published = readDeployment(network);
   const previous = readDeployment(network, true) ?? published;
+  if (published?.appreciation && previous) { previous.appreciation = true; previous.contracts.token = published.contracts.token; }
   const deployment: Deployment = {
     network,
+    ...(previous?.appreciation && { appreciation: true }),
     ...(tokenFree && { economy: "token-free" as const }),
     chainId,
     rpc: preset.rpc,
@@ -95,9 +97,9 @@ async function main(): Promise<void> {
   const signers = new Map<ContractName, Signer>();
   for (const name of CONTRACT_ORDER) signers.set(name, contractSigner(network, name, seed, provider));
   const address = (name: ContractName): string => signers.get(name)!.getAddress();
-  if (tokenFree && previous?.contracts.token && !previous.contracts.token.reserved) throw new Error("Refusing to disable an existing token deployment through the launch script");
+  if (tokenFree && previous?.contracts.token && !previous.contracts.token.reserved && !previous.appreciation) throw new Error("Refusing to disable an existing token deployment through the launch script");
   if (previous?.economy === "token-free" && !tokenFree) throw new Error("Economic activation requires a separate reviewed migration");
-  if (tokenFree) deployment.contracts.token = { address: address("token"), reserved: true, txId: "", block: "0", wasmSha256: "", abiSha256: "", rcUsed: "0" };
+  if (tokenFree && !previous?.appreciation) deployment.contracts.token = { address: address("token"), reserved: true, txId: "", block: "0", wasmSha256: "", abiSha256: "", rcUsed: "0" };
   log("");
   log("contract accounts (derived from OSP_CONTRACT_SEED):");
   for (const name of CONTRACT_ORDER) log(`  ${name.padEnd(14)} ${address(name)}`);

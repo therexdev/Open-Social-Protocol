@@ -46,6 +46,7 @@ export function TokensPage() {
   }, [refresh]);
   const { v2, ready, precision, free, paid, actions } = tokenResources(account);
   const credits = account ? actions : undefined;
+if (protocol?.deployment?.appreciation) return <div className="page-stack"><h1>Open Social Appreciation Token</h1><Card title="Show your appreciation with OSAT"><p>OSAT is used to appreciate posts and comments through reactions you choose in Tipping settings.</p><p>Current purchase and redemption rate: 1 OSAT = 1 KOIN.</p><p>Contracts are project-controlled and upgradeable. Redemption rates and availability may change. OSAT does not promise a future market value or automatic conversion into another token.</p><p><Link to="/wallet">Manage OSAT in your wallet</Link> · <Link to="/settings?tipping=1">Tipping settings</Link></p></Card></div>;
 if (protocol?.deployment?.economy === "token-free") return <Card><h1>Tokens</h1><p>Token features will be available after a later network update. Posting and social activity do not require OSAT.</p></Card>;
   return (
     <div className="page-stack">

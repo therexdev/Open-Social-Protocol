@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ProtocolClient, identityFromSeed, TransactionOutcomeUnknownError, SponsorError, type TransactionJson } from "@osp/sdk";
 import { fakeProvider, fakeReceipt, fixtureDeployment } from "../../testing/fixtures";
 import { ActionError, submitAction, type SubmitContext } from "../../tx/submit";
-import { checkWalletTransfer, sendWalletTransfer, type PendingWalletTransfer, type TransferStore, type WalletReview } from "./walletService";
+import { checkWalletTransfer, sendReactionAppreciation, sendWalletTransfer, type PendingWalletTransfer, type TransferStore, type WalletReview } from "./walletService";
 vi.mock("../../tx/submit", async original => ({ ...await original<typeof import("../../tx/submit")>(), submitAction: vi.fn() }));
 const me = identityFromSeed(new Uint8Array(32).fill(4)), other = identityFromSeed(new Uint8Array(32).fill(5));
 let client: ProtocolClient, ctx: SubmitContext, review: WalletReview, store: TransferStore, pending: PendingWalletTransfer | undefined;
@@ -68,4 +68,18 @@ it("clears a pending transfer only after its canonical block receipt is availabl
   client.provider.getBlocksById = vi.fn(async () => ({ block_items: [{ block_id: "block", receipt: { transaction_receipts: [{ id: transaction.id, reverted: false }] } }] })) as never;
   expect(await checkWalletTransfer(ctx, pending, store)).toBe("confirmed");
   expect(pending).toBeUndefined();
+});
+
+it("retains an uncertain reaction tip and prevents paying it again after a reload", async () => {
+  client.deployment.appreciation = true;
+  vi.spyOn(client.reads.token, "get_appreciation_balance").mockResolvedValue({ value: "100000000" });
+  review = { ...review, amount: "25000000", balance: { ...review.balance, decimals: 8, balance: "100000000", available: "100000000", locked: "0" } };
+  vi.mocked(submitAction).mockImplementationOnce(async (_ctx, _ops, options) => {
+    await options.beforeSubmit?.(); await options.beforeBroadcast?.(transaction);
+    throw new ActionError("Pending", new TransactionOutcomeUnknownError(transaction, fakeReceipt(transaction, { rpc_error: "timeout" })));
+  });
+  await expect(sendReactionAppreciation(ctx, [], review, store)).rejects.toThrow("Pending");
+  expect(pending?.transaction.id).toBe(transaction.id);
+  await expect(sendReactionAppreciation(ctx, [], review, store)).rejects.toThrow("awaiting confirmation");
+  expect(pending?.transaction.id).toBe(transaction.id);
 });

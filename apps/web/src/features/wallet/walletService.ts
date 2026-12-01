@@ -1,10 +1,10 @@
-import { walletBalance, walletTransferOperation, type TransactionJson, type WalletBalance, type ProtocolClient } from "@osp/sdk";
+import { appreciationAvailable, appreciationPurchaseOperations, randomBytes, walletBalance, walletTransferOperation, type OperationJson, type TransactionJson, type WalletBalance, type ProtocolClient } from "@osp/sdk";
 import { submitAction, withAccountSubmission, type SubmitContext } from "../../tx/submit";
 import { deriveAesKey, EncryptedStore } from "../../vault/encryptedStore";
 import { defaultStorage } from "../../vault/storage";
 import type { Session } from "../../vault/store";
 
-export interface WalletReview { balance: WalletBalance; to: string; amount: string; all: boolean; account: string }
+export interface WalletReview { balance: WalletBalance; to: string; amount: string; all: boolean; account: string; exchange?: "buy" | "redeem" }
 export interface PendingWalletTransfer extends WalletReview { transaction: TransactionJson; createdAt: number }
 export type TransferStore = Pick<EncryptedStore<PendingWalletTransfer>, "load" | "save" | "clear">;
 export async function walletTransferStore(session: Session, client: ProtocolClient): Promise<EncryptedStore<PendingWalletTransfer>> {
@@ -71,4 +71,54 @@ export async function checkWalletTransfer(ctx: SubmitContext, pending: PendingWa
     if ((await store.load())?.transaction.id === id) await store.clear();
   });
   return receipt.reverted ? "reverted" : "confirmed";
+}
+
+/** Purchases and redemptions share the encrypted pending-transaction journal. */
+export async function sendAppreciationExchange(ctx: SubmitContext, review: WalletReview, store: TransferStore, onPending?: (pending: PendingWalletTransfer) => void): Promise<string> {
+  if (!appreciationAvailable(ctx.client) || !review.exchange) throw new Error("OSAT appreciation is not activated.");
+  if (review.to !== ctx.signer.getAddress()) throw new Error("The signing wallet changed. Review this purchase again.");
+  const nonce = randomBytes(16), buying = review.exchange === "buy";
+  const operations = buying ? await appreciationPurchaseOperations(ctx.client, review.account, review.to, review.amount, nonce)
+    : [await ctx.client.ops.token.redeem_appreciation({ account: review.account, to: review.to, value: review.amount, nonce })];
+  let savedId: string | undefined;
+  const clear = () => withAccountSubmission(ctx, async () => { if (savedId && (await store.load())?.transaction.id === savedId) await store.clear(); });
+  try {
+    const result = await submitAction({ ...ctx, payment: "sponsor-only" }, operations, {
+      label: buying ? "Buying OSAT" : "Redeeming OSAT", success: buying ? "OSAT added to your wallet" : "OSAT redeemed for KOIN", waitForReceipt: true,
+      beforeSubmit: async () => {
+        if (await store.load()) throw new Error("Check the pending wallet transaction before sending another.");
+        const fresh = await walletBalance(ctx.client, buying ? "native" : "osat", review.account, review.to);
+        if (BigInt(fresh.available) < BigInt(review.amount)) throw new Error("Your available balance changed. Review the amount again.");
+        const config = (await ctx.client.reads.token.get_appreciation_config({}))?.value;
+        if (config?.version !== 1) throw new Error("OSAT terms changed. Refresh your wallet before continuing.");
+      },
+      beforeBroadcast: async transaction => {
+        if (!transaction.id) throw new Error("Could not save this transaction's ID.");
+        const pending = { ...review, transaction, createdAt: Date.now() };
+        await store.save(pending); savedId = transaction.id; onPending?.(pending);
+      },
+    });
+    await clear(); return result.transaction.id ?? "";
+  } catch (error) { if (savedId && !transferOutcomeUnknown(error)) await clear(); throw error; }
+}
+
+/** Auto-tips use the same durable journal and nonce lock as explicit wallet spending. */
+export async function sendReactionAppreciation(ctx: SubmitContext, operations: OperationJson[], review: WalletReview, store: TransferStore): Promise<import("@osp/sdk").SubmitResult> {
+  let savedId: string | undefined;
+  const clear = () => withAccountSubmission(ctx, async () => { if (savedId && (await store.load())?.transaction.id === savedId) await store.clear(); });
+  try {
+    const result = await submitAction({ ...ctx, payment: "sponsor-only" }, operations, {
+      label: "Saving your reaction and appreciation", success: "Reaction saved and OSAT appreciation sent", waitForReceipt: true, quietProgress: true,
+      beforeSubmit: async () => {
+        if (await store.load()) throw new Error("A wallet payment is awaiting confirmation. Check its status in Wallet before tipping again.");
+        const fresh = await walletBalance(ctx.client, "osat", review.account, ctx.signer.getAddress());
+        if (BigInt(fresh.available) < BigInt(review.amount)) throw new Error("Your OSAT balance changed. This reaction and tip were not sent.");
+      },
+      beforeBroadcast: async transaction => {
+        if (!transaction.id) throw new Error("Could not save your tip's transaction ID.");
+        await store.save({ ...review, transaction, createdAt: Date.now() }); savedId = transaction.id;
+      },
+    });
+    await clear(); return result;
+  } catch (error) { if (savedId && !transferOutcomeUnknown(error)) await clear(); throw error; }
 }

@@ -31,6 +31,7 @@ export interface LogEvent {
 export type NotificationKind =
   | "friend_request"
   | "friend_accepted"
+  | "appreciation"
   | "reaction"
   | "reply"
   | "keys"
@@ -830,6 +831,15 @@ export function applyEvent(db: IndexerDb, event: LogEvent): void {
       return;
     }
     case "token": {
+      if (event.name === "osp.token.appreciation_tipped") {
+        const d = event.data, postId = b64(d.post_id), actor = str(d.account), recipient = str(d.recipient);
+        db.run("INSERT INTO appreciation_earnings VALUES (?,?) ON CONFLICT(post_id) DO UPDATE SET amount=excluded.amount", postId, u64(d.total));
+        const data = { value: u64(d.value), reaction: num(d.reaction), comment: d.comment === true, txId: event.txId };
+        const reactionNotice = db.get<{id: number}>("SELECT id FROM notifications WHERE kind='reaction' AND account=? AND actor=? AND post_id=? AND block_height=? AND tx_index=?", recipient, actor, postId, event.height, event.txIndex);
+        if (reactionNotice) db.run("UPDATE notifications SET kind='appreciation',data_json=? WHERE id=?", JSON.stringify(data), reactionNotice.id);
+        else notify(db, event, { account: recipient, kind: "appreciation", actor, postId, data });
+      }
+
       const d = event.data, v = d.value as Record<string, unknown> | undefined;
       if (event.name === "osp.token.account_updated") {
         db.run("INSERT INTO token_accounts VALUES (?,?) ON CONFLICT(account) DO UPDATE SET data_json=excluded.data_json", str(d.account), JSON.stringify(toJsonValue(d.value)));
@@ -845,7 +855,7 @@ export function applyEvent(db: IndexerDb, event: LogEvent): void {
       if (event.name === "osp.token.promotion_changed" && v) db.run("INSERT INTO token_promotions VALUES (?,?,?,?,?) ON CONFLICT(post_id) DO UPDATE SET slot=excluded.slot,end_block=excluded.end_block,data_json=excluded.data_json", b64(v.post_id), str(v.author), num(v.slot), Number(v.end_block), JSON.stringify(toJsonValue(v)));
       const recipient = str(d.recipient || d.to || d.account || v?.author);
       const activity = { ...toJsonValue(d) as Record<string, unknown>, ...(recipient && { recipient }) };
-      db.run("INSERT INTO token_activity VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(height,tx_index,sequence) DO NOTHING", event.height, event.txIndex, event.sequence, str(d.actor || d.from), recipient, event.name, JSON.stringify(activity), event.txId);
+      db.run("INSERT INTO token_activity VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(height,tx_index,sequence) DO NOTHING", event.height, event.txIndex, event.sequence, str(d.actor || d.from || d.account), recipient, event.name, JSON.stringify(activity), event.txId);
       return;
     }
     case "identity":

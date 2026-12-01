@@ -17,7 +17,7 @@ import { DatabaseSync, type SQLInputValue, type StatementSync, type StatementRes
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 /** Every projection table (truncated on replay), in a fixed order. */
 export const PROJECTION_TABLES = [
@@ -46,6 +46,7 @@ export const PROJECTION_TABLES = [
   "private_packets",
   "conversations",
   "direct_messages",
+  "appreciation_earnings",
   "token_accounts",
   "token_activity",
   "token_rewards",
@@ -368,6 +369,7 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE posts ADD COLUMN quote_post_id TEXT NOT NULL DEFAULT '';
    ALTER TABLE posts ADD COLUMN quote_version TEXT NOT NULL DEFAULT '';
    CREATE INDEX posts_quote ON posts(quote_post_id);`,
+  `CREATE TABLE appreciation_earnings (post_id TEXT PRIMARY KEY, amount TEXT NOT NULL);`,
 ];
 
 export interface CheckpointRow {

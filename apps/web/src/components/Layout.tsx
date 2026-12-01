@@ -10,6 +10,7 @@ import { useNotificationsBadge } from "../features/notifications/badge";
 import { FriendKeySync } from "../features/friends/FriendKeySync";
 import { Avatar, Icon, type IconName } from "./Icon";
 import { HeaderOsat } from "./HeaderOsat";
+import { AnnouncementCarousel } from "./AnnouncementCarousel";
 import { SocialRail } from "./SocialRail";
 import { Button } from "./ui";
 import { useSwipeTabs } from "./useSwipeTabs";
@@ -129,9 +130,10 @@ export function Layout({ children }: { children: ReactNode }) {
       <div className="content-grid">
         <main id="main" className="main" tabIndex={-1} {...swipe}>
           <FriendKeySync/>
+          <AnnouncementCarousel/>
           <div key={location.pathname} className="route-content">{children}</div>
         </main>
-        {wide && !fullWidth && <SocialRail promotePlugin={location.pathname === "/"}/>}
+        {wide && !fullWidth && <SocialRail promotePlugin={false}/>}
       </div>
     </div>
     <button type="button" className="icon-button mobile-more" aria-label="More menu" onClick={() => setMenuOpen(true)} aria-haspopup="dialog" aria-expanded={menuOpen}><Icon name="more"/></button>
