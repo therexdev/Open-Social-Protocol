@@ -485,6 +485,11 @@ export class SponsorService {
     const { client } = this.serving();
     const roots = new Set<string>();
     for (const op of validated.operations) {
+      // Native approvals were already validated as part of an exact purchase /
+      // music-payment bundle. Charge its account-bound operation below, rather
+      // than trying to decode the native token with the protocol ABI or charging
+      // a recovered owner's separate wallet as another social identity.
+      if (op.contract === "native" && op.method === "approve") continue;
       const decoded = client.contracts.decodeOperation({ call_contract: op.operation });
       if (!decoded) throw new SponsorRefusal("method_not_allowed", "An account-bound social operation is required");
       const args = decoded.args as Record<string, unknown>;

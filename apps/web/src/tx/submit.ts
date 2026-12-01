@@ -140,7 +140,9 @@ export async function submitAction(ctx: SubmitContext, operations: OperationJson
     const result = await withAccountSubmission(ctx, async () => {
       await options.beforeSubmit?.();
       const hostedOperations = await prepareHostedContent(ctx, operations);
-      await options.beforeSubmit?.();
+      // Hosting can take time, so revalidate after it. Ledger-only actions keep
+      // the same operations and already passed a fresh check inside this lock.
+      if (hostedOperations !== operations) await options.beforeSubmit?.();
       return ctx.client.submit({
         operations: hostedOperations,
         signer: ctx.signer,

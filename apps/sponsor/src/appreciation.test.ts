@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { appreciationPurchaseOperations, encode, ProtocolClient, Signer, SponsorClient, verifySponsorDiscovery } from "@osp/sdk";
+import { appreciationPurchaseOperations, decode, encode, fromBase64url, ProtocolClient, Signer, SponsorClient, verifySponsorDiscovery } from "@osp/sdk";
+import { ABIS } from "@osp/proto";
 import { createServer } from "./server.js";
 import { fakeProvider, fixtureDeployment, injectFetch, testConfig } from "./__tests__/helpers.js";
 const deployment = { ...fixtureDeployment(), economy: "token-free" as const, appreciation: true };
@@ -26,4 +27,34 @@ it("sponsors bounded purchases, redemptions and paired reactions without admitti
   expect(provider.sent).toHaveLength(sent);
   expect(app.sponsorService.allowlist?.describe()).not.toContain("token.init_appreciation");
   expect(app.sponsorService.allowlist?.describe()).not.toContain("token.grant_test_tokens");
+});
+
+it("charges a purchase's social account under the production Mana policy, including a recovered owner", async () => {
+  const account = Signer.fromSeed("appreciation recovered profile").getAddress();
+  let currentOwner = alice.getAddress();
+  const now = Date.now();
+  const provider = fakeProvider({ rc: { [sponsor.getAddress()]: "1000000000000" }, onRead: op => {
+    if (op.entry_point === ABIS.identity.methods.get_identity!.entry_point) {
+      const args = decode<{ account: string }>("identity.get_identity_arguments", fromBase64url(op.args!));
+      return encode("identity.get_identity_result", args.account === account ? { value: { account, owner: currentOwner } } : {});
+    }
+    if (op.entry_point === ABIS.token.methods.get_appreciation_config!.entry_point)
+      return encode("token.get_appreciation_config_result", { value: { version: 1, identity: deployment.contracts.identity.address, publications: deployment.contracts.publications.address, native_token: native } });
+    return undefined;
+  } });
+  provider.invokeGetContractAddress = vi.fn(async () => ({ value: { address: native } })) as never;
+  provider.getHeadInfo = async () => ({ head_block_time: String(now), head_topology: { id: "head", height: "100", previous: "previous" }, head_state_merkle_root: "root", last_irreversible_block: "90" });
+  app = await createServer({ config: testConfig({ dailyManaRc: "5000000000", dailyOps: Number.MAX_SAFE_INTEGER, autoSettleRewards: false }), deployment, signer: sponsor, provider, now: () => now });
+  await app.sponsorService.initializeWallet();
+  const remote = new SponsorClient({ endpoint: "https://sponsor.test", fetch: injectFetch(app) });
+  const client = new ProtocolClient({ deployment, rpc: provider, sponsors: [remote] });
+  const purchase = await appreciationPurchaseOperations(client, account, alice.getAddress(), "100000000");
+  expect((await client.submit({ operations: purchase, signer: alice, selfPayFallback: false })).sponsored).toBe(true);
+  expect(app.sponsorService.mana!.allowance(account, now).reservedRc).toBe("600000000");
+  expect(app.sponsorService.mana!.allowance(alice.getAddress(), now).reservedRc).toBe("0");
+  const sent = provider.sent.length;
+  await expect(client.submit({ operations: [purchase[0]!], signer: alice, selfPayFallback: false })).rejects.toThrow();
+  currentOwner = sponsor.getAddress();
+  await expect(client.submit({ operations: purchase, signer: alice, selfPayFallback: false })).rejects.toThrow();
+  expect(provider.sent).toHaveLength(sent);
 });

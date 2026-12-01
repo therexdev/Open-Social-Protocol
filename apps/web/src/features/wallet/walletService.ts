@@ -1,5 +1,6 @@
-import { appreciationAvailable, appreciationPurchaseOperations, randomBytes, walletBalance, walletTransferOperation, type OperationJson, type TransactionJson, type WalletBalance, type ProtocolClient } from "@osp/sdk";
-import { submitAction, withAccountSubmission, type SubmitContext } from "../../tx/submit";
+import { appreciationAvailable, appreciationPurchaseOperations, formatWalletAmount, randomBytes, walletBalance, walletTransferOperation, type OperationJson, type TransactionJson, type WalletBalance, type ProtocolClient } from "@osp/sdk";
+import { create } from "zustand";
+import { humanizeError, submitAction, withAccountSubmission, type SubmitContext } from "../../tx/submit";
 import { deriveAesKey, EncryptedStore } from "../../vault/encryptedStore";
 import { defaultStorage } from "../../vault/storage";
 import type { Session } from "../../vault/store";
@@ -7,9 +8,39 @@ import type { Session } from "../../vault/store";
 export interface WalletReview { balance: WalletBalance; to: string; amount: string; all: boolean; account: string; exchange?: "buy" | "redeem" }
 export interface PendingWalletTransfer extends WalletReview { transaction: TransactionJson; createdAt: number }
 export type TransferStore = Pick<EncryptedStore<PendingWalletTransfer>, "load" | "save" | "clear">;
+export interface WalletActivity {
+  phase: "preparing" | "submitting" | "confirming" | "pending" | "confirmed" | "failed";
+  message: string;
+  transactionId?: string;
+  exchange?: "buy" | "redeem";
+}
+/** Survives SPA navigation; the encrypted journal handles browser reloads. */
+export const useWalletActivity = create<{ activities: Record<string, WalletActivity> }>(() => ({ activities: {} }));
+export function walletActivityKey(client: ProtocolClient, account: string, signer: string): string {
+  return `${client.chainId}:${client.deployment.contracts.token.address}:${account}:${signer}`;
+}
+export function walletActivityBusy(activity: WalletActivity | undefined): boolean {
+  return Boolean(activity && ["preparing", "submitting", "confirming"].includes(activity.phase));
+}
+function reportWalletActivity(ctx: SubmitContext, review: WalletReview, activity: WalletActivity) {
+  const key = walletActivityKey(ctx.client, review.account, ctx.signer.getAddress());
+  useWalletActivity.setState(state => ({ activities: { ...state.activities, [key]: { ...activity, exchange: review.exchange } } }));
+}
+function startWalletActivity(ctx: SubmitContext, review: WalletReview) {
+  const key = walletActivityKey(ctx.client, review.account, ctx.signer.getAddress());
+  if (walletActivityBusy(useWalletActivity.getState().activities[key])) throw new Error("A wallet transaction is already in progress. Follow its status in Wallet.");
+  reportWalletActivity(ctx, review, { phase: "preparing", message: review.exchange === "buy" ? "Preparing your OSAT purchase…" : review.exchange === "redeem" ? "Preparing your OSAT redemption…" : "Preparing your transfer…" });
+}
+function walletCompleted(review: WalletReview): string {
+  const amount = formatWalletAmount(review.amount, review.balance.decimals);
+  return review.exchange === "buy" ? `Bought ${amount} OSAT.` : review.exchange === "redeem" ? `Redeemed ${amount} OSAT.` : `Sent ${amount} ${review.balance.symbol}.`;
+}
+function walletFailed(ctx: SubmitContext, review: WalletReview, error: unknown, transactionId?: string) {
+  reportWalletActivity(ctx, review, { phase: transferOutcomeUnknown(error) ? "pending" : "failed", message: transferOutcomeUnknown(error) ? "Confirmation is taking longer. Your saved transaction will be checked automatically; it will not be sent again." : humanizeError(error), transactionId });
+}
 export async function walletTransferStore(session: Session, client: ProtocolClient): Promise<EncryptedStore<PendingWalletTransfer>> {
   if (typeof window !== "undefined" && typeof indexedDB === "undefined") throw new Error("Enable browser storage to keep your wallet transfer status before sending.");
-  const scope = `${client.chainId}:${client.deployment.contracts.token.address}:${session.identity.account}:${session.identity.signer.getAddress()}`;
+  const scope = walletActivityKey(client, session.identity.account, session.identity.signer.getAddress());
   return new EncryptedStore(defaultStorage(), `osp.web.wallet.${scope}`, await deriveAesKey(session.identity.seed, `wallet:${scope}`));
 }
 export function transferOutcomeUnknown(error: unknown): boolean {
@@ -21,12 +52,13 @@ export function transferOutcomeUnknown(error: unknown): boolean {
   return false;
 }
 export async function sendWalletTransfer(ctx: SubmitContext, review: WalletReview, store: TransferStore, onPending?: (pending: PendingWalletTransfer) => void): Promise<string> {
-  const operation = await walletTransferOperation(ctx.client, review.balance, review.to, review.amount);
+  startWalletActivity(ctx, review);
   let savedId: string | undefined;
   const clearOwnRecord = () => withAccountSubmission(ctx, async () => {
     if (savedId && (await store.load())?.transaction.id === savedId) await store.clear();
   });
   try {
+    const operation = await walletTransferOperation(ctx.client, review.balance, review.to, review.amount);
     const result = await submitAction({ ...ctx, payment: "sponsor-only" }, [operation], {
       label: `Sending ${review.balance.symbol}`,
       success: `${review.balance.symbol} transferred`,
@@ -37,6 +69,7 @@ export async function sendWalletTransfer(ctx: SubmitContext, review: WalletRevie
         if (fresh.address !== review.balance.address || fresh.contract !== review.balance.contract) throw new Error("The wallet changed. Review this transfer again.");
         if (BigInt(fresh.available) < BigInt(review.amount)) throw new Error("Your available balance changed. Review the amount again.");
         await walletTransferOperation(ctx.client, fresh, review.to, review.amount);
+        reportWalletActivity(ctx, review, { phase: "submitting", message: "Signing and sending your transfer…" });
       },
       beforeBroadcast: async (transaction) => {
         if (!transaction.id) throw new Error("Could not save this transfer's transaction ID.");
@@ -44,14 +77,17 @@ export async function sendWalletTransfer(ctx: SubmitContext, review: WalletRevie
         await store.save(pending);
         savedId = transaction.id;
         onPending?.(pending);
+        reportWalletActivity(ctx, review, { phase: "confirming", message: "Submitting your transfer and waiting for confirmation…", transactionId: savedId });
       },
     });
     await clearOwnRecord();
+    reportWalletActivity(ctx, review, { phase: "confirmed", message: walletCompleted(review), transactionId: result.transaction.id });
     return result.transaction.id ?? "";
   } catch (error) {
     // Unknown outcomes retain the exact signed request across reloads. Explicit refusals
     // and reverts can be reviewed again, but never clear another tab's existing record.
     if (savedId && !transferOutcomeUnknown(error)) await clearOwnRecord();
+    walletFailed(ctx, review, error, savedId);
     throw error;
   }
 }
@@ -70,6 +106,10 @@ export async function checkWalletTransfer(ctx: SubmitContext, pending: PendingWa
   await withAccountSubmission(ctx, async () => {
     if ((await store.load())?.transaction.id === id) await store.clear();
   });
+  const key = walletActivityKey(client, pending.account, ctx.signer.getAddress());
+  const current = useWalletActivity.getState().activities[key];
+  if (!current?.transactionId || current.transactionId === id)
+    reportWalletActivity(ctx, pending, { phase: receipt.reverted ? "failed" : "confirmed", message: receipt.reverted ? "The network rejected this transaction. Review a new transaction before trying again." : walletCompleted(pending), transactionId: id });
   return receipt.reverted ? "reverted" : "confirmed";
 }
 
@@ -77,29 +117,41 @@ export async function checkWalletTransfer(ctx: SubmitContext, pending: PendingWa
 export async function sendAppreciationExchange(ctx: SubmitContext, review: WalletReview, store: TransferStore, onPending?: (pending: PendingWalletTransfer) => void): Promise<string> {
   if (!appreciationAvailable(ctx.client) || !review.exchange) throw new Error("OSAT appreciation is not activated.");
   if (review.to !== ctx.signer.getAddress()) throw new Error("The signing wallet changed. Review this purchase again.");
+  startWalletActivity(ctx, review);
   const nonce = randomBytes(16), buying = review.exchange === "buy";
-  const operations = buying ? await appreciationPurchaseOperations(ctx.client, review.account, review.to, review.amount, nonce)
-    : [await ctx.client.ops.token.redeem_appreciation({ account: review.account, to: review.to, value: review.amount, nonce })];
   let savedId: string | undefined;
   const clear = () => withAccountSubmission(ctx, async () => { if (savedId && (await store.load())?.transaction.id === savedId) await store.clear(); });
   try {
+    const operations = buying ? await appreciationPurchaseOperations(ctx.client, review.account, review.to, review.amount, nonce)
+      : [await ctx.client.ops.token.redeem_appreciation({ account: review.account, to: review.to, value: review.amount, nonce })];
     const result = await submitAction({ ...ctx, payment: "sponsor-only" }, operations, {
       label: buying ? "Buying OSAT" : "Redeeming OSAT", success: buying ? "OSAT added to your wallet" : "OSAT redeemed for KOIN", waitForReceipt: true,
       beforeSubmit: async () => {
         if (await store.load()) throw new Error("Check the pending wallet transaction before sending another.");
-        const fresh = await walletBalance(ctx.client, buying ? "native" : "osat", review.account, review.to);
+        const [fresh, configResult] = await Promise.all([
+          walletBalance(ctx.client, buying ? "native" : "osat", review.account, review.to),
+          ctx.client.reads.token.get_appreciation_config({}),
+        ]);
         if (BigInt(fresh.available) < BigInt(review.amount)) throw new Error("Your available balance changed. Review the amount again.");
-        const config = (await ctx.client.reads.token.get_appreciation_config({}))?.value;
+        const config = configResult?.value;
         if (config?.version !== 1) throw new Error("OSAT terms changed. Refresh your wallet before continuing.");
+        reportWalletActivity(ctx, review, { phase: "submitting", message: buying ? "Signing and sending your OSAT purchase…" : "Signing and sending your OSAT redemption…" });
       },
       beforeBroadcast: async transaction => {
         if (!transaction.id) throw new Error("Could not save this transaction's ID.");
         const pending = { ...review, transaction, createdAt: Date.now() };
         await store.save(pending); savedId = transaction.id; onPending?.(pending);
+        reportWalletActivity(ctx, review, { phase: "confirming", message: buying ? "Submitting your purchase and waiting for confirmation…" : "Submitting your redemption and waiting for confirmation…", transactionId: savedId });
       },
     });
-    await clear(); return result.transaction.id ?? "";
-  } catch (error) { if (savedId && !transferOutcomeUnknown(error)) await clear(); throw error; }
+    await clear();
+    reportWalletActivity(ctx, review, { phase: "confirmed", message: walletCompleted(review), transactionId: result.transaction.id });
+    return result.transaction.id ?? "";
+  } catch (error) {
+    if (savedId && !transferOutcomeUnknown(error)) await clear();
+    walletFailed(ctx, review, error, savedId);
+    throw error;
+  }
 }
 
 /** Auto-tips use the same durable journal and nonce lock as explicit wallet spending. */

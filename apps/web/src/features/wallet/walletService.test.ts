@@ -1,15 +1,16 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
-import { ProtocolClient, identityFromSeed, TransactionOutcomeUnknownError, SponsorError, type TransactionJson } from "@osp/sdk";
+import { encode, toBase64url, ProtocolClient, identityFromSeed, TransactionOutcomeUnknownError, SponsorError, type TransactionJson } from "@osp/sdk";
 import { fakeProvider, fakeReceipt, fixtureDeployment } from "../../testing/fixtures";
 import { ActionError, submitAction, type SubmitContext } from "../../tx/submit";
-import { checkWalletTransfer, sendReactionAppreciation, sendWalletTransfer, type PendingWalletTransfer, type TransferStore, type WalletReview } from "./walletService";
+import { checkWalletTransfer, sendAppreciationExchange, sendReactionAppreciation, sendWalletTransfer, useWalletActivity, walletActivityKey, type PendingWalletTransfer, type TransferStore, type WalletReview } from "./walletService";
 vi.mock("../../tx/submit", async original => ({ ...await original<typeof import("../../tx/submit")>(), submitAction: vi.fn() }));
 const me = identityFromSeed(new Uint8Array(32).fill(4)), other = identityFromSeed(new Uint8Array(32).fill(5));
 let client: ProtocolClient, ctx: SubmitContext, review: WalletReview, store: TransferStore, pending: PendingWalletTransfer | undefined;
 const transaction = { id: "0x1220" + "1".repeat(64), header: {}, operations: [], signatures: [] } as TransactionJson;
 beforeEach(() => {
   vi.restoreAllMocks(); pending = undefined;
+  useWalletActivity.setState({ activities: {} });
   client = new ProtocolClient({ deployment: fixtureDeployment(), rpc: fakeProvider() });
   ctx = { client, signer: me.signer, payment: "self-only" };
   review = { balance: { token: "osat", address: me.account, contract: client.deployment.contracts.token.address, symbol: "OSAT", decimals: 0, balance: "100", available: "7", locked: "93" }, account: me.account, to: other.account, amount: "7", all: true };
@@ -21,6 +22,50 @@ beforeEach(() => {
     await options.beforeSubmit?.(); await options.beforeBroadcast?.(transaction);
     return { transaction, sponsored: true } as never;
   });
+});
+
+function purchase() {
+  client.deployment.appreciation = true;
+  const native = other.account;
+  client.provider.invokeGetContractAddress = vi.fn(async () => ({ value: { address: native } })) as never;
+  client.provider.readContract = vi.fn(async () => ({ result: toBase64url(encode("token.get_appreciation_balance_result", { value: "10000000000" })), logs: "" }));
+  vi.spyOn(client.reads.token, "get_appreciation_config").mockResolvedValue({ value: { version: 1 } } as never);
+  review = { ...review, to: me.signer.getAddress(), exchange: "buy", amount: "100000000", balance: { token: "native", address: me.signer.getAddress(), contract: native, symbol: "KOIN", decimals: 8, balance: "10000000000", available: "10000000000", locked: "0" } };
+  return walletActivityKey(client, me.account, me.signer.getAddress());
+}
+it("tracks purchase progress outside the page and prevents a second purchase while confirmation runs", async () => {
+  const key = purchase();
+  let finish!: () => void;
+  const confirmed = new Promise<void>(resolve => { finish = resolve; });
+  vi.mocked(submitAction).mockImplementationOnce(async (_ctx, _ops, options) => {
+    await options.beforeSubmit?.(); await options.beforeBroadcast?.(transaction);
+    await confirmed;
+    return { transaction, sponsored: true } as never;
+  });
+  const purchasing = sendAppreciationExchange(ctx, review, store);
+  expect(useWalletActivity.getState().activities[key]?.phase).toBe("preparing");
+  await vi.waitFor(() => expect(store.save).toHaveBeenCalled());
+  expect(useWalletActivity.getState().activities[key]).toMatchObject({ phase: "confirming", exchange: "buy", transactionId: transaction.id });
+  await expect(sendAppreciationExchange(ctx, review, store)).rejects.toThrow("already in progress");
+  finish(); await purchasing;
+  expect(useWalletActivity.getState().activities[key]).toMatchObject({ phase: "confirmed", message: "Bought 1 OSAT." });
+  expect(pending).toBeUndefined();
+});
+it("keeps an uncertain OSAT purchase for reconciliation and updates its saved progress after confirmation", async () => {
+  const key = purchase();
+  vi.mocked(submitAction).mockImplementationOnce(async (_ctx, _ops, options) => {
+    await options.beforeSubmit?.(); await options.beforeBroadcast?.(transaction);
+    throw new ActionError("Pending", new TransactionOutcomeUnknownError(transaction, fakeReceipt(transaction, { rpc_error: "timeout" })));
+  });
+  await expect(sendAppreciationExchange(ctx, review, store)).rejects.toThrow("Pending");
+  expect(useWalletActivity.getState().activities[key]?.phase).toBe("pending");
+  expect(pending?.transaction.id).toBe(transaction.id);
+  client.provider.wait = vi.fn(async () => ({ blockId: "block", blockNumber: 101 }));
+  client.provider.getBlocksById = vi.fn(async () => ({ block_items: [{ block_id: "block", receipt: { transaction_receipts: [{ id: transaction.id, reverted: false }] } }] })) as never;
+  expect(await checkWalletTransfer(ctx, pending!, store)).toBe("confirmed");
+  expect(useWalletActivity.getState().activities[key]).toMatchObject({ phase: "confirmed", message: "Bought 1 OSAT." });
+  expect(pending).toBeUndefined();
+  expect(submitAction).toHaveBeenCalledTimes(1);
 });
 it("uses sponsor-only payment, persists before submission and clears after confirmation", async () => {
   expect(await sendWalletTransfer(ctx, review, store)).toBe(transaction.id);

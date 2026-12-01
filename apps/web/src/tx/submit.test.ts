@@ -10,6 +10,13 @@ const me = identityFromSeed(new Uint8Array(32).fill(7));
 afterEach(() => { vi.unstubAllGlobals(); useToasts.getState().clear(); useUsagePrompt.setState({ notice: undefined, dismissed: {} }); });
 
 describe("background sharing and user transaction ordering", () => {
+  it("runs one fresh preflight inside the account lock for an action without hosted content", async () => {
+    const client = new ProtocolClient({ rpc: fakeProvider(), deployment: fixtureDeployment() });
+    const operation = await client.ops.relationships.follow({ follower: me.account, target: me.account });
+    const beforeSubmit = vi.fn();
+    await submitAction({ client, signer: me.signer, payment: "self-only" }, [operation], { label: "Following", beforeSubmit });
+    expect(beforeSubmit).toHaveBeenCalledTimes(1);
+  });
   it("waits for another browser tab's account lock before preparing a transaction", async () => {
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
