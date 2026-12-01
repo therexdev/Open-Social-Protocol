@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { encode, toBase64url, ProtocolClient, identityFromSeed, TransactionOutcomeUnknownError, SponsorError, type TransactionJson } from "@osp/sdk";
 import { fakeProvider, fakeReceipt, fixtureDeployment } from "../../testing/fixtures";
 import { ActionError, submitAction, type SubmitContext } from "../../tx/submit";
@@ -23,6 +23,7 @@ beforeEach(() => {
     return { transaction, sponsored: true } as never;
   });
 });
+afterEach(() => { vi.useRealTimers(); });
 
 function purchase() {
   client.deployment.appreciation = true;
@@ -115,16 +116,130 @@ it("clears a pending transfer only after its canonical block receipt is availabl
   expect(pending).toBeUndefined();
 });
 
-it("retains an uncertain reaction tip and prevents paying it again after a reload", async () => {
+async function tipping(post = 1) {
   client.deployment.appreciation = true;
   vi.spyOn(client.reads.token, "get_appreciation_balance").mockResolvedValue({ value: "100000000" });
   review = { ...review, amount: "25000000", balance: { ...review.balance, decimals: 8, balance: "100000000", available: "100000000", locked: "0" } };
+  return [
+    await client.ops.publications.react({ actor: me.account, post_id: new Uint8Array(32).fill(post), reaction: 1 }),
+    await client.ops.token.tip_reaction({ account: me.account, post_id: new Uint8Array(32).fill(post), reaction: 1, value: review.amount, nonce: new Uint8Array(16).fill(post) }),
+  ];
+}
+function canonicalTip() {
+  client.provider.wait = vi.fn(async () => ({ blockId: "block", blockNumber: 101 }));
+  client.provider.getBlocksById = vi.fn(async () => ({ block_items: [{ block_id: "block", receipt: { transaction_receipts: [fakeReceipt(transaction)] } }] })) as never;
+}
+it("queues rapid tips across clients until the preceding payment and journal cleanup both finish", async () => {
+  const first = await tipping(), second = await tipping(2);
+  const nextClient = new ProtocolClient({ deployment: client.deployment, rpc: client.provider });
+  vi.spyOn(nextClient.reads.token, "get_appreciation_balance").mockResolvedValue({ value: "100000000" });
+  let finishSend!: () => void, finishClear!: () => void;
+  const sent = new Promise<void>(resolve => { finishSend = resolve; });
+  const cleared = new Promise<void>(resolve => { finishClear = resolve; });
+  vi.mocked(store.clear).mockImplementationOnce(async () => { await cleared; pending = undefined; });
+  vi.mocked(submitAction).mockImplementationOnce(async (_ctx, _ops, options) => {
+    await options.beforeSubmit?.(); await options.beforeBroadcast?.(transaction);
+    await sent;
+    return { transaction, events: [], sponsored: true } as never;
+  });
+  const progress = vi.fn();
+  const one = sendReactionAppreciation(ctx, first, review, store);
+  const two = sendReactionAppreciation({ ...ctx, client: nextClient }, second, review, store, progress);
+  await vi.waitFor(() => expect(store.save).toHaveBeenCalledTimes(1));
+  expect(submitAction).toHaveBeenCalledTimes(1);
+  expect(progress).toHaveBeenCalledWith("queued");
+  finishSend();
+  await vi.waitFor(() => expect(store.clear).toHaveBeenCalledTimes(1));
+  expect(submitAction).toHaveBeenCalledTimes(1);
+  finishClear(); await Promise.all([one, two]);
+  expect(submitAction).toHaveBeenCalledTimes(2);
+  expect(store.save).toHaveBeenCalledTimes(2);
+  expect(pending).toBeUndefined();
+});
+it("shares an in-flight reaction across mounted copies instead of sending a second tip", async () => {
+  const operations = await tipping();
+  let finish!: () => void;
+  const confirmed = new Promise<void>(resolve => { finish = resolve; });
+  vi.mocked(submitAction).mockImplementationOnce(async (_ctx, _ops, options) => {
+    await options.beforeSubmit?.(); await options.beforeBroadcast?.(transaction); await confirmed;
+    return { transaction, events: [], sponsored: true } as never;
+  });
+  const one = sendReactionAppreciation(ctx, operations, review, store);
+  const two = sendReactionAppreciation(ctx, [...operations], review, store);
+  expect(two).toBe(one);
+  await vi.waitFor(() => expect(store.save).toHaveBeenCalled());
+  finish(); await Promise.all([one, two]);
+  expect(submitAction).toHaveBeenCalledTimes(1);
+  expect(store.save).toHaveBeenCalledTimes(1);
+});
+it("reconciles an uncertain tip at block intervals without paying it again before the next queued tip", async () => {
+  const first = await tipping(), second = await tipping(2);
+  canonicalTip();
+  vi.mocked(client.provider.wait).mockRejectedValueOnce(new Error("not mined yet"));
+  vi.useFakeTimers();
   vi.mocked(submitAction).mockImplementationOnce(async (_ctx, _ops, options) => {
     await options.beforeSubmit?.(); await options.beforeBroadcast?.(transaction);
     throw new ActionError("Pending", new TransactionOutcomeUnknownError(transaction, fakeReceipt(transaction, { rpc_error: "timeout" })));
   });
-  await expect(sendReactionAppreciation(ctx, [], review, store)).rejects.toThrow("Pending");
+  const one = sendReactionAppreciation(ctx, first, review, store);
+  const two = sendReactionAppreciation(ctx, second, review, store);
+  await vi.advanceTimersByTimeAsync(0);
   expect(pending?.transaction.id).toBe(transaction.id);
-  await expect(sendReactionAppreciation(ctx, [], review, store)).rejects.toThrow("awaiting confirmation");
-  expect(pending?.transaction.id).toBe(transaction.id);
+  expect(submitAction).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(2999);
+  expect(submitAction).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  const results = await Promise.all([one, two]);
+  expect(results[0]!.transaction.id).toBe(transaction.id);
+  expect(submitAction).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(submitAction).mock.calls[1]![1]).toEqual(second);
+  expect(store.save).toHaveBeenCalledTimes(2);
+  expect(pending).toBeUndefined();
+});
+it("checks an existing saved wallet payment automatically before sending a new tip", async () => {
+  const operations = await tipping();
+  pending = { ...review, transaction, createdAt: Date.now() };
+  canonicalTip(); vi.mocked(client.provider.wait).mockRejectedValueOnce(new Error("still pending"));
+  vi.useFakeTimers();
+  const job = sendReactionAppreciation(ctx, operations, review, store);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(submitAction).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(3000); await job;
+  expect(submitAction).toHaveBeenCalledTimes(1);
+  expect(pending).toBeUndefined();
+});
+it("saves later queued reactions for free if earlier tips spend the remaining OSAT", async () => {
+  const operations = await tipping();
+  vi.mocked(client.reads.token.get_appreciation_balance).mockResolvedValue({ value: "0" });
+  const result = await sendReactionAppreciation(ctx, operations, review, store);
+  expect(result.tipSkipped).toContain("Reaction saved without a tip");
+  expect(vi.mocked(submitAction).mock.calls[0]![1]).toEqual([operations[0]]);
+  expect(operations).toHaveLength(2);
+  expect(store.save).not.toHaveBeenCalled();
+});
+it("releases the next queued tip after a definite rejection without retaining an unsent payment", async () => {
+  const first = await tipping(), second = await tipping(2);
+  vi.mocked(submitAction).mockImplementationOnce(async (_ctx, _ops, options) => {
+    await options.beforeSubmit?.(); await options.beforeBroadcast?.(transaction);
+    throw new ActionError("Refused", new SponsorError("quota_exceeded", "daily limit"));
+  });
+  const rejected = expect(sendReactionAppreciation(ctx, first, review, store)).rejects.toThrow("Refused");
+  const next = sendReactionAppreciation(ctx, second, review, store);
+  await rejected; await next;
+  expect(submitAction).toHaveBeenCalledTimes(2);
+  expect(pending).toBeUndefined();
+});
+it("waits and retries only a preflight pause when a different wallet payment wins the nonce lock", async () => {
+  const operations = await tipping();
+  const earlier = { ...review, transaction, createdAt: Date.now() };
+  vi.mocked(store.load).mockResolvedValueOnce(undefined).mockImplementationOnce(async () => { pending = earlier; return pending; });
+  canonicalTip();
+  vi.useFakeTimers();
+  const job = sendReactionAppreciation(ctx, operations, review, store);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(submitAction).toHaveBeenCalledTimes(1);
+  expect(store.save).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(3000); await job;
+  expect(submitAction).toHaveBeenCalledTimes(2);
+  expect(store.save).toHaveBeenCalledTimes(1);
 });

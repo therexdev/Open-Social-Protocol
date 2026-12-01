@@ -25,8 +25,9 @@ async function render(author = "bob") { await act(async () => root.render(<React
 async function click(label: string) { await act(async () => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click()); }
 it("sends the opted-in heart and quarter OSAT in one transaction, and never tips its removal", async () => {
   await render(); await click("React"); await click("Love");
-  expect(h.paid).toHaveBeenCalledWith(expect.anything(), [{ reaction: true }, { tip: true }], expect.objectContaining({ amount: "25000000", to: "bob" }), expect.anything());
+  expect(h.paid).toHaveBeenCalledWith(expect.anything(), [{ reaction: true }, { tip: true }], expect.objectContaining({ amount: "25000000", to: "bob" }), expect.anything(), expect.any(Function));
   expect(h.free).not.toHaveBeenCalled();
+  expect(h.balance).not.toHaveBeenCalled();
   await click("Change reaction, Love"); await click("Remove Love reaction");
   expect(h.paid).toHaveBeenCalledTimes(1);
   expect(h.free.mock.calls[0]?.[1]).toEqual([{ reaction: true }]);
@@ -36,12 +37,36 @@ it("keeps unselected reactions free", async () => {
   expect(h.paid).not.toHaveBeenCalled(); expect(h.balance).not.toHaveBeenCalled(); expect(h.free).toHaveBeenCalledTimes(1);
 });
 it("saves the reaction with an explanation when the balance cannot fund a tip", async () => {
-  h.balance.mockResolvedValue({ value: "0" });
+  h.paid.mockResolvedValue({ events: [], tipSkipped: "Reaction saved without a tip. Add OSAT in your wallet to continue automatic tipping." });
   await render(); await click("React"); await click("Love");
-  expect(h.paid).not.toHaveBeenCalled(); expect(h.free).toHaveBeenCalledTimes(1);
+  expect(h.paid).toHaveBeenCalledTimes(1); expect(h.balance).not.toHaveBeenCalled();
   expect(box.textContent).toContain("Reaction saved without a tip");
+  expect(box.querySelector('button[aria-label="Change reaction, Love"]')).not.toBeNull();
 });
 it("never sends appreciation to the reacting account's own content", async () => {
   await render("alice"); await click("React"); await click("Love");
   expect(h.paid).not.toHaveBeenCalled(); expect(h.free).toHaveBeenCalledTimes(1);
+});
+it("selects queued reactions immediately and allows reacting to another post before confirmation", async () => {
+  const finish: Array<() => void> = [];
+  h.paid.mockImplementation((_ctx, _ops, _review, _store, progress) => {
+    progress("queued");
+    return new Promise(resolve => finish.push(() => resolve({ events: [] })));
+  });
+  const second = toBase64url(new Uint8Array(32).fill(12));
+  await act(async () => root.render(<><ReactionPicker author="bob" id={id} reactions={{ total: 0, byType: {}, viewer: [] }}/><ReactionPicker author="bob" id={second} reactions={{ total: 0, byType: {}, viewer: [] }}/></>));
+  await click("React"); await click("Love");
+  expect(box.querySelector('button[aria-label="Change reaction, Love"]')).not.toBeNull();
+  expect(box.textContent).toContain("Queued");
+  await click("React"); await click("Love");
+  expect(h.paid).toHaveBeenCalledTimes(2);
+  expect(box.querySelectorAll('button[aria-label="Change reaction, Love"]')).toHaveLength(2);
+  await act(async () => { finish.forEach(resolve => resolve()); });
+  expect(box.textContent).not.toContain("Queued");
+});
+it("rolls back the optimistic reaction if the network definitely rejects it", async () => {
+  h.paid.mockRejectedValue(new Error("Content unavailable"));
+  await render(); await click("React"); await click("Love");
+  expect(box.querySelector('button[aria-label="React"]')).not.toBeNull();
+  expect(box.textContent).toContain("Content unavailable");
 });

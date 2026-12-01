@@ -1,12 +1,12 @@
-import { appreciationAvailable, appreciationPurchaseOperations, formatWalletAmount, randomBytes, walletBalance, walletTransferOperation, type OperationJson, type TransactionJson, type WalletBalance, type ProtocolClient } from "@osp/sdk";
+import { appreciationAvailable, appreciationPurchaseOperations, assertNotReverted, decodeReceiptEvents, formatWalletAmount, randomBytes, walletBalance, walletTransferOperation, type OperationJson, type SubmitResult, type TransactionJson, type TransactionReceipt, type WalletBalance, type ProtocolClient } from "@osp/sdk";
 import { create } from "zustand";
-import { humanizeError, submitAction, withAccountSubmission, type SubmitContext } from "../../tx/submit";
+import { humanizeError, SubmissionDeferredError, submitAction, withAccountSubmission, type SubmitContext } from "../../tx/submit";
 import { deriveAesKey, EncryptedStore } from "../../vault/encryptedStore";
 import { defaultStorage } from "../../vault/storage";
 import type { Session } from "../../vault/store";
 
 export interface WalletReview { balance: WalletBalance; to: string; amount: string; all: boolean; account: string; exchange?: "buy" | "redeem" }
-export interface PendingWalletTransfer extends WalletReview { transaction: TransactionJson; createdAt: number }
+export interface PendingWalletTransfer extends WalletReview { transaction: TransactionJson; createdAt: number; kind?: "reaction-tip" }
 export type TransferStore = Pick<EncryptedStore<PendingWalletTransfer>, "load" | "save" | "clear">;
 export interface WalletActivity {
   phase: "preparing" | "submitting" | "confirming" | "pending" | "confirmed" | "failed";
@@ -91,26 +91,37 @@ export async function sendWalletTransfer(ctx: SubmitContext, review: WalletRevie
     throw error;
   }
 }
-export async function checkWalletTransfer(ctx: SubmitContext, pending: PendingWalletTransfer, store: TransferStore): Promise<"confirmed" | "reverted" | "pending"> {
+class WalletChainMismatchError extends Error {}
+interface WalletConfirmation { receipt: TransactionReceipt; block: { blockId: string; blockNumber?: number } }
+async function walletConfirmation(ctx: SubmitContext, pending: PendingWalletTransfer): Promise<WalletConfirmation | undefined> {
   const client = ctx.client;
-  if (await client.provider.getChainId() !== client.chainId) throw new Error("Wallet RPC chain mismatch.");
+  if (await client.provider.getChainId() !== client.chainId) throw new WalletChainMismatchError("Wallet RPC chain mismatch.");
   const id = pending.transaction.id;
   if (!id) throw new Error("The saved transfer has no transaction ID.");
   // Provider.wait checks the containing block against the canonical head chain.
   let included;
   try { included = await client.provider.wait(id, "byTransactionId", 1500); }
-  catch { return "pending"; }
+  catch { return undefined; }
   const blocks = await client.provider.getBlocksById([included.blockId], { returnBlock: false, returnReceipt: true });
   const receipt = blocks.block_items.find(b => b.block_id === included.blockId)?.receipt?.transaction_receipts?.find(r => r.id === id);
-  if (!receipt || receipt.rpc_error) return "pending";
+  if (!receipt || receipt.rpc_error) return undefined;
+  return { receipt, block: included };
+}
+async function settleWalletConfirmation(ctx: SubmitContext, pending: PendingWalletTransfer, store: TransferStore, { receipt }: WalletConfirmation): Promise<void> {
+  const id = pending.transaction.id;
   await withAccountSubmission(ctx, async () => {
     if ((await store.load())?.transaction.id === id) await store.clear();
   });
-  const key = walletActivityKey(client, pending.account, ctx.signer.getAddress());
+  const key = walletActivityKey(ctx.client, pending.account, ctx.signer.getAddress());
   const current = useWalletActivity.getState().activities[key];
-  if (!current?.transactionId || current.transactionId === id)
+  if (pending.kind !== "reaction-tip" && (!current?.transactionId || current.transactionId === id))
     reportWalletActivity(ctx, pending, { phase: receipt.reverted ? "failed" : "confirmed", message: receipt.reverted ? "The network rejected this transaction. Review a new transaction before trying again." : walletCompleted(pending), transactionId: id });
-  return receipt.reverted ? "reverted" : "confirmed";
+}
+export async function checkWalletTransfer(ctx: SubmitContext, pending: PendingWalletTransfer, store: TransferStore): Promise<"confirmed" | "reverted" | "pending"> {
+  const confirmed = await walletConfirmation(ctx, pending);
+  if (!confirmed) return "pending";
+  await settleWalletConfirmation(ctx, pending, store, confirmed);
+  return confirmed.receipt.reverted ? "reverted" : "confirmed";
 }
 
 /** Purchases and redemptions share the encrypted pending-transaction journal. */
@@ -154,23 +165,98 @@ export async function sendAppreciationExchange(ctx: SubmitContext, review: Walle
   }
 }
 
-/** Auto-tips use the same durable journal and nonce lock as explicit wallet spending. */
-export async function sendReactionAppreciation(ctx: SubmitContext, operations: OperationJson[], review: WalletReview, store: TransferStore): Promise<import("@osp/sdk").SubmitResult> {
-  let savedId: string | undefined;
-  const clear = () => withAccountSubmission(ctx, async () => { if (savedId && (await store.load())?.transaction.id === savedId) await store.clear(); });
-  try {
-    const result = await submitAction({ ...ctx, payment: "sponsor-only" }, operations, {
-      label: "Saving your reaction and appreciation", success: "Reaction saved and OSAT appreciation sent", waitForReceipt: true, quietProgress: true,
-      beforeSubmit: async () => {
-        if (await store.load()) throw new Error("A wallet payment is awaiting confirmation. Check its status in Wallet before tipping again.");
-        const fresh = await walletBalance(ctx.client, "osat", review.account, ctx.signer.getAddress());
-        if (BigInt(fresh.available) < BigInt(review.amount)) throw new Error("Your OSAT balance changed. This reaction and tip were not sent.");
-      },
-      beforeBroadcast: async transaction => {
-        if (!transaction.id) throw new Error("Could not save your tip's transaction ID.");
-        await store.save({ ...review, transaction, createdAt: Date.now() }); savedId = transaction.id;
-      },
-    });
-    await clear(); return result;
-  } catch (error) { if (savedId && !transferOutcomeUnknown(error)) await clear(); throw error; }
+export type ReactionTipProgress = "queued" | "sending" | "confirming" | "waiting";
+export type ReactionTipResult = SubmitResult & { tipSkipped?: string };
+// Includes journal cleanup, which is deliberately outside the shorter nonce
+// lock. Otherwise the next tip can see its predecessor's recovery record.
+const reactionTips = new Map<string, Promise<unknown>>();
+const reactionIntents = new Map<string, Promise<ReactionTipResult>>();
+const nextTipCheck = () => new Promise<void>(resolve => setTimeout(resolve, 3000));
+
+async function confirmedWalletPayment(ctx: SubmitContext, pending: PendingWalletTransfer, store: TransferStore): Promise<WalletConfirmation | undefined> {
+  let confirmed;
+  try { confirmed = await walletConfirmation(ctx, pending); }
+  catch (error) { if (error instanceof WalletChainMismatchError) throw error; return undefined; }
+  if (confirmed) await settleWalletConfirmation(ctx, pending, store, confirmed);
+  return confirmed;
+}
+
+/** Queue all opted-in tips for this wallet, including across mounted posts and
+ * client instances. Only unsent preflight pauses are retried. An uncertain signed
+ * payment is reconciled by its original ID and is never submitted again. */
+export function sendReactionAppreciation(ctx: SubmitContext, operations: OperationJson[], review: WalletReview, store: TransferStore, onProgress?: (progress: ReactionTipProgress) => void): Promise<ReactionTipResult> {
+  const key = walletActivityKey(ctx.client, review.account, ctx.signer.getAddress());
+  onProgress?.("queued");
+  // A second mounted view of the same content can still have stale indexed
+  // reactions. Share its existing intent instead of paying for the same tap twice.
+  const reaction = operations[0]?.call_contract;
+  const intent = reaction ? JSON.stringify([key, reaction.contract_id, reaction.entry_point, reaction.args]) : undefined;
+  const existing = intent ? reactionIntents.get(intent) : undefined;
+  if (existing) return existing;
+  const job = (reactionTips.get(key) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+    const clear = (id: string) => withAccountSubmission(ctx, async () => { if ((await store.load())?.transaction.id === id) await store.clear(); });
+    for (;;) {
+      // Wait outside the nonce lock so another wallet action can finish cleanup.
+      const earlier = await store.load();
+      if (earlier) {
+        onProgress?.("waiting");
+        if (!await confirmedWalletPayment(ctx, earlier, store)) await nextTipCheck();
+        continue;
+      }
+      let saved: PendingWalletTransfer | undefined, tipSkipped: string | undefined;
+      const planned = [...operations];
+      try {
+        onProgress?.("sending");
+        const result = await submitAction({ ...ctx, payment: "sponsor-only" }, planned, {
+          label: "Saving your reaction and appreciation", success: "Reaction saved and OSAT appreciation sent", waitForReceipt: true, quietProgress: true,
+          beforeSubmit: async () => {
+            if (await store.load()) throw new SubmissionDeferredError("Waiting for the previous wallet payment.");
+            const fresh = await walletBalance(ctx.client, "osat", review.account, ctx.signer.getAddress());
+            if (BigInt(fresh.available) < BigInt(review.amount)) {
+              // Earlier queued tips may have spent the remaining balance. Keep
+              // the reaction free, matching the initial insufficient-balance UX.
+              if (!planned[0]) throw new Error("The queued reaction is unavailable.");
+              planned.splice(1);
+              tipSkipped = "Reaction saved without a tip. Add OSAT in your wallet to continue automatic tipping.";
+            }
+          },
+          beforeBroadcast: async transaction => {
+            if (!tipSkipped) {
+              if (!transaction.id) throw new Error("Could not save your tip's transaction ID.");
+              saved = { ...review, transaction, createdAt: Date.now(), kind: "reaction-tip" };
+              await store.save(saved);
+            }
+            onProgress?.("confirming");
+          },
+        });
+        if (saved?.transaction.id) await clear(saved.transaction.id);
+        return { ...result, ...(tipSkipped && { tipSkipped }) };
+      } catch (error) {
+        if (error instanceof SubmissionDeferredError) {
+          onProgress?.("queued"); await nextTipCheck(); continue;
+        }
+        if (saved?.transaction.id && transferOutcomeUnknown(error)) {
+          onProgress?.("waiting");
+          for (;;) {
+            const confirmed = await confirmedWalletPayment(ctx, saved, store);
+            if (confirmed) {
+              assertNotReverted(saved.transaction, confirmed.receipt);
+              return { transaction: saved.transaction, receipt: confirmed.receipt, events: decodeReceiptEvents(confirmed.receipt, ctx.client.deployment), rcUsed: confirmed.receipt.rc_used ?? "0", sponsored: true, sponsor: saved.transaction.header?.payer, refusals: [], block: confirmed.block };
+            }
+            await nextTipCheck();
+          }
+        }
+        if (saved?.transaction.id) await clear(saved.transaction.id);
+        throw error;
+      }
+    }
+  });
+  reactionTips.set(key, job);
+  if (intent) reactionIntents.set(intent, job);
+  const cleanup = () => {
+    if (reactionTips.get(key) === job) reactionTips.delete(key);
+    if (intent && reactionIntents.get(intent) === job) reactionIntents.delete(intent);
+  };
+  void job.then(cleanup, cleanup);
+  return job;
 }
