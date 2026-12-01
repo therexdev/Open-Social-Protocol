@@ -17,18 +17,25 @@ const PIN = {
 };
 const service = (import.meta.env.VITE_OSP_KAI_URL || "https://credits.koinosai.com").replace(/\/$/, "");
 type Json = Record<string, any>;
-export interface KaiMessage { role: "user" | "assistant"; content: string }
+export interface KaiMessage { role: "user" | "assistant"; content: string; finishReason?: string; model?: string }
+export interface KaiSavedChat {
+  id: string; title: string; createdAt: number; updatedAt: number;
+  messages: KaiMessage[]; pendingChat?: KaiState["pendingChat"]; model?: string; draft?: string;
+  syncedRevision?: number; syncedHash?: string; deleted?: boolean;
+}
 export interface KaiState {
   deviceId: string; token?: string; expiresAt?: number;
   messages: KaiMessage[]; usePurchased: boolean; search: boolean;
   pendingChat?: { chatPolicy?: 2; id: string; messages: KaiMessage[]; model: string; search: boolean; usePurchased: boolean; linkedToken?: string; linkedWallet?: string | null };
   pendingPayment?: { kind: "membership" | "credits"; id: string; transfer: PendingWalletTransfer };
   linkedToken?: string; linkedWallet?: string | null;
+  savedChats?: KaiSavedChat[]; activeChatId?: string; model?: string; draft?: string;
+  historyInitialized?: boolean;
 }
 export interface KaiOverview {
   credits: { free: {available:string;resetAt:number}; membership:{available:string;resetAt:number|null}; purchased:{available:string}; available:string };
   membership: { values: Json[]; pending:string[]; unavailable?:string };
-  models: {model:string;available:boolean;label?:string;displayName?:string}[];
+  models: {model:string;available:boolean;label?:string;displayName?:string;contextTokens?:number;maxOutput?:number}[];
   usage: {id:string;at:number;credits:string;free:string;membership:string;purchased:string;model:string}[];
   search: boolean;
 }
@@ -43,8 +50,17 @@ export class KaiClient {
   private overviewRequest?: Promise<KaiOverview>;
   private readonly abort = new AbortController();
   private closed=false;
+  private sending=false;
+  private saving:Promise<void>=Promise.resolve();
+  private syncing?:Promise<void>;
+  private syncTimer?:ReturnType<typeof setTimeout>;
+  private syncAgain=false;
+  syncStatus:"local"|"syncing"|"synced"|"offline"|"update-required"="local";
+  syncError="";
+  onHistoryChange?:()=>void;
+  get chatBusy(){return this.sending;}
   capabilities!: Json;
-  constructor(readonly session:Session, readonly protocol:ProtocolClient, readonly store:EncryptedStore<KaiState>, public state:KaiState, readonly payments?:EncryptedStore<NonNullable<KaiState["pendingPayment"]>>) {}
+  constructor(readonly session:Session, readonly protocol:ProtocolClient, readonly store:EncryptedStore<KaiState>, public state:KaiState, readonly payments?:EncryptedStore<NonNullable<KaiState["pendingPayment"]>>) {this.initChats();}
   static async create(session:Session,protocol:ProtocolClient) {
     const u=new URL(service);if(u.protocol!=="https:" && !["localhost","127.0.0.1"].includes(u.hostname))throw new Error("KAI requires a secure service URL.");
     const scope=`kai:${service}:${protocol.chainId}:${session.identity.account}:${session.identity.signer.getAddress()}`;
@@ -56,8 +72,71 @@ export class KaiClient {
     state.pendingPayment=saved || state.pendingPayment;
     const client=new KaiClient(session,protocol,store,state,payments);await client.save();return client;
   }
-  close(){this.closed=true;this.abort.abort();this.state={deviceId:"",messages:[],usePurchased:false,search:false};}
-  async save(){if(this.closed)throw new Error("Unlock your Open Social account again.");const {pendingPayment,...state}=this.state;await this.store.save(state);}
+  close(){this.closed=true;clearTimeout(this.syncTimer);this.onHistoryChange=undefined;this.abort.abort();this.state={deviceId:"",messages:[],usePurchased:false,search:false};}
+  private initChats(){
+    // Migrate the original single conversation, including its exact pending
+    // request, before allowing New chat. No existing conversation is discarded.
+    if(!this.state.savedChats)this.state.savedChats=[];
+    const current=this.state.savedChats.find(c=>c.id===this.state.activeChatId&&!c.deleted);
+    if(current){this.state.messages=current.messages;this.state.pendingChat=current.pendingChat;this.state.model=current.model;this.state.draft=current.draft;return;}
+    const now=Date.now(),id=crypto.randomUUID();this.state.activeChatId=id;
+    this.state.savedChats.push({id,title:"",createdAt:now,updatedAt:now,messages:this.state.messages,pendingChat:this.state.pendingChat,model:this.state.model,draft:this.state.draft});
+  }
+  private captureChat(){
+    const current=this.state.savedChats?.find(c=>c.id===this.state.activeChatId);if(!current)return;
+    if(current.messages!==this.state.messages || current.pendingChat!==this.state.pendingChat || current.draft!==this.state.draft)current.updatedAt=Date.now();
+    Object.assign(current,{messages:this.state.messages,pendingChat:this.state.pendingChat,model:this.state.model,draft:this.state.draft});
+  }
+  chatTitle(chat:KaiSavedChat){return chat.title || (chat.messages[0]?.content || chat.pendingChat?.messages[0]?.content || chat.draft || "New chat").replace(/\s+/g," ").trim().slice(0,80);}
+  savedChats(){this.captureChat();return [...this.state.savedChats || []].filter(c=>!c.deleted&&(c.messages.length || c.pendingChat || c.draft)).sort((a,b)=>b.updatedAt-a.updatedAt);}
+  async newChat(){
+    if(this.sending)throw new Error("Wait for this reply before opening another chat.");
+    this.captureChat();if(!this.state.messages.length&&!this.state.pendingChat&&!this.state.draft)return;
+    this.state.activeChatId=undefined;this.state.messages=[];this.state.pendingChat=undefined;this.state.draft="";this.initChats();await this.save();this.syncSoon();
+  }
+  async selectChat(id:string){
+    if(this.sending)throw new Error("Wait for this reply before opening another chat.");
+    const next=this.state.savedChats?.find(c=>c.id===id&&!c.deleted);if(!next)throw new Error("That saved chat is unavailable.");
+    this.captureChat();this.state.activeChatId=id;this.initChats();await this.save();
+  }
+  async renameChat(id:string,title:string){
+    const chat=this.state.savedChats?.find(c=>c.id===id);if(!chat)throw new Error("That saved chat is unavailable.");
+    chat.title=title.trim().slice(0,80);chat.updatedAt=Date.now();await this.save();this.syncSoon();
+  }
+  async deleteChat(id:string){
+    if(this.sending)throw new Error("Wait for this reply before deleting a chat.");
+    this.captureChat();const chat=this.state.savedChats?.find(c=>c.id===id);
+    if(chat?.pendingChat)throw new Error("Recover or cancel that chat's saved request before deleting it.");
+    if(chat){chat.deleted=true;chat.updatedAt=Date.now();chat.messages=[];chat.title="";chat.draft=undefined;chat.model=undefined;}
+    if(this.state.activeChatId===id){this.state.activeChatId=undefined;this.state.messages=[];this.state.pendingChat=undefined;this.state.draft="";this.initChats();}
+    await this.save();this.syncSoon();
+  }
+  /** Refresh the active view after a sync merge, without starting a new request. */
+  restoreChatView(){
+    if(this.state.savedChats?.find(c=>c.id===this.state.activeChatId)?.deleted){this.state.activeChatId=undefined;this.state.messages=[];this.state.pendingChat=undefined;this.state.draft="";}
+    this.initChats();
+  }
+  private syncSoon(){if(this.closed)return;clearTimeout(this.syncTimer);this.syncTimer=setTimeout(()=>void this.syncChats(),800);}
+  async syncChats(){
+    if(this.closed)return;if(this.syncing){this.syncAgain=true;return this.syncing;}
+    const task=(async()=>{
+      await this.authenticate();
+      if(this.capabilities.chatHistoryVersion!==1){this.syncStatus="update-required";return;}
+      this.syncStatus="syncing";this.syncError="";this.onHistoryChange?.();
+      const {syncHistory}=await import("./historySync");await syncHistory(this);
+      this.syncStatus="synced";
+    })().catch(e=>{if(!this.closed){this.syncStatus="offline";this.syncError=(e as Error).message;}}).finally(()=>{
+      this.syncing=undefined;this.onHistoryChange?.();if(this.syncAgain){this.syncAgain=false;this.syncSoon();}
+    });this.syncing=task;return task;
+  }
+  async save(){
+    if(this.closed)throw new Error("Unlock your Open Social account again.");this.captureChat();
+    const {pendingPayment,...state}=this.state,snapshot=structuredClone(state);
+    // Encryption is asynchronous; serialize snapshots so an older completion
+    // cannot overwrite the newest saved conversation or pending request.
+    const task=this.saving.catch(()=>{}).then(()=>{if(this.closed)throw new Error("Unlock your Open Social account again.");return this.store.save(snapshot);});
+    this.saving=task;await task;
+  }
   private async raw(path:string,body?:unknown,token?:string,id?:string):Promise<any> {
     if(this.closed)throw new Error("Unlock your Open Social account again.");
     return kaiRequest(service,path,{method:body===undefined?"GET":"POST",credentials:"omit",redirect:"error",
@@ -92,13 +171,20 @@ export class KaiClient {
     try{return await this.overviewRequest;}finally{this.overviewRequest=undefined;}
   }
   async chat(text:string,model:string,linked=false) {
+    if(this.sending)throw new Error("KAI is already answering this message.");this.sending=true;
+    try {
     if(!this.state.pendingChat){
-      const messages=[...this.state.messages,{role:"user" as const,content:text}];
+      // Display metadata never becomes a model instruction or request field.
+      const messages=[...this.state.messages.map(({role,content})=>({role,content})),{role:"user" as const,content:text}];
+      if(messages.length>252 || new TextEncoder().encode(JSON.stringify(messages)).byteLength>1048576)throw new Error("This conversation is too large for one request. It remains saved; start a new chat to continue.");
+      this.state.model=model;this.state.draft="";
       this.state.pendingChat={id:crypto.randomUUID(),messages,model,search:false,usePurchased:true,...(this.capabilities?.chatPolicyVersion === 2 ? {chatPolicy:2 as const} : {}),...(linked&&this.state.linkedToken?{linkedToken:this.state.linkedToken,linkedWallet:this.state.linkedWallet??null}:{})};await this.save();
     }
     const request=this.state.pendingChat!, result=await this.call("/chat",request,request.id);
     const answer=result.choices?.[0]?.message?.content;if(typeof answer!=="string")throw new Error("The saved KAI reply is not available yet. Retry this message.");
-    this.state.messages=[...request.messages,{role:"assistant",content:answer}];this.state.pendingChat=undefined;await this.save();return result;
+    const history=request.messages.map((m,i)=>this.state.messages[i]?.role===m.role&&this.state.messages[i]?.content===m.content?this.state.messages[i]!:m);
+    this.state.messages=[...history,{role:"assistant",content:answer,model:request.model,finishReason:result.choices?.[0]?.finish_reason}];this.state.pendingChat=undefined;await this.save();this.syncSoon();return result;
+    } finally {this.sending=false;}
   }
   async membershipQuote(tier:number,months:number) {
     const value=await this.call("/membership/quote",{tier,months,intentId:crypto.randomUUID()});

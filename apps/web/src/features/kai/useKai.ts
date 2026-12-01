@@ -12,9 +12,9 @@ function useKaiState() {
   useEffect(()=>{
     let disposed=false, created:KaiClient|undefined;setClient(undefined);setOverview(undefined);setLoading(true);setRefreshing(false);setError("");readAt.current=0;
     if(!session || !protocol){setLoading(false);return;}
-    void KaiClient.create(session,protocol).then(async c=>{created=c;if(disposed){c.close();return;}active.current=c;setClient(c);try{const view=await c.overview();if(!disposed){setOverview(view);readAt.current=Date.now();}}catch(e){if(!disposed)setError((e as Error).message);}finally{if(!disposed)setLoading(false);}}).catch(e=>{if(!disposed){setError(e.message);setLoading(false);}});
+    void KaiClient.create(session,protocol).then(async c=>{created=c;if(disposed){c.close();return;}active.current=c;c.onHistoryChange=redraw;setClient(c);try{const view=await c.overview();if(!disposed){setOverview(view);readAt.current=Date.now();void c.syncChats();}}catch(e){if(!disposed)setError((e as Error).message);}finally{if(!disposed)setLoading(false);}}).catch(e=>{if(!disposed){setError(e.message);setLoading(false);}});
     return()=>{disposed=true;active.current=undefined;created?.close();};
-  },[session,protocol]);
+  },[session,protocol,redraw]);
   const refresh=useCallback(async()=>{
     if(!client || active.current!==client)return;setError("");setRefreshing(true);
     try{const view=await client.overview();if(active.current===client){setOverview(view);readAt.current=Date.now();redraw();}}
@@ -26,6 +26,13 @@ function useKaiState() {
     update();window.addEventListener("focus",update);window.addEventListener("online",update);
     return()=>{window.removeEventListener("focus",update);window.removeEventListener("online",update);};
   },[location.pathname,refresh]);
+  useEffect(()=>{
+    if(!client)return;
+    const sync=()=>{if(document.visibilityState!=="hidden")void client.syncChats();};
+    window.addEventListener("focus",sync);window.addEventListener("online",sync);
+    const timer=window.setInterval(sync,30000);
+    return()=>{clearInterval(timer);window.removeEventListener("focus",sync);window.removeEventListener("online",sync);};
+  },[client]);
   const current=client?.session===session && client?.protocol===protocol;
   return {client:current?client:undefined,overview:current?overview:undefined,error,setError,loading,refreshing,refresh,redraw,version};
 }

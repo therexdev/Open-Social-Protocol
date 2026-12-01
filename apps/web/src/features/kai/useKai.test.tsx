@@ -21,7 +21,7 @@ const app = () => <MemoryRouter initialEntries={["/kai"]}><Routes>
 
 it("shares an in-flight account load and its result between KAI and memberships", async () => {
   let finish!: (value: unknown) => void;
-  const client = { session: h.session, protocol: h.protocol, overview: vi.fn(() => new Promise(resolve => { finish = resolve; })), close: vi.fn() };
+  const client = { session: h.session, protocol: h.protocol, overview: vi.fn(() => new Promise(resolve => { finish = resolve; })), close: vi.fn(),syncChats:vi.fn().mockResolvedValue(undefined) };
   h.create.mockResolvedValue(client); await act(async () => root.render(app()));
   await act(async () => box.querySelector("a")!.click()); expect(box.querySelector("h1")!.textContent).toBe("Account");
   expect(h.create).toHaveBeenCalledTimes(1); expect(client.overview).toHaveBeenCalledTimes(1); expect(client.close).not.toHaveBeenCalled();
@@ -32,10 +32,10 @@ it("shares an in-flight account load and its result between KAI and memberships"
 
 it("discards the old account view and ignores its late response after the session changes", async () => {
   let finish!: (value: unknown) => void;
-  const old = { session: h.session, protocol: h.protocol, overview: vi.fn(() => new Promise(resolve => { finish = resolve; })), close: vi.fn() };
+  const old = { session: h.session, protocol: h.protocol, overview: vi.fn(() => new Promise(resolve => { finish = resolve; })), close: vi.fn(),syncChats:vi.fn().mockResolvedValue(undefined) };
   h.create.mockResolvedValueOnce(old); await act(async () => root.render(app()));
   h.session = {};
-  const next = { session: h.session, protocol: h.protocol, overview: vi.fn().mockResolvedValue({ credits: { available: "22" } }), close: vi.fn() };
+  const next = { session: h.session, protocol: h.protocol, overview: vi.fn().mockResolvedValue({ credits: { available: "22" } }), close: vi.fn(),syncChats:vi.fn().mockResolvedValue(undefined) };
   h.create.mockResolvedValueOnce(next); await act(async () => root.render(app()));
   expect(old.close).toHaveBeenCalledTimes(1); expect(box.textContent).toContain("22");
   await act(async () => finish({ credits: { available: "99999" } }));

@@ -89,8 +89,34 @@ Front-end defaults pin KAI mainnet contracts. `VITE_OSP_KAI_URL` selects the KAI
 service origin. Isolated environments also set `VITE_OSP_KAI_NATIVE`,
 `VITE_OSP_KAI_CREDITS`, `VITE_OSP_KAI_VERIFIER`, and `VITE_OSP_KAI_TREASURY`.
 These are public identifiers, never private keys. The KAI service must allow
-the deployed Open Social origin. Backend-only `BRAVE_SEARCH_API_KEY` enables
-search; without it chat still works and search is disabled.
+the deployed Open Social origin. DuckDuckGo HTML/Lite enables automatic search
+without a key. An existing backend-only `BRAVE_SEARCH_API_KEY` is optional.
+
+## Saved chats and complete replies
+
+New chat preserves the previous conversation. Saved chats can reopen, rename,
+search and delete conversations. Completed chats are encrypted with a key derived
+from the Open Social account before syncing through the KAI server; another
+device imports/unlocks the same Open Social account to read them. Titles and
+messages are encrypted, while the server sees opaque IDs, revisions and times.
+Local copies remain encrypted in IndexedDB. No separate Koinos AI connection is
+required. Drafts, authentication tokens and pending requests stay device-local.
+Inference still processes the prompts needed to answer; history encryption does
+not imply encrypted inference.
+
+Sync runs after replies/edits, on focus/reconnection and periodically while the
+app is visible. Revisions and tombstones protect concurrent edits and deletions;
+conflicts preserve both conversations. An old backend retains device-local saves
+and shows that syncing requires the server update. Install the backend release
+described in `deploy/koin-mainnet/OPEN_SOCIAL_HISTORY.md` in the KAI repository,
+then publish a fresh mainnet website build. No further contract change is needed.
+
+The chat uses each model's configured reply maximum and remaining context budget.
+GPT OSS 120B's configured reply limit is 8,192 tokens; Open Social's old 1,024-token
+cap is removed. Its model context is configured for 131,072 tokens, with KAI's
+existing conservative admission estimate. Replies stopped by the output limit
+show Continue. Markdown headings, tables, links, lists and code are rendered by
+the shared safe renderer, without executing HTML or fetching embedded images.
 
 Before broadcasting, rehearse an actual payment, finality observation, monthly
 grant, cancellation, and restored-wallet access on an isolated deployment.
