@@ -16,6 +16,8 @@ export interface DeploymentContract {
 }
 
 export interface Deployment {
+  /** Upgradeable appreciation token; ordinary social actions remain token-free. */
+  appreciation?: boolean;
   economy?: "token-free" | "token";
   network: string;
   /** base64url chain id recorded at deploy time. */
@@ -73,10 +75,12 @@ export function loadDeployment(input: string | unknown): Deployment {
       ...(e.rcUsed !== undefined && { rcUsed: String(e.rcUsed) }),
     };
   }
+  if (d.appreciation === true && contracts.token.reserved) throw new DeploymentError("Appreciation token must be deployed before activation");
   const strings = (v: unknown): string[] | undefined =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined;
   return {
     network: d.network,
+    ...(d.appreciation === true && { appreciation: true }),
     ...(d.economy === "token-free" && { economy: "token-free" as const }),
     chainId: d.chainId,
     rpc: d.rpc as string[],

@@ -103,6 +103,7 @@ export type TimelineItem = PostView | MusicFeedView;
 export const isMusicFeedItem = (item: TimelineItem): item is MusicFeedView => "kind" in item && item.kind === "music";
 
 export interface PostView {
+  appreciationEarned?: string;
   quotePostId?: string;
   quoteVersion?: string;
   collectionId?: string;
@@ -401,7 +402,7 @@ export class IndexerClient {
     return this.get<Page<PostView>>(`/v1/accounts/${encodeURIComponent(account)}/posts${qs({ cursor: query.cursor, limit: query.limit, viewer: query.viewer, media: query.media })}`);
   }
 
-  musicEngagement(id: string, viewer?: string, comment?: string): Promise<Pick<PostView, "reactions" | "economy">> {
+  musicEngagement(id: string, viewer?: string, comment?: string): Promise<Pick<PostView, "reactions" | "economy" | "appreciationEarned">> {
     return this.get(`/v1/music/${encodeURIComponent(id)}/engagement${qs({ viewer, comment })}`);
   }
 

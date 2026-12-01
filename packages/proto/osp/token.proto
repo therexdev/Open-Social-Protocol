@@ -1,6 +1,83 @@
 syntax = "proto3";
 package token;
 import "koinos/options.proto";
+
+// Appreciation mode is separate from the legacy action/reward economy. Amounts
+// use 8 decimals, matching KOIN. Social actions remain token-free.
+message appreciation_config {
+  bytes identity = 1 [(koinos.btype) = ADDRESS];
+  bytes publications = 2 [(koinos.btype) = ADDRESS];
+  bytes native_token = 3 [(koinos.btype) = ADDRESS];
+  uint64 supply = 4 [jstype = JS_STRING];
+  uint32 version = 5;
+}
+message appreciation_balance { uint64 value = 1 [jstype = JS_STRING]; }
+message appreciation_native_approval {
+  bytes owner = 1 [(koinos.btype) = ADDRESS];
+  bytes spender = 2 [(koinos.btype) = ADDRESS];
+  uint64 value = 3 [jstype = JS_STRING];
+}
+// @description Initialize Open Social Appreciation Token, retaining upgrade authority
+// @read-only false
+message init_appreciation_arguments {
+  bytes identity = 1 [(koinos.btype) = ADDRESS];
+  bytes publications = 2 [(koinos.btype) = ADDRESS];
+  bytes native_token = 3 [(koinos.btype) = ADDRESS];
+}
+message init_appreciation_result {}
+// @description Deposit KOIN and issue OSAT at the current 1:1 rate
+// @read-only false
+message deposit_appreciation_arguments {
+  bytes account = 1 [(koinos.btype) = ADDRESS];
+  bytes payer = 2 [(koinos.btype) = ADDRESS];
+  uint64 value = 3 [jstype = JS_STRING];
+  bytes nonce = 4;
+}
+message deposit_appreciation_result {}
+// @description Burn OSAT and redeem KOIN at the current 1:1 rate
+// @read-only false
+message redeem_appreciation_arguments {
+  bytes account = 1 [(koinos.btype) = ADDRESS];
+  bytes to = 2 [(koinos.btype) = ADDRESS];
+  uint64 value = 3 [jstype = JS_STRING];
+  bytes nonce = 4;
+}
+message redeem_appreciation_result {}
+// @description Tip a content author alongside an eligible reaction in this transaction
+// @read-only false
+message tip_reaction_arguments {
+  bytes account = 1 [(koinos.btype) = ADDRESS];
+  bytes post_id = 2;
+  uint32 reaction = 3;
+  uint64 value = 4 [jstype = JS_STRING];
+  bytes nonce = 5;
+}
+message tip_reaction_result {}
+// @description Read appreciation mode and the current redemption terms
+// @read-only true
+message get_appreciation_config_arguments {}
+message get_appreciation_config_result { appreciation_config value = 1; }
+// @description Read a profile's OSAT tipping balance
+// @read-only true
+message get_appreciation_balance_arguments { bytes account = 1 [(koinos.btype) = ADDRESS]; }
+message get_appreciation_balance_result { uint64 value = 1 [jstype = JS_STRING]; }
+// @description Read total OSAT appreciation earned by content
+// @read-only true
+message get_appreciation_earnings_arguments { bytes post_id = 1; }
+message get_appreciation_earnings_result { uint64 value = 1 [jstype = JS_STRING]; }
+message appreciation_deposited_event {
+  bytes account = 1 [(koinos.btype) = ADDRESS]; bytes payer = 2 [(koinos.btype) = ADDRESS];
+  uint64 value = 3 [jstype = JS_STRING]; bytes nonce = 4;
+}
+message appreciation_redeemed_event {
+  bytes account = 1 [(koinos.btype) = ADDRESS]; bytes to = 2 [(koinos.btype) = ADDRESS];
+  uint64 value = 3 [jstype = JS_STRING]; bytes nonce = 4;
+}
+message appreciation_tipped_event {
+  bytes account = 1 [(koinos.btype) = ADDRESS]; bytes recipient = 2 [(koinos.btype) = ADDRESS];
+  bytes post_id = 3; uint32 reaction = 4; uint64 value = 5 [jstype = JS_STRING];
+  uint64 total = 6 [jstype = JS_STRING]; bytes nonce = 7; bool comment = 8;
+}
 message account_state {
   uint64 balance = 1 [jstype = JS_STRING];
   uint64 free_credits = 2 [jstype = JS_STRING];

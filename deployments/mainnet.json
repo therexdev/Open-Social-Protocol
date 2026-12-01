@@ -13,12 +13,11 @@
   "contracts": {
     "token": {
       "address": "12h59VFjudRFPi82FG7GMbktF8B9MyUqsx",
-      "reserved": true,
-      "txId": "",
-      "block": "0",
-      "wasmSha256": "",
-      "abiSha256": "",
-      "rcUsed": "0"
+      "txId": "0x12204c674eeb992fb788eddcc90487e598d4ca12d952cc7813bc6cbf91c5168bc246",
+      "block": "41533989",
+      "wasmSha256": "7c7c0ccc62679d56c3e1702caa32ffcdfe63d33ed871c9a652aae7fcbcf7a249",
+      "abiSha256": "cb49f6e77392d1a88078a1f2cf76a223aece58fdfde58c0db5187692580c7320",
+      "rcUsed": "10040062847"
     },
     "identity": {
       "address": "14Cd94zpxDJdozDhRR6h7aoPyjmDSEbV7y",
@@ -85,5 +84,6 @@
   ],
   "sponsors": [
     "https://sponsor.opensocial.online"
-  ]
+  ],
+  "appreciation": true
 }

@@ -92,3 +92,15 @@ it("never retries a read with an authoritative contract rejection on another nod
   vi.stubGlobal('fetch',fetch); const provider=new BrowserRpcProvider(['https://authoritative-one.test','https://authoritative-two.test']);
   const check=expect(provider.call('chain.read_contract',{})).rejects.toThrow('access denied'); await vi.runAllTimersAsync(); await check; expect(fetch).toHaveBeenCalledOnce();
 });
+
+it("fails native-token name resolution over as a read without broadcasting a transaction", async () => {
+  vi.useFakeTimers();
+  const fetch = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(reply({ value: "native-address" }));
+  vi.stubGlobal("fetch", fetch);
+  const provider = new BrowserRpcProvider(["https://native-primary.test", "https://native-backup.test"]);
+  const resolved = provider.call("chain.invoke_system_call", { name: "get_contract_address" });
+  await vi.runAllTimersAsync();
+  expect(await resolved).toEqual({ value: "native-address" });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[1]![0]).toBe("https://native-backup.test");
+});

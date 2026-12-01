@@ -1396,6 +1396,7 @@ select, .quick-composer select, .conversation-list select, .composer-identity se
 .reaction-options button { border: 0; border-radius: 50%; background: transparent; padding: 0; width: 36px; height: 36px; cursor: pointer; font-size: 1.22rem; }
 .reaction-options button:is(:hover,:focus-visible,[aria-pressed="true"]) { background: var(--surface-2); outline: 2px solid var(--accent); }
 .reaction-error { display: block; font-size: .8rem; color: var(--danger); }
+.reaction-status { position: absolute; top: 100%; inset-inline-start: 0; white-space: nowrap; font-size: .65rem; color: var(--muted); pointer-events: none; }
 @media (max-width: 600px) {
   .engagement-row .engagement-icon { min-width: 40px; min-height: 44px; }
 }
@@ -1695,3 +1696,31 @@ select, .quick-composer select, .conversation-list select, .composer-identity se
   .composer-author-row { gap:.5rem; }
   .composer-identity select { font-size:.72rem; max-width:190px; }
 }
+
+/* OSAT appreciation: the two-line total shares the action icons' height. */
+.post-footer > .engagement-row { flex: 1 1 100%; min-width: 0; }
+.osat-earned { margin-left: auto; flex: 0 0 auto; text-align: right; display: flex; flex-direction: column; justify-content: center; min-height: 40px; line-height: 1.1; gap: .15rem; padding: 0 .25rem; }
+.osat-earned small { font-size: .65rem; color: var(--muted); font-weight: 400; }
+.osat-earned > span { font-size: .9rem; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tipping-toggle { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 1rem 0; cursor: pointer; }
+.tipping-toggle small { display: block; margin-top: .25rem; color: var(--muted); }
+.tipping-toggle input[role="switch"] { width: 2.5rem; height: 1.4rem; accent-color: var(--accent); flex: 0 0 auto; }
+.tipping-options { border: 0; padding: 0; margin: 1.5rem 0 1rem; min-width: 0; }
+.tipping-options legend { font-weight: 600; margin-bottom: .6rem; }
+.tipping-options:disabled { opacity: .5; }
+.tipping-amounts, .tipping-reactions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.tipping-amounts label, .tipping-reactions label { display: inline-flex; align-items: center; gap: .4rem; border: 1px solid var(--border); border-radius: .6rem; padding: .65rem .8rem; cursor: pointer; }
+.tipping-amounts .selected, .tipping-reactions .selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.tipping-amounts input, .tipping-reactions input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
+.announcement-carousel { display: flex; align-items: flex-start; gap: 1rem; margin-bottom: 1.25rem; padding: 1rem 2.75rem 1rem 1rem; touch-action: pan-y; }
+.announcement-carousel .eyebrow { margin: 0 0 .3rem; font-size: .7rem; }
+.announcement-carousel h2 { font-size: 1.05rem; }
+.announcement-carousel p { margin: .35rem 0 .55rem; }
+.announcement-controls { display: flex; align-items: center; gap: .15rem; margin-top: .35rem; }
+.announcement-controls button { border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; width: 30px; height: 30px; cursor: pointer; border-radius: 50%; }
+.announcement-controls button:first-child .icon { transform: rotate(90deg); }
+.announcement-controls button:last-child .icon { transform: rotate(-90deg); }
+.announcement-controls .announcement-dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .4; }
+.announcement-controls .announcement-dot[aria-pressed="true"]::before { background: var(--accent); opacity: 1; }
+.announcement-controls button:focus-visible, .plugin-promo-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 600px) { .announcement-carousel { gap: .7rem; } .announcement-carousel .plugin-promo-icon { display: none; } .osat-earned { min-height: 44px; } }

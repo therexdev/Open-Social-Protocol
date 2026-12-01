@@ -39,6 +39,7 @@ export interface LabelView {
 }
 
 export interface PostView {
+  appreciationEarned?: string;
   quotePostId?: string;
   quoteVersion?: string;
   collectionId?: string;
@@ -227,6 +228,7 @@ function postView(db: IndexerDb, row: PostRow, viewer?: string): PostView {
     txId: row.tx_id,
     blockHeight: String(row.block_height),
     reactions,
+    appreciationEarned: db.get<{ amount: string }>("SELECT amount FROM appreciation_earnings WHERE post_id=?", row.post_id)?.amount ?? "0",
     replyCount,
     versions,
     labels: labelsForPost(db, row.post_id),

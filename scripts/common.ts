@@ -52,6 +52,7 @@ export interface PendingContractUpload extends Omit<DeployedContract, "block"> {
 }
 
 export interface Deployment {
+  appreciation?: boolean;
   economy?: "token-free" | "token";
   network: string;
   chainId: string;

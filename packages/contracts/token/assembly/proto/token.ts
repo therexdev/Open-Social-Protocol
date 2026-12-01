@@ -1,6 +1,1110 @@
 import { Writer, Reader } from "as-proto";
 
 export namespace token {
+  export class appreciation_config {
+    static encode(message: appreciation_config, writer: Writer): void {
+      const unique_name_identity = message.identity;
+      if (unique_name_identity !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_identity);
+      }
+
+      const unique_name_publications = message.publications;
+      if (unique_name_publications !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_publications);
+      }
+
+      const unique_name_native_token = message.native_token;
+      if (unique_name_native_token !== null) {
+        writer.uint32(26);
+        writer.bytes(unique_name_native_token);
+      }
+
+      if (message.supply != 0) {
+        writer.uint32(32);
+        writer.uint64(message.supply);
+      }
+
+      if (message.version != 0) {
+        writer.uint32(40);
+        writer.uint32(message.version);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): appreciation_config {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new appreciation_config();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.identity = reader.bytes();
+            break;
+
+          case 2:
+            message.publications = reader.bytes();
+            break;
+
+          case 3:
+            message.native_token = reader.bytes();
+            break;
+
+          case 4:
+            message.supply = reader.uint64();
+            break;
+
+          case 5:
+            message.version = reader.uint32();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    identity: Uint8Array | null;
+    publications: Uint8Array | null;
+    native_token: Uint8Array | null;
+    supply: u64;
+    version: u32;
+
+    constructor(
+      identity: Uint8Array | null = null,
+      publications: Uint8Array | null = null,
+      native_token: Uint8Array | null = null,
+      supply: u64 = 0,
+      version: u32 = 0
+    ) {
+      this.identity = identity;
+      this.publications = publications;
+      this.native_token = native_token;
+      this.supply = supply;
+      this.version = version;
+    }
+  }
+
+  @unmanaged
+  export class appreciation_balance {
+    static encode(message: appreciation_balance, writer: Writer): void {
+      if (message.value != 0) {
+        writer.uint32(8);
+        writer.uint64(message.value);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): appreciation_balance {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new appreciation_balance();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.value = reader.uint64();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    value: u64;
+
+    constructor(value: u64 = 0) {
+      this.value = value;
+    }
+  }
+
+  export class appreciation_native_approval {
+    static encode(message: appreciation_native_approval, writer: Writer): void {
+      const unique_name_owner = message.owner;
+      if (unique_name_owner !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_owner);
+      }
+
+      const unique_name_spender = message.spender;
+      if (unique_name_spender !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_spender);
+      }
+
+      if (message.value != 0) {
+        writer.uint32(24);
+        writer.uint64(message.value);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): appreciation_native_approval {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new appreciation_native_approval();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.owner = reader.bytes();
+            break;
+
+          case 2:
+            message.spender = reader.bytes();
+            break;
+
+          case 3:
+            message.value = reader.uint64();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    owner: Uint8Array | null;
+    spender: Uint8Array | null;
+    value: u64;
+
+    constructor(
+      owner: Uint8Array | null = null,
+      spender: Uint8Array | null = null,
+      value: u64 = 0
+    ) {
+      this.owner = owner;
+      this.spender = spender;
+      this.value = value;
+    }
+  }
+
+  export class init_appreciation_arguments {
+    static encode(message: init_appreciation_arguments, writer: Writer): void {
+      const unique_name_identity = message.identity;
+      if (unique_name_identity !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_identity);
+      }
+
+      const unique_name_publications = message.publications;
+      if (unique_name_publications !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_publications);
+      }
+
+      const unique_name_native_token = message.native_token;
+      if (unique_name_native_token !== null) {
+        writer.uint32(26);
+        writer.bytes(unique_name_native_token);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): init_appreciation_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new init_appreciation_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.identity = reader.bytes();
+            break;
+
+          case 2:
+            message.publications = reader.bytes();
+            break;
+
+          case 3:
+            message.native_token = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    identity: Uint8Array | null;
+    publications: Uint8Array | null;
+    native_token: Uint8Array | null;
+
+    constructor(
+      identity: Uint8Array | null = null,
+      publications: Uint8Array | null = null,
+      native_token: Uint8Array | null = null
+    ) {
+      this.identity = identity;
+      this.publications = publications;
+      this.native_token = native_token;
+    }
+  }
+
+  @unmanaged
+  export class init_appreciation_result {
+    static encode(message: init_appreciation_result, writer: Writer): void {}
+
+    static decode(reader: Reader, length: i32): init_appreciation_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new init_appreciation_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    constructor() {}
+  }
+
+  export class deposit_appreciation_arguments {
+    static encode(
+      message: deposit_appreciation_arguments,
+      writer: Writer
+    ): void {
+      const unique_name_account = message.account;
+      if (unique_name_account !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_account);
+      }
+
+      const unique_name_payer = message.payer;
+      if (unique_name_payer !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_payer);
+      }
+
+      if (message.value != 0) {
+        writer.uint32(24);
+        writer.uint64(message.value);
+      }
+
+      const unique_name_nonce = message.nonce;
+      if (unique_name_nonce !== null) {
+        writer.uint32(34);
+        writer.bytes(unique_name_nonce);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): deposit_appreciation_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new deposit_appreciation_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.account = reader.bytes();
+            break;
+
+          case 2:
+            message.payer = reader.bytes();
+            break;
+
+          case 3:
+            message.value = reader.uint64();
+            break;
+
+          case 4:
+            message.nonce = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    account: Uint8Array | null;
+    payer: Uint8Array | null;
+    value: u64;
+    nonce: Uint8Array | null;
+
+    constructor(
+      account: Uint8Array | null = null,
+      payer: Uint8Array | null = null,
+      value: u64 = 0,
+      nonce: Uint8Array | null = null
+    ) {
+      this.account = account;
+      this.payer = payer;
+      this.value = value;
+      this.nonce = nonce;
+    }
+  }
+
+  @unmanaged
+  export class deposit_appreciation_result {
+    static encode(message: deposit_appreciation_result, writer: Writer): void {}
+
+    static decode(reader: Reader, length: i32): deposit_appreciation_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new deposit_appreciation_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    constructor() {}
+  }
+
+  export class redeem_appreciation_arguments {
+    static encode(
+      message: redeem_appreciation_arguments,
+      writer: Writer
+    ): void {
+      const unique_name_account = message.account;
+      if (unique_name_account !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_account);
+      }
+
+      const unique_name_to = message.to;
+      if (unique_name_to !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_to);
+      }
+
+      if (message.value != 0) {
+        writer.uint32(24);
+        writer.uint64(message.value);
+      }
+
+      const unique_name_nonce = message.nonce;
+      if (unique_name_nonce !== null) {
+        writer.uint32(34);
+        writer.bytes(unique_name_nonce);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): redeem_appreciation_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new redeem_appreciation_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.account = reader.bytes();
+            break;
+
+          case 2:
+            message.to = reader.bytes();
+            break;
+
+          case 3:
+            message.value = reader.uint64();
+            break;
+
+          case 4:
+            message.nonce = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    account: Uint8Array | null;
+    to: Uint8Array | null;
+    value: u64;
+    nonce: Uint8Array | null;
+
+    constructor(
+      account: Uint8Array | null = null,
+      to: Uint8Array | null = null,
+      value: u64 = 0,
+      nonce: Uint8Array | null = null
+    ) {
+      this.account = account;
+      this.to = to;
+      this.value = value;
+      this.nonce = nonce;
+    }
+  }
+
+  @unmanaged
+  export class redeem_appreciation_result {
+    static encode(message: redeem_appreciation_result, writer: Writer): void {}
+
+    static decode(reader: Reader, length: i32): redeem_appreciation_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new redeem_appreciation_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    constructor() {}
+  }
+
+  export class tip_reaction_arguments {
+    static encode(message: tip_reaction_arguments, writer: Writer): void {
+      const unique_name_account = message.account;
+      if (unique_name_account !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_account);
+      }
+
+      const unique_name_post_id = message.post_id;
+      if (unique_name_post_id !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_post_id);
+      }
+
+      if (message.reaction != 0) {
+        writer.uint32(24);
+        writer.uint32(message.reaction);
+      }
+
+      if (message.value != 0) {
+        writer.uint32(32);
+        writer.uint64(message.value);
+      }
+
+      const unique_name_nonce = message.nonce;
+      if (unique_name_nonce !== null) {
+        writer.uint32(42);
+        writer.bytes(unique_name_nonce);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): tip_reaction_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new tip_reaction_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.account = reader.bytes();
+            break;
+
+          case 2:
+            message.post_id = reader.bytes();
+            break;
+
+          case 3:
+            message.reaction = reader.uint32();
+            break;
+
+          case 4:
+            message.value = reader.uint64();
+            break;
+
+          case 5:
+            message.nonce = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    account: Uint8Array | null;
+    post_id: Uint8Array | null;
+    reaction: u32;
+    value: u64;
+    nonce: Uint8Array | null;
+
+    constructor(
+      account: Uint8Array | null = null,
+      post_id: Uint8Array | null = null,
+      reaction: u32 = 0,
+      value: u64 = 0,
+      nonce: Uint8Array | null = null
+    ) {
+      this.account = account;
+      this.post_id = post_id;
+      this.reaction = reaction;
+      this.value = value;
+      this.nonce = nonce;
+    }
+  }
+
+  @unmanaged
+  export class tip_reaction_result {
+    static encode(message: tip_reaction_result, writer: Writer): void {}
+
+    static decode(reader: Reader, length: i32): tip_reaction_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new tip_reaction_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    constructor() {}
+  }
+
+  @unmanaged
+  export class get_appreciation_config_arguments {
+    static encode(
+      message: get_appreciation_config_arguments,
+      writer: Writer
+    ): void {}
+
+    static decode(
+      reader: Reader,
+      length: i32
+    ): get_appreciation_config_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_appreciation_config_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    constructor() {}
+  }
+
+  export class get_appreciation_config_result {
+    static encode(
+      message: get_appreciation_config_result,
+      writer: Writer
+    ): void {
+      const unique_name_value = message.value;
+      if (unique_name_value !== null) {
+        writer.uint32(10);
+        writer.fork();
+        appreciation_config.encode(unique_name_value, writer);
+        writer.ldelim();
+      }
+    }
+
+    static decode(reader: Reader, length: i32): get_appreciation_config_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_appreciation_config_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.value = appreciation_config.decode(reader, reader.uint32());
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    value: appreciation_config | null;
+
+    constructor(value: appreciation_config | null = null) {
+      this.value = value;
+    }
+  }
+
+  export class get_appreciation_balance_arguments {
+    static encode(
+      message: get_appreciation_balance_arguments,
+      writer: Writer
+    ): void {
+      const unique_name_account = message.account;
+      if (unique_name_account !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_account);
+      }
+    }
+
+    static decode(
+      reader: Reader,
+      length: i32
+    ): get_appreciation_balance_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_appreciation_balance_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.account = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    account: Uint8Array | null;
+
+    constructor(account: Uint8Array | null = null) {
+      this.account = account;
+    }
+  }
+
+  @unmanaged
+  export class get_appreciation_balance_result {
+    static encode(
+      message: get_appreciation_balance_result,
+      writer: Writer
+    ): void {
+      if (message.value != 0) {
+        writer.uint32(8);
+        writer.uint64(message.value);
+      }
+    }
+
+    static decode(
+      reader: Reader,
+      length: i32
+    ): get_appreciation_balance_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_appreciation_balance_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.value = reader.uint64();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    value: u64;
+
+    constructor(value: u64 = 0) {
+      this.value = value;
+    }
+  }
+
+  export class get_appreciation_earnings_arguments {
+    static encode(
+      message: get_appreciation_earnings_arguments,
+      writer: Writer
+    ): void {
+      const unique_name_post_id = message.post_id;
+      if (unique_name_post_id !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_post_id);
+      }
+    }
+
+    static decode(
+      reader: Reader,
+      length: i32
+    ): get_appreciation_earnings_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_appreciation_earnings_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.post_id = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    post_id: Uint8Array | null;
+
+    constructor(post_id: Uint8Array | null = null) {
+      this.post_id = post_id;
+    }
+  }
+
+  @unmanaged
+  export class get_appreciation_earnings_result {
+    static encode(
+      message: get_appreciation_earnings_result,
+      writer: Writer
+    ): void {
+      if (message.value != 0) {
+        writer.uint32(8);
+        writer.uint64(message.value);
+      }
+    }
+
+    static decode(
+      reader: Reader,
+      length: i32
+    ): get_appreciation_earnings_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_appreciation_earnings_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.value = reader.uint64();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    value: u64;
+
+    constructor(value: u64 = 0) {
+      this.value = value;
+    }
+  }
+
+  export class appreciation_deposited_event {
+    static encode(message: appreciation_deposited_event, writer: Writer): void {
+      const unique_name_account = message.account;
+      if (unique_name_account !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_account);
+      }
+
+      const unique_name_payer = message.payer;
+      if (unique_name_payer !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_payer);
+      }
+
+      if (message.value != 0) {
+        writer.uint32(24);
+        writer.uint64(message.value);
+      }
+
+      const unique_name_nonce = message.nonce;
+      if (unique_name_nonce !== null) {
+        writer.uint32(34);
+        writer.bytes(unique_name_nonce);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): appreciation_deposited_event {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new appreciation_deposited_event();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.account = reader.bytes();
+            break;
+
+          case 2:
+            message.payer = reader.bytes();
+            break;
+
+          case 3:
+            message.value = reader.uint64();
+            break;
+
+          case 4:
+            message.nonce = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    account: Uint8Array | null;
+    payer: Uint8Array | null;
+    value: u64;
+    nonce: Uint8Array | null;
+
+    constructor(
+      account: Uint8Array | null = null,
+      payer: Uint8Array | null = null,
+      value: u64 = 0,
+      nonce: Uint8Array | null = null
+    ) {
+      this.account = account;
+      this.payer = payer;
+      this.value = value;
+      this.nonce = nonce;
+    }
+  }
+
+  export class appreciation_redeemed_event {
+    static encode(message: appreciation_redeemed_event, writer: Writer): void {
+      const unique_name_account = message.account;
+      if (unique_name_account !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_account);
+      }
+
+      const unique_name_to = message.to;
+      if (unique_name_to !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_to);
+      }
+
+      if (message.value != 0) {
+        writer.uint32(24);
+        writer.uint64(message.value);
+      }
+
+      const unique_name_nonce = message.nonce;
+      if (unique_name_nonce !== null) {
+        writer.uint32(34);
+        writer.bytes(unique_name_nonce);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): appreciation_redeemed_event {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new appreciation_redeemed_event();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.account = reader.bytes();
+            break;
+
+          case 2:
+            message.to = reader.bytes();
+            break;
+
+          case 3:
+            message.value = reader.uint64();
+            break;
+
+          case 4:
+            message.nonce = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    account: Uint8Array | null;
+    to: Uint8Array | null;
+    value: u64;
+    nonce: Uint8Array | null;
+
+    constructor(
+      account: Uint8Array | null = null,
+      to: Uint8Array | null = null,
+      value: u64 = 0,
+      nonce: Uint8Array | null = null
+    ) {
+      this.account = account;
+      this.to = to;
+      this.value = value;
+      this.nonce = nonce;
+    }
+  }
+
+  export class appreciation_tipped_event {
+    static encode(message: appreciation_tipped_event, writer: Writer): void {
+      const unique_name_account = message.account;
+      if (unique_name_account !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_account);
+      }
+
+      const unique_name_recipient = message.recipient;
+      if (unique_name_recipient !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_recipient);
+      }
+
+      const unique_name_post_id = message.post_id;
+      if (unique_name_post_id !== null) {
+        writer.uint32(26);
+        writer.bytes(unique_name_post_id);
+      }
+
+      if (message.reaction != 0) {
+        writer.uint32(32);
+        writer.uint32(message.reaction);
+      }
+
+      if (message.value != 0) {
+        writer.uint32(40);
+        writer.uint64(message.value);
+      }
+
+      if (message.total != 0) {
+        writer.uint32(48);
+        writer.uint64(message.total);
+      }
+
+      const unique_name_nonce = message.nonce;
+      if (unique_name_nonce !== null) {
+        writer.uint32(58);
+        writer.bytes(unique_name_nonce);
+      }
+
+      if (message.comment != false) {
+        writer.uint32(64);
+        writer.bool(message.comment);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): appreciation_tipped_event {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new appreciation_tipped_event();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.account = reader.bytes();
+            break;
+
+          case 2:
+            message.recipient = reader.bytes();
+            break;
+
+          case 3:
+            message.post_id = reader.bytes();
+            break;
+
+          case 4:
+            message.reaction = reader.uint32();
+            break;
+
+          case 5:
+            message.value = reader.uint64();
+            break;
+
+          case 6:
+            message.total = reader.uint64();
+            break;
+
+          case 7:
+            message.nonce = reader.bytes();
+            break;
+
+          case 8:
+            message.comment = reader.bool();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    account: Uint8Array | null;
+    recipient: Uint8Array | null;
+    post_id: Uint8Array | null;
+    reaction: u32;
+    value: u64;
+    total: u64;
+    nonce: Uint8Array | null;
+    comment: bool;
+
+    constructor(
+      account: Uint8Array | null = null,
+      recipient: Uint8Array | null = null,
+      post_id: Uint8Array | null = null,
+      reaction: u32 = 0,
+      value: u64 = 0,
+      total: u64 = 0,
+      nonce: Uint8Array | null = null,
+      comment: bool = false
+    ) {
+      this.account = account;
+      this.recipient = recipient;
+      this.post_id = post_id;
+      this.reaction = reaction;
+      this.value = value;
+      this.total = total;
+      this.nonce = nonce;
+      this.comment = comment;
+    }
+  }
+
   @unmanaged
   export class account_state {
     static encode(message: account_state, writer: Writer): void {

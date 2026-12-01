@@ -719,7 +719,13 @@ export interface IndexedPostEconomy {
   promotion?: Omit<Promotion, "post_id" | "version"> & { post_id: string; version: string };
   block: string;
 }
+export interface AppreciationConfig { identity: string; publications: string; native_token: string; supply: string; version: number; }
 export interface TokenWriteMethods {
+  init_appreciation: { identity: Address; publications: Address; native_token: Address };
+  deposit_appreciation: { account: Address; payer: Address; value: U64; nonce: Bytes };
+  redeem_appreciation: { account: Address; to: Address; value: U64; nonce: Bytes };
+  tip_reaction: { account: Address; post_id: Bytes; reaction: number; value: U64; nonce: Bytes };
+
   reserve_music_payment: { id: Bytes; buyer: Address; seller: Address; amount: U64 };
   settle_music_payment: { id: Bytes; refund: boolean };
   activate_economy: { test_period_blocks?: U64 };
@@ -737,6 +743,10 @@ export interface TokenWriteMethods {
   consume: { account: Address; units: U64 };
 }
 export interface TokenReadMethods {
+  get_appreciation_config: [Record<string, never>, ValueResult<AppreciationConfig>];
+  get_appreciation_balance: [{ account: Address }, { value: string }];
+  get_appreciation_earnings: [{ post_id: Bytes }, { value: string }];
+
   get_music_payment: [{ id: Bytes }, ValueResult<{ buyer: string; seller: string; amount: string; status: number }>];
   get_economy: [Record<string, never>, { value?: EconomyConfig; block: string; current_epoch: string; self_paid_settlement?: boolean }];
   get_post_economy: [{ post_id: Bytes; viewer?: Address }, PostEconomy];
@@ -1040,6 +1050,10 @@ export interface AdminChangedEvent {
 
 /** Event payload types keyed by full event name. */
 export interface EventPayloads {
+  "osp.token.appreciation_deposited": { account: string; payer: string; value: string; nonce: Bytes };
+  "osp.token.appreciation_redeemed": { account: string; to: string; value: string; nonce: Bytes };
+  "osp.token.appreciation_tipped": { account: string; recipient: string; post_id: Bytes; reaction: number; value: string; total: string; nonce: Bytes; comment: boolean };
+
   "osp.publications.poll_created": { post_id: Uint8Array; poll: PollRecord };
   "osp.publications.poll_answered": { post_id: Uint8Array; actor: string; ballot: { option: number }; poll: PollRecord; timestamp: string };
   "osp.messaging.private_packet": { value: PrivatePacket; envelope: Bytes };

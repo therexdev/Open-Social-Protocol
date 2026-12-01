@@ -4,12 +4,27 @@ import { InsufficientManaError, ProtocolClient, SponsorError, identityFromSeed }
 import { fakeProvider, fixtureDeployment } from "../testing/fixtures";
 import { useUsagePrompt } from "../stores/usagePrompt";
 import { useToasts } from "../stores/toasts";
-import { ActionError, NO_SPONSOR_MESSAGE, humanizeError, paymentBlocker, submitAction, withAccountSubmission, type SubmitContext } from "./submit";
+import { ActionError, NO_SPONSOR_MESSAGE, SubmissionDeferredError, humanizeError, paymentBlocker, submitAction, withAccountSubmission, type SubmitContext } from "./submit";
 
 const me = identityFromSeed(new Uint8Array(32).fill(7));
 afterEach(() => { vi.unstubAllGlobals(); useToasts.getState().clear(); useUsagePrompt.setState({ notice: undefined, dismissed: {} }); });
 
 describe("background sharing and user transaction ordering", () => {
+  it("keeps a deferred preflight quiet and never submits it", async () => {
+    const provider = fakeProvider();
+    const client = new ProtocolClient({ rpc: provider, deployment: fixtureDeployment() });
+    const operation = await client.ops.relationships.follow({ follower: me.account, target: me.account });
+    await expect(submitAction({ client, signer: me.signer, payment: "self-only" }, [operation], { label: "Queued reaction", quietProgress: true, beforeSubmit: async () => { throw new SubmissionDeferredError("Waiting for a payment"); } })).rejects.toBeInstanceOf(SubmissionDeferredError);
+    expect(provider.sent).toHaveLength(0);
+    expect(useToasts.getState().toasts).toHaveLength(0);
+  });
+  it("runs one fresh preflight inside the account lock for an action without hosted content", async () => {
+    const client = new ProtocolClient({ rpc: fakeProvider(), deployment: fixtureDeployment() });
+    const operation = await client.ops.relationships.follow({ follower: me.account, target: me.account });
+    const beforeSubmit = vi.fn();
+    await submitAction({ client, signer: me.signer, payment: "self-only" }, [operation], { label: "Following", beforeSubmit });
+    expect(beforeSubmit).toHaveBeenCalledTimes(1);
+  });
   it("waits for another browser tab's account lock before preparing a transaction", async () => {
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });

@@ -205,8 +205,13 @@ export class SponsorService {
   async initializeWallet(): Promise<void> {
     // A custom allowlist remains restrictive. OSAT can be opted in with token:transfer;
     // native wallet sponsorship is enabled only with the default platform policy.
-    if (!this.client || !this.allowlist || this.config.allowlist || this.deployment?.economy === "token-free") return;
+    if (!this.client || !this.allowlist || this.config.allowlist || (this.deployment?.economy === "token-free" && !this.deployment.appreciation)) return;
     const address = await resolveNativeToken(this.client);
+    if (this.deployment?.appreciation) {
+      const config = (await this.client.reads.token.get_appreciation_config({}))?.value;
+      if (config?.version !== 1 || config.native_token !== address || config.identity !== this.deployment.contracts.identity.address || config.publications !== this.deployment.contracts.publications.address) throw new Error("OSAT appreciation configuration mismatch");
+      this.allowlist = new Allowlist([...this.allowlist.entries, { contract: "native", address, method: "approve", entryPoint: 0x74e21680 }]);
+    }
     this.allowlist = new Allowlist([...this.allowlist.entries.filter(e => e.contract !== "native" || e.method !== "transfer"), { contract: "native", address, method: "transfer", entryPoint: NATIVE_TRANSFER_ENTRY }]);
     this.discoveryDoc = undefined;
   }
@@ -480,6 +485,11 @@ export class SponsorService {
     const { client } = this.serving();
     const roots = new Set<string>();
     for (const op of validated.operations) {
+      // Native approvals were already validated as part of an exact purchase /
+      // music-payment bundle. Charge its account-bound operation below, rather
+      // than trying to decode the native token with the protocol ABI or charging
+      // a recovered owner's separate wallet as another social identity.
+      if (op.contract === "native" && op.method === "approve") continue;
       const decoded = client.contracts.decodeOperation({ call_contract: op.operation });
       if (!decoded) throw new SponsorRefusal("method_not_allowed", "An account-bound social operation is required");
       const args = decoded.args as Record<string, unknown>;

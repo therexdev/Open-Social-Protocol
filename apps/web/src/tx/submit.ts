@@ -62,6 +62,12 @@ export class ActionError extends Error {
   }
 }
 
+/** A preflight pause before any transaction was signed or sent. Its caller owns
+ * rescheduling; it must not be presented as a failed payment. */
+export class SubmissionDeferredError extends Error {
+  override name = "SubmissionDeferredError";
+}
+
 export function sponsorWording(error: SponsorError): string {
   if (error.category === "invalid_transaction" && /\binvalid account nonce\b/i.test(error.message)) {
     return "Another transaction is still updating this account. Wait a moment and retry; this is not a Mana shortage.";
@@ -140,7 +146,9 @@ export async function submitAction(ctx: SubmitContext, operations: OperationJson
     const result = await withAccountSubmission(ctx, async () => {
       await options.beforeSubmit?.();
       const hostedOperations = await prepareHostedContent(ctx, operations);
-      await options.beforeSubmit?.();
+      // Hosting can take time, so revalidate after it. Ledger-only actions keep
+      // the same operations and already passed a fresh check inside this lock.
+      if (hostedOperations !== operations) await options.beforeSubmit?.();
       return ctx.client.submit({
         operations: hostedOperations,
         signer: ctx.signer,
@@ -166,6 +174,10 @@ export async function submitAction(ctx: SubmitContext, operations: OperationJson
     if (reverted) throw new ActionError("The network rejected this action.", result);
     return result;
   } catch (error) {
+    if (error instanceof SubmissionDeferredError) {
+      if (id) toasts.dismiss(id);
+      throw error;
+    }
     if (error instanceof ActionError) throw error;
     if (error instanceof Error && error.name === "TransactionOutcomeUnknownError") {
       const message = "The action was submitted, but confirmation is still pending. Refresh its status before retrying; it may already have succeeded.";

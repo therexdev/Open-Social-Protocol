@@ -1,12 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { REACTION } from "@osp/sdk";
+import { appreciationAvailable, randomBytes, reactionTipAmount, REACTION } from "@osp/sdk";
+import { sendReactionAppreciation, walletTransferStore, type ReactionTipProgress } from "../wallet/walletService";
+import { useTippingPreferences } from "../tipping/preferences";
 import type { PostView } from "../../api/indexer";
 import { Icon } from "../../components/Icon";
 import { Button } from "../../components/ui";
 import { humanizeError, submitAction } from "../../tx/submit";
 import { bytesOf } from "../../util/bytes";
-import { useCanAct, useMe, useSubmitContext } from "../session";
+import { useCanAct, useMe, useSession, useSubmitContext } from "../session";
 
 const choices = [
   { code: REACTION.LOVE, label: "Love", icon: "❤️" },
@@ -16,18 +18,21 @@ const choices = [
   { code: REACTION.SURPRISED, label: "Surprised", icon: "😮" },
 ];
 
-type Props = { id: string; reactions: PostView["reactions"]; disabled?: boolean; onChanged?: () => void };
+type Props = { author?: string; id: string; reactions: PostView["reactions"]; disabled?: boolean; onChanged?: () => void };
 
 export function ReactionPicker(props: Props) {
   const me = useMe();
   return <Picker key={`${props.id}:${me?.account ?? ""}`} {...props}/>;
 }
 
-function Picker({ id, reactions, disabled, onChanged }: Props) {
-  const can = useCanAct(), ctx = useSubmitContext();
+function Picker({ id, author, reactions, disabled, onChanged }: Props) {
+  const can = useCanAct(), ctx = useSubmitContext(), me = useMe(), session = useSession();
+  const { preferences } = useTippingPreferences();
   const [position, setPosition] = useState<{ left: number; top: number }>(), [busy, setBusy] = useState(false);
   const open = !!position;
   const [confirmed, setConfirmed] = useState<number>(), [error, setError] = useState("");
+  const [tipProgress, setTipProgress] = useState<ReactionTipProgress>();
+  const choosing = useRef(false);
   const trigger = useRef<HTMLDivElement>(null), bubble = useRef<HTMLDivElement>(null), bubbleId = useId();
   const indexed = reactions.viewer?.[0] ?? 0, selected = confirmed ?? indexed;
   const choice = choices.find(item => item.code === selected);
@@ -64,15 +69,36 @@ function Picker({ id, reactions, disabled, onChanged }: Props) {
   }, [open]);
 
   const choose = async (code: number) => {
-    if (!ctx || disabled || !can.ok || busy) return;
+    if (!ctx || disabled || !can.ok || choosing.current) return;
+    choosing.current = true;
     setBusy(true); setPosition(undefined); setError("");
+    const previous = confirmed;
+    const remove = selected === code;
+    setConfirmed(remove ? 0 : code);
     try {
-      const remove = selected === code;
-      const op = await ctx.client.ops.publications.react({ actor: ctx.signer.getAddress(), post_id: bytesOf(id), reaction: code, remove });
-      await submitAction(ctx, [op], { label: "Saving your reaction", success: remove ? "Reaction removed" : "Reaction saved", waitForReceipt: true, quietProgress: true });
+      const actor = me?.account ?? ctx.signer.getAddress();
+      const op = await ctx.client.ops.publications.react({ actor, post_id: bytesOf(id), reaction: code, remove });
+      const value = author === actor ? undefined : reactionTipAmount(preferences, code, remove);
+      const operations = [op];
+      let tipSent = false, skipped = "";
+      if (value && appreciationAvailable(ctx.client)) {
+        // Check funds once this intent reaches the front of the wallet queue,
+        // so rapidly reacting does not flood the RPC with stale balance reads.
+        operations.push(await ctx.client.ops.token.tip_reaction({ account: actor, post_id: bytesOf(id), reaction: code, value, nonce: randomBytes(16) }));
+        tipSent = true;
+      } else if (value) skipped = "Reaction saved. OSAT tipping is awaiting activation on this network.";
+      if (tipSent) {
+        if (!session || !author) throw new Error("Unlock your account and refresh this content before sending OSAT.");
+        const store = await walletTransferStore(session, ctx.client);
+        const result = await sendReactionAppreciation(ctx, operations, { account: actor, to: author, amount: value!, all: false, balance: { token: "osat", address: actor, contract: ctx.client.deployment.contracts.token.address, symbol: "OSAT", decimals: 8, balance: value!, available: value!, locked: "0" } }, store, setTipProgress);
+        if (result.tipSkipped) skipped = result.tipSkipped;
+        const paid = result.events.find(event => event.name === "osp.token.appreciation_tipped");
+        if (paid) window.dispatchEvent(new CustomEvent("osp:appreciation-changed", { detail: { postId: id, total: paid.data.total } }));
+      } else await submitAction(ctx, operations, { label: "Saving your reaction", success: remove ? "Reaction removed" : "Reaction saved", waitForReceipt: true, quietProgress: true });
+      if (skipped) setError(skipped);
       setConfirmed(remove ? 0 : code); onChanged?.();
-    } catch (e) { setError(humanizeError(e)); }
-    finally { setBusy(false); }
+    } catch (e) { setConfirmed(previous); setError(humanizeError(e)); }
+    finally { choosing.current = false; setBusy(false); setTipProgress(undefined); }
   };
   const summary = choices.map(c => reactions.byType[String(c.code)] ? `${c.label} ${reactions.byType[String(c.code)]}` : "").filter(Boolean).join(", ");
   return <div className="reaction-picker" ref={trigger}>
@@ -81,9 +107,10 @@ function Picker({ id, reactions, disabled, onChanged }: Props) {
       disabled={!can.ok || disabled} busy={busy} onClick={() => open ? setPosition(undefined) : place()}>
       {choice ? <span aria-hidden="true">{choice.icon}</span> : <Icon name="heart" size={18}/>} {count || ""}
     </Button>
+    {busy && tipProgress && <span className="reaction-status" role="status">{tipProgress === "queued" ? "Queued" : tipProgress === "sending" ? "Sending" : "Confirming"}</span>}
     {position && createPortal(<div ref={bubble} style={position} id={bubbleId} className="reaction-options" role="group" aria-label="Choose a reaction">
       {choices.map(c => <button key={c.code} type="button" aria-pressed={selected === c.code}
-        aria-label={selected === c.code ? `Remove ${c.label} reaction` : c.label} title={c.label}
+        aria-label={selected === c.code ? `Remove ${c.label} reaction` : c.label} title={preferences.enabled && selected !== c.code && (preferences.allReactions || preferences.reactions.includes(c.code)) ? `${c.label} · send ${preferences.amount} OSAT` : c.label}
         onClick={() => void choose(c.code)}>{c.icon}</button>)}
     </div>, document.body)}
     {error && <span className="reaction-error" role="alert">{error}</span>}

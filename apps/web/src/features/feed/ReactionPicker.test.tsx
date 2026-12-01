@@ -6,7 +6,7 @@ import { ReactionPicker } from "./ReactionPicker";
 
 const h = vi.hoisted(() => ({ react: vi.fn(), send: vi.fn() }));
 vi.mock("../session", () => ({
-  useCanAct: () => ({ ok: true }), useMe: () => ({ account: "alice" }),
+  useCanAct: () => ({ ok: true }), useSession: () => undefined, useMe: () => ({ account: "alice" }),
   useSubmitContext: () => ({ signer: { getAddress: () => "alice" }, client: { ops: { publications: { react: h.react } } } }),
 }));
 vi.mock("../../tx/submit", () => ({ submitAction: h.send, humanizeError: (e: Error) => e.message }));

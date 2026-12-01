@@ -48,6 +48,12 @@ export async function walletBalance(client: ProtocolClient, token: WalletToken, 
   if (!isAddress(account) || !isAddress(signer)) throw new Error("Invalid wallet address.");
   if (token === "osat") {
     if (await client.provider.getChainId() !== client.chainId) throw new Error("Wallet RPC chain mismatch.");
+    if (client.deployment.appreciation) {
+      const response = await client.reads.token.get_appreciation_balance({ account });
+      if (!response) throw new Error("OSAT balance is unavailable. Refresh before sending.");
+      const balance = units(response.value).toString();
+      return { token, address: account, contract: client.deployment.contracts.token.address, symbol: "OSAT", decimals: 8, balance, available: balance, locked: "0" };
+    }
     const value = (await client.reads.token.get_account({ account }))?.value;
     if (!value) throw new Error("OSAT balance is unavailable. Refresh before sending.");
     const balance = units(value.balance).toString();

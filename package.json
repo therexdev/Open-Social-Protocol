@@ -41,6 +41,7 @@
     "package:plugin": "node scripts/package-browser-plugin.mjs"
   },
   "devDependencies": {
+    "@types/jsdom": "^30.0.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"
   }

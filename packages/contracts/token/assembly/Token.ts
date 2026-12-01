@@ -6,6 +6,7 @@ import { Actor, Capability, IS_BLOCKED_ENTRY_POINT } from "./common/actor";
 import { Util } from "./common/util";
 import { Recharge, FULL, height } from "./Recharge";
 import { Economy } from "./Economy";
+import { Appreciation } from "./Appreciation";
 System.setSystemBufferSize(32 * 1024);
 const DAY: u64 = 86400000;
 const FREE: u64 = 100000; // 100 actions; 1000 resource units per action.
@@ -13,6 +14,18 @@ const PER_TOKEN: u64 = 1000;
 const MAX_SUPPLY: u64 = 1000000; // pilot maximum, not a mainnet economic commitment.
 
 export class Token {
+  appreciation: Appreciation = new Appreciation();
+  init_appreciation(args: token.init_appreciation_arguments): token.init_appreciation_result {
+    System.require(this.config.get() == null, "Cannot replace a legacy token economy with appreciation mode");
+    this.appreciation.init(args); return new token.init_appreciation_result();
+  }
+  deposit_appreciation(args: token.deposit_appreciation_arguments): token.deposit_appreciation_result { this.appreciation.deposit(args); return new token.deposit_appreciation_result(); }
+  redeem_appreciation(args: token.redeem_appreciation_arguments): token.redeem_appreciation_result { this.appreciation.redeem(args); return new token.redeem_appreciation_result(); }
+  tip_reaction(args: token.tip_reaction_arguments): token.tip_reaction_result { this.appreciation.tip(args); return new token.tip_reaction_result(); }
+  get_appreciation_config(args: token.get_appreciation_config_arguments): token.get_appreciation_config_result { return new token.get_appreciation_config_result(this.appreciation.config.get()); }
+  get_appreciation_balance(args: token.get_appreciation_balance_arguments): token.get_appreciation_balance_result { this.appreciation.cfg(); return new token.get_appreciation_balance_result(this.appreciation.balances.get(Util.requireAddress(args.account, "account"))!.value); }
+  get_appreciation_earnings(args: token.get_appreciation_earnings_arguments): token.get_appreciation_earnings_result { this.appreciation.cfg(); return new token.get_appreciation_earnings_result(this.appreciation.earnings.get(this.appreciation.contentKey(Util.requireBytes(args.post_id, 65, "content id")))!.value); }
+
   id: Uint8Array = System.getContractId();
   config: Storage.Obj<token.config> = new Storage.Obj<token.config>(this.id, 1, token.config.decode, token.config.encode, null);
   accounts: Storage.Map<Uint8Array, token.account_state> = new Storage.Map<Uint8Array, token.account_state>(
@@ -89,7 +102,7 @@ export class Token {
   }
   init(args: token.init_arguments): token.init_result {
     System.requireAuthority(authority.authorization_type.contract_call, this.id);
-    System.require(this.config.get() == null, "already initialized");
+    System.require(this.config.get() == null && this.appreciation.config.get() == null, "already initialized");
     this.config.put(
       new token.config(
         Util.requireAddress(args.identity, "identity"),
@@ -187,6 +200,13 @@ export class Token {
     const from = Util.requireAddress(args.from, "from"),
       to = Util.requireAddress(args.to, "to");
     System.require(!Arrays.equal(from, to), "cannot transfer to yourself");
+    if (this.appreciation.config.get() != null) {
+      this.appreciation.authorize(from);
+      System.require(Actor.exists(this.appreciation.cfg().identity!, to), "recipient not registered");
+      this.appreciation.debit(from, args.value); this.appreciation.credit(to, args.value);
+      System.event("osp.token.transfer", Protobuf.encode(new token.transfer_event(from, to, args.value, Util.now()), token.transfer_event.encode), [from, to]);
+      return new token.transfer_result();
+    }
     Actor.requireAuthorized(this.cfg().identity!, from, null, 0);
     System.require(Actor.exists(this.cfg().identity!, to), "recipient not registered");
     const a = this.open(from), b = this.open(to);
@@ -312,18 +332,19 @@ export class Token {
     return new token.get_account_result(a, FREE + a.balance * PER_TOKEN);
   }
   balance_of(args: token.balance_of_arguments): token.balance_of_result {
+    if (this.appreciation.config.get() != null) return new token.balance_of_result(this.appreciation.balances.get(Util.requireAddress(args.owner, "owner"))!.value);
     return new token.balance_of_result(this.load(Util.requireAddress(args.owner, "owner")).balance);
   }
   total_supply(args: token.total_supply_arguments): token.total_supply_result {
-    return new token.total_supply_result(this.cfg().supply);
+    return new token.total_supply_result(this.appreciation.config.get() != null ? this.appreciation.cfg().supply : this.cfg().supply);
   }
   name(args: token.name_arguments): token.name_result {
-    return new token.name_result("Open Social Action Token");
+    return new token.name_result(this.appreciation.config.get() != null ? "Open Social Appreciation Token" : "Open Social Action Token");
   }
   symbol(args: token.symbol_arguments): token.symbol_result {
     return new token.symbol_result("OSAT");
   }
   decimals(args: token.decimals_arguments): token.decimals_result {
-    return new token.decimals_result(0);
+    return new token.decimals_result(this.appreciation.config.get() != null ? 8 : 0);
   }
 }

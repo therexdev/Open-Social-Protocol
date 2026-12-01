@@ -10,7 +10,6 @@ import { useSwipeTabs } from "../../components/useSwipeTabs";
 import { usePublishing } from "../composer/PublishingProvider";
 import { PendingPosts } from "../composer/PendingPosts";
 import { PromotedFeed } from "../tokens/PromotedFeed";
-import { BrowserPluginPromo } from "../../components/BrowserPluginPromo";
 import { QuickComposer } from "../../components/QuickComposer";
 import { useProfileName } from "../profile/useProfileName";
 
@@ -125,7 +124,6 @@ export function FeedPage() {
   return <div className="page feed-page">
     <h1 className="visually-hidden">Feed</h1>
     <Link to="/compose" className="btn btn-primary mobile-compose" aria-label="New post"><Icon name="plus"/></Link>
-    <BrowserPluginPromo variant="inline"/>
     <div className="feed-tabs"><Tabs<Tab> value={tab} label="Feed scope" onChange={changeTab} options={options.map(value => ({ value, label: value === "all" ? "All posts" : value === "public" ? <><Icon name="globe" size={17}/> Public</> : <><Icon name="lock" size={17}/> Friends</> }))} /><span className="feed-sort">Most recent</span></div>
     <QuickComposer account={account} name={name}/>
     <div className="feed-panels" style={{ "--feed-enter": `${direction * 12}px` } as CSSProperties} {...swipe} key={viewer ?? "locked"}>

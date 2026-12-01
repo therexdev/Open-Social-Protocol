@@ -5,7 +5,7 @@
  * the allowlist and the limits. Every refusal is a `SponsorRefusal` with a stable category
  * from docs/sponsor-api.md and the HTTP status the server should answer with.
  */
-import { musicOperationUnits, decodeWalletTransfer, validMusicPaymentBundle, Signer, Transaction, isAddress, type ProtocolContracts, type SponsorErrorCategory, type TransactionJson } from "@osp/sdk";
+import { validAppreciationPurchaseBundle, musicOperationUnits, decodeWalletTransfer, validMusicPaymentBundle, Signer, Transaction, isAddress, type ProtocolContracts, type SponsorErrorCategory, type TransactionJson } from "@osp/sdk";
 import type { CallContractOperationJson, OperationJson } from "@osp/sdk";
 import { utils } from "koilib";
 import { actorField, deviceMaySign, type Allowlist } from "./policy.js";
@@ -165,8 +165,8 @@ function inspectOperations(operations: unknown, payee: string, ctx: ValidationCo
         out.push({ index, contract: "native", method: "transfer", entryPoint: call.entry_point, contractId: call.contract_id, argsBytes: bytes, actor: payee, operation });
         continue;
       }
-      if (allowed.method !== "approve" || !validMusicPaymentBundle(ctx.contracts, operations as OperationJson[], payee, call.contract_id))
-        throw new SponsorRefusal("method_not_allowed", "Native approvals require the exact music payment and allowance cleanup bundle");
+      if (allowed.method !== "approve" || !(validMusicPaymentBundle(ctx.contracts, operations as OperationJson[], payee, call.contract_id) || validAppreciationPurchaseBundle(ctx.contracts, operations as OperationJson[], payee, call.contract_id)))
+        throw new SponsorRefusal("method_not_allowed", "Native approvals require an exact music payment or OSAT purchase and allowance cleanup bundle");
       out.push({ index, contract: "native", method: "approve", entryPoint: call.entry_point, contractId: call.contract_id, argsBytes: bytes, actor: payee, operation });
       continue;
     }

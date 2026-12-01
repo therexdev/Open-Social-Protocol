@@ -32,7 +32,7 @@ vi.mock("../../vault/context", () => ({
   useVault: (selector: any) => selector({ session: mocks.session }),
   useVaultStore: () => ({ getState: () => ({ session: mocks.session }) }),
 }));
-vi.mock("../session", () => ({ useSubmitContext: () => mocks.submit, useMe: () => mocks.session?.identity, useCanAct: () => ({ ok: !!mocks.session }) }));
+vi.mock("../session", () => ({ useSubmitContext: () => mocks.submit, useSession: () => mocks.session, useMe: () => mocks.session?.identity, useCanAct: () => ({ ok: !!mocks.session }) }));
 vi.mock("../tokens/EconomyContext", () => ({ useEconomy: () => ({ version: 1, policy: {
   max_vote_weight: "1000", promotion_price: "1", max_opportunities: 5, promotion_slots: 32, promotion_interval: "1200",
 } }) }));

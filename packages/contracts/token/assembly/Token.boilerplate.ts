@@ -2,6 +2,101 @@ import { System, Protobuf, authority } from "@koinos/sdk-as";
 import { token } from "./proto/token";
 
 export class Token {
+  init_appreciation(
+    args: token.init_appreciation_arguments
+  ): token.init_appreciation_result {
+    // const identity = args.identity;
+    // const publications = args.publications;
+    // const native_token = args.native_token;
+
+    // YOUR CODE HERE
+
+    const res = new token.init_appreciation_result();
+
+    return res;
+  }
+
+  deposit_appreciation(
+    args: token.deposit_appreciation_arguments
+  ): token.deposit_appreciation_result {
+    // const account = args.account;
+    // const payer = args.payer;
+    // const value = args.value;
+    // const nonce = args.nonce;
+
+    // YOUR CODE HERE
+
+    const res = new token.deposit_appreciation_result();
+
+    return res;
+  }
+
+  redeem_appreciation(
+    args: token.redeem_appreciation_arguments
+  ): token.redeem_appreciation_result {
+    // const account = args.account;
+    // const to = args.to;
+    // const value = args.value;
+    // const nonce = args.nonce;
+
+    // YOUR CODE HERE
+
+    const res = new token.redeem_appreciation_result();
+
+    return res;
+  }
+
+  tip_reaction(args: token.tip_reaction_arguments): token.tip_reaction_result {
+    // const account = args.account;
+    // const post_id = args.post_id;
+    // const reaction = args.reaction;
+    // const value = args.value;
+    // const nonce = args.nonce;
+
+    // YOUR CODE HERE
+
+    const res = new token.tip_reaction_result();
+
+    return res;
+  }
+
+  get_appreciation_config(
+    args: token.get_appreciation_config_arguments
+  ): token.get_appreciation_config_result {
+    // YOUR CODE HERE
+
+    const res = new token.get_appreciation_config_result();
+    // res.value = ;
+
+    return res;
+  }
+
+  get_appreciation_balance(
+    args: token.get_appreciation_balance_arguments
+  ): token.get_appreciation_balance_result {
+    // const account = args.account;
+
+    // YOUR CODE HERE
+
+    const res = new token.get_appreciation_balance_result();
+    // res.value = ;
+
+    return res;
+  }
+
+  get_appreciation_earnings(
+    args: token.get_appreciation_earnings_arguments
+  ): token.get_appreciation_earnings_result {
+    // const post_id = args.post_id;
+
+    // YOUR CODE HERE
+
+    const res = new token.get_appreciation_earnings_result();
+    // res.value = ;
+
+    return res;
+  }
+
   init(args: token.init_arguments): token.init_result {
     // const identity = args.identity;
     // const relationships = args.relationships;

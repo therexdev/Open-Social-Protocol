@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { toBase64url } from "@osp/sdk";
+import { formatWalletAmount, toBase64url } from "@osp/sdk";
 import { bytesOf } from "../../util/bytes";
 import { Link } from "react-router-dom";
 import type { NotificationView } from "../../api/indexer";
@@ -16,6 +16,8 @@ function wording(n: NotificationView): string {
       return "sent you a friend request";
     case "friend_accepted":
       return "accepted your friend request";
+    case "appreciation":
+      return `sent you ${formatWalletAmount(String(n.data.value ?? "0"), 8)} OSAT for your ${n.data.comment ? "comment" : "post"}`;
     case "reaction":
       return "reacted to your publication";
     case "reply":
