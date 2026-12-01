@@ -30,3 +30,15 @@ it("rejects quotes for another wallet and expired quotes before any signing",asy
 it("rejects top-ups over the server purchase limit before requesting a quote",async()=>{
   const {c}=await fixture();await expect(c.creditQuote("1000.01")).rejects.toThrow("$1–$1,000");expect(c.call).not.toHaveBeenCalled();
 });
+
+it("new chats always allow paid fallback while preserving a pending legacy request exactly",async()=>{
+  const {c}=await fixture();vi.spyOn(c,"save").mockResolvedValue();
+  const call=vi.mocked(c.call);call.mockRejectedValueOnce(new Error("connection lost"));c.capabilities.chatPolicyVersion=2;
+  await expect(c.chat("Hello","test-model")).rejects.toThrow("connection lost");
+  expect(c.state.pendingChat).toMatchObject({chatPolicy:2,usePurchased:true,search:false});
+  const saved=structuredClone(c.state.pendingChat);call.mockResolvedValueOnce({choices:[{message:{content:"Recovered"}}]});
+  await c.chat("ignored edit","different-model");expect(call.mock.calls.at(-1)).toEqual(["/chat",saved,saved!.id]);expect(c.state.messages.at(-1)?.content).toBe("Recovered");
+  c.state.pendingChat={id:"legacy-pending",model:"legacy",messages:[{role:"user",content:"Old question"}],search:true,usePurchased:false};
+  call.mockResolvedValueOnce({choices:[{message:{content:"Old answer"}}]});await c.chat("","new-model");
+  expect(call.mock.calls.at(-1)?.[1]).toMatchObject({id:"legacy-pending",search:true,usePurchased:false});expect(call.mock.calls.at(-1)?.[1]).not.toHaveProperty("chatPolicy");
+});

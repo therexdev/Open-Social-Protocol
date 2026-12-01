@@ -21,7 +21,7 @@ export interface KaiMessage { role: "user" | "assistant"; content: string }
 export interface KaiState {
   deviceId: string; token?: string; expiresAt?: number;
   messages: KaiMessage[]; usePurchased: boolean; search: boolean;
-  pendingChat?: { id: string; messages: KaiMessage[]; model: string; search: boolean; usePurchased: boolean; linkedToken?: string; linkedWallet?: string | null };
+  pendingChat?: { chatPolicy?: 2; id: string; messages: KaiMessage[]; model: string; search: boolean; usePurchased: boolean; linkedToken?: string; linkedWallet?: string | null };
   pendingPayment?: { kind: "membership" | "credits"; id: string; transfer: PendingWalletTransfer };
   linkedToken?: string; linkedWallet?: string | null;
 }
@@ -94,7 +94,7 @@ export class KaiClient {
   async chat(text:string,model:string,linked=false) {
     if(!this.state.pendingChat){
       const messages=[...this.state.messages,{role:"user" as const,content:text}];
-      this.state.pendingChat={id:crypto.randomUUID(),messages,model,search:this.state.search,usePurchased:this.state.usePurchased,...(linked&&this.state.linkedToken?{linkedToken:this.state.linkedToken,linkedWallet:this.state.linkedWallet??null}:{})};await this.save();
+      this.state.pendingChat={id:crypto.randomUUID(),messages,model,search:false,usePurchased:true,...(this.capabilities?.chatPolicyVersion === 2 ? {chatPolicy:2 as const} : {}),...(linked&&this.state.linkedToken?{linkedToken:this.state.linkedToken,linkedWallet:this.state.linkedWallet??null}:{})};await this.save();
     }
     const request=this.state.pendingChat!, result=await this.call("/chat",request,request.id);
     const answer=result.choices?.[0]?.message?.content;if(typeof answer!=="string")throw new Error("The saved KAI reply is not available yet. Retry this message.");

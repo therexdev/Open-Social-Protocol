@@ -62,7 +62,7 @@ const primary = [
   { to: "/me", label: "Profile", icon: "profile" },
 ] as const;
 const secondary = [
-  { to: "/kai", label: "KAI", icon: "spark" },
+  { to: "/kai", label: "KAI", icon: "kai" },
   { to: "/account", label: "Account & membership", icon: "profile" },
   { to: "/groups", label: "Groups", icon: "people" },
   { to: "/notifications", label: "Activity", icon: "bell" },
@@ -87,9 +87,10 @@ export function Layout({ children }: { children: ReactNode }) {
   const menu = useRef<HTMLDialogElement>(null);
   const name = useProfileName(account ?? "");
   const ownProfile = account ? `/u/${account}` : "/me";
-  const mobilePages = ["/", "/people", "/friends", "/messages", ownProfile];
+  const mobilePrimary = [primary[0], primary[2], secondary[0], primary[3], primary[4]];
+  const mobilePages = ["/", "/friends", "/kai", "/messages", ownProfile];
   const swipe = useSwipeTabs(direction => {
-    if (!window.matchMedia("(max-width: 760px)").matches) return;
+    if (!window.matchMedia("(max-width: 760px)").matches || location.pathname === "/kai") return;
     const index = mobilePages.indexOf(location.pathname);
     const next = mobilePages[index + direction];
     if (index >= 0 && next) navigate(next);
@@ -114,7 +115,7 @@ export function Layout({ children }: { children: ReactNode }) {
   };
   const lockControl = status === "unlocked" ? <Button variant="ghost" onClick={() => lock()}><Icon name="lock"/> Lock account</Button> : status === "locked" ? <Link className="btn btn-ghost" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}><Icon name="lock"/> Unlock account</Link> : <Link className="btn btn-primary" to="/welcome">Get started <Icon name="arrow" /></Link>;
   const fullWidth = ["/messages", "/settings", "/welcome", "/compose", "/browser-plugin", "/kai", "/account"].includes(location.pathname);
-  return <div className={`app${fullWidth ? " app-wide" : ""}${location.pathname === "/compose" ? " app-composing" : ""}`}>
+  return <div className={`app${fullWidth ? " app-wide" : ""}${location.pathname === "/compose" ? " app-composing" : ""}${location.pathname === "/kai" ? " app-kai" : ""}`}>
     <a className="skip-link" href="#main">Skip to content</a>
     <aside className="sidebar">
       <Link to="/" className="brand" aria-label={`${APP_NAME} home`}><span>Open<span className="brand-light"> Social</span></span></Link>
@@ -124,8 +125,9 @@ export function Layout({ children }: { children: ReactNode }) {
     <div className="app-workspace">
       <header className="topbar">
         <Link to="/" className="brand mobile-brand" aria-label="Open Social home"><span>Open<span className="brand-light"> Social</span></span></Link>
+        {location.pathname === "/kai" && <Link to="/kai" className="kai-mobile-brand" aria-label="KAI"><Icon name="kai" size={25}/><strong>KAI</strong></Link>}
         <form className="header-search" role="search" onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); navigate(`/people?q=${encodeURIComponent(String(data.get("q") ?? ""))}`); }}><Icon name="search"/><input name="q" aria-label="Find people by nickname" placeholder="Find your people…" maxLength={64}/><button type="submit" aria-label="Search people"><Icon name="arrow" size={18}/></button></form>
-        <div className="topbar-actions">{status === "empty" && <Link className="btn btn-primary guest-join" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}>Join Open Social</Link>}{status === "locked" && <Link className="btn btn-ghost header-unlock" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}>Unlock</Link>}<HeaderOsat/><Link className="icon-button kai-mobile-shortcut" to="/kai" aria-label="Open KAI"><Icon name="spark"/></Link>{location.pathname === "/" && <FeedSwitch/>}<Link className="icon-button notification-link" to="/notifications" aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}><Icon name="bell"/>{unread > 0 && <span className="notification-count" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}</Link>{account && <span className="header-avatar"><Avatar account={account} name={name}/></span>}</div>
+        <div className="topbar-actions">{status === "empty" && <Link className="btn btn-primary guest-join" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}>Join Open Social</Link>}{status === "locked" && <Link className="btn btn-ghost header-unlock" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}>Unlock</Link>}<HeaderOsat/>{location.pathname === "/kai" && <Link className="btn btn-ghost kai-mobile-membership" to="/account">Credits & membership</Link>}{location.pathname === "/" && <FeedSwitch/>}<Link className="icon-button notification-link" to="/notifications" aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}><Icon name="bell"/>{unread > 0 && <span className="notification-count" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}</Link>{account && <span className="header-avatar"><Avatar account={account} name={name}/></span>}</div>
       </header>
       <div className="app-banners"><DeploymentBanner/><IndexerBanner/><RegistrationBanner/><PwaStatus/></div>
       <div className="content-grid">
@@ -138,7 +140,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </div>
     </div>
     <button type="button" className="icon-button mobile-more" aria-label="More menu" onClick={() => setMenuOpen(true)} aria-haspopup="dialog" aria-expanded={menuOpen}><Icon name="more"/></button>
-    <nav className="mobile-nav" aria-label="Mobile navigation">{primary.map(item => navItem(item, true))}</nav>
+    <nav className="mobile-nav" aria-label="Mobile navigation">{mobilePrimary.map(item => navItem(item, true))}</nav>
     <dialog ref={menu} className="dialog more-menu" aria-labelledby="more-menu-title" onCancel={() => setMenuOpen(false)} onClose={() => setMenuOpen(false)}><div className="page-header"><h2 id="more-menu-title">More to explore</h2><Button variant="ghost" aria-label="Close menu" onClick={() => setMenuOpen(false)}><Icon name="close"/></Button></div><nav aria-label="More navigation">{navItem(primary[1])}{secondary.filter(item => item.to !== "/tokens" || protocol?.deployment?.economy !== "token-free").map(item => navItem(item))}</nav><div className="menu-footer"><InstallButton/>{lockControl}</div></dialog>
     <Toasts/>
   </div>;

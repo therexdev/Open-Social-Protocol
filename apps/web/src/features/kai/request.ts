@@ -15,7 +15,7 @@ function pause(ms: number, signal: AbortSignal) {
 export async function kaiRequest(service: string, path: string, init: RequestInit, closed: AbortSignal): Promise<any> {
   // One account overview can contain several bounded RPC reads. Its browser
   // deadline must outlast the backend's 45-second primary/fallback window.
-  const signal = AbortSignal.any([closed, AbortSignal.timeout(path === "/chat" ? 200_000 : 120_000)]);
+  const signal = AbortSignal.any([closed, AbortSignal.timeout(path === "/chat" ? 400_000 : 120_000)]);
   const retryRead = READS.has(path);
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted();
