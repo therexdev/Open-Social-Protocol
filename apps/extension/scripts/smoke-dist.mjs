@@ -17,6 +17,7 @@ if (!existsSync(path.join(dist, "manifest.json"))) {
 }
 const manifest = JSON.parse(readFileSync(path.join(dist, "manifest.json"), "utf8"));
 const release = JSON.parse(readFileSync(path.join(dist, "release.json"), "utf8"));
+const deployment = JSON.parse(readFileSync(path.join(root, "../../deployments", `${release.network}.json`), "utf8"));
 const failures = [];
 const check = (condition, message) => {
   if (!condition) failures.push(message);
@@ -81,6 +82,28 @@ const chrome = {
   action: { setBadgeText: async (d) => calls.push(["badge", d.text]), setBadgeBackgroundColor: async () => undefined },
   tabs: { query: async () => [] },
 };
+// Exercise the shipped provider too: unit-test providers replace getNextNonce,
+// which would hide a broken packaged Koinos protobuf module during authorization.
+// Every request is answered locally; this smoke check cannot reach a live chain.
+const rpcCalls = [], transactions = [];
+globalThis.fetch = async (_url, options) => {
+  const request = JSON.parse(options?.body ?? "{}");
+  const { method, params } = request;
+  rpcCalls.push(method);
+  let result;
+  switch (method) {
+    case "chain.get_chain_id": result = { chain_id: deployment.chainId }; break;
+    case "chain.read_contract": result = { result: "", logs: [] }; break;
+    case "chain.get_account_nonce": result = { nonce: "KAA=" }; break;
+    case "chain.get_account_rc": result = { rc: "500000000" }; break;
+    case "chain.submit_transaction":
+      transactions.push(params.transaction);
+      result = { receipt: { id: params.transaction.id, payer: params.transaction.header.payer, rc_limit: params.transaction.header.rc_limit, rc_used: "1", reverted: false, events: [], logs: [] } };
+      break;
+    default: throw Error(`Unexpected network request in packaged smoke check: ${method}`);
+  }
+  return { ok: true, status: 200, json: async () => ({ jsonrpc: "2.0", id: request.id, result }) };
+};
 globalThis.chrome = chrome;
 globalThis.self = globalThis;
 if ("window" in globalThis) delete globalThis.window;
@@ -142,12 +165,25 @@ if (listeners.length === 1) {
   // vault + orchestrator through the bundle (scrypt, XChaCha20-Poly1305, idempotency keys): no code generation anywhere
   const created = await send({ type: "vault.create", payload: { passphrase: "correct horse battery" } }, page);
   check(created?.ok === true && typeof created.result?.account === "string", `vault.create: ${JSON.stringify(created)}`);
+  const exported = await send({ type: "vault.export", payload: { passphrase: "correct horse battery" } }, page);
+  check(exported?.ok === true && typeof exported.result?.identity === "string", "vault.export before reconnect");
   const draft = await send({ type: "crosspost.create", payload: { text: "smoke", audience: 0, adapter: "sidepanel" } }, page);
   check(draft?.ok === true && draft.result?.record?.state === "draft", `crosspost.create: ${JSON.stringify(draft)}`);
   const locked = await send({ type: "vault.lock" }, page);
   check(locked?.ok === true, "vault.lock");
   const after = await send({ type: "vault.status" }, page);
   check(after?.ok === true && after.result?.status === "locked", `vault should be locked: ${JSON.stringify(after)}`);
+  const reconnected = await send({ type: "vault.reconnect", payload: { identity: exported?.result?.identity, passphrase: "new connection passphrase" } }, page);
+  check(reconnected?.ok === true && reconnected.result?.account === created.result?.account, "reconnect preserves the account");
+  check(transactions.length === 0, "reconnect must not broadcast an authorization");
+  await send({ type: "settings.update", payload: { patch: { payment: "self-only" } } }, page);
+  const authorized = await send({ type: "device.authorize", payload: { passphrase: "new connection passphrase", keepOwnerSeed: false } }, page);
+  check(authorized?.ok === true && authorized.result?.mode === "device", `packaged device authorization: ${JSON.stringify(authorized)}`);
+  check(rpcCalls.includes("chain.get_account_nonce"), "authorization must decode and encode a nonce through the shipped provider");
+  check(transactions.length === 1 && transactions[0]?.signatures?.length === 1, "authorization must sign exactly one fixture transaction");
+  await send({ type: "vault.lock" }, page);
+  const reopened = await send({ type: "vault.unlock", payload: { passphrase: "new connection passphrase" } }, page);
+  check(reopened?.ok === true && reopened.result?.account === created.result?.account, "new connection passphrase unlocks the device vault after authorization");
 }
 
 if (failures.length > 0) {

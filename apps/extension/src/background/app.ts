@@ -367,6 +367,16 @@ export function createBackground(options: BackgroundOptions): Background {
       validate: obj({ identity: str({ max: 4096 }), passphrase }),
       handle: async (p) => ({ account: (await vault.import(p.identity, p.passphrase)).account }),
     }),
+    "vault.reconnect": defineHandler({
+      source: "extension",
+      validate: obj({ identity: str({ max: 4096 }), passphrase }),
+      handle: async (p) => {
+        const session = await vault.reconnect(p.identity, p.passphrase);
+        keyStores.clear();
+        feed.invalidate();
+        return { account: session.account };
+      },
+    }),
     "vault.unlock": defineHandler({
       source: "extension",
       validate: obj({ passphrase }),
