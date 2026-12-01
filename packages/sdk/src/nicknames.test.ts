@@ -32,6 +32,38 @@ describe("nickname selection", () => {
     expect(await prepareHandle(clientWith().client, account, "mike-milas")).toHaveLength(1);
     expect(await prepareHandle(clientWith(account).client, account, "mike-milas")).toEqual([]);
   });
+  it.each([{}, { logs: [] }])("accepts the node's omitted empty owner result (%j) and then verifies availability", async empty => {
+    const { client, provider } = clientWith();
+    const read = provider.readContract.bind(provider);
+    const reads = vi.spyOn(provider, "readContract").mockImplementation(async operation =>
+      operation.entry_point === NICKNAME_ENTRIES.owner
+        ? empty as Awaited<ReturnType<typeof read>>
+        : read(operation));
+    expect(await lookupNickname(client, "mike-milas")).toBeUndefined();
+    expect(await prepareHandle(client, account, "mike-milas")).toEqual([nicknameMintOperation(account, "mike-milas")]);
+    expect(reads.mock.calls.map(([operation]) => operation.entry_point)).toEqual([
+      NICKNAME_ENTRIES.owner, NICKNAME_ENTRIES.owner, NICKNAME_ENTRIES.available,
+    ]);
+    expect(provider.sent).toEqual([]);
+  });
+  it("does not infer availability from an empty availability result", async () => {
+    const { client, provider } = clientWith();
+    vi.spyOn(provider, "readContract").mockResolvedValue({} as Awaited<ReturnType<typeof provider.readContract>>);
+    await expect(prepareHandle(client, account, "mike-milas")).rejects.toThrow("availability could not be confirmed");
+  });
+  it.each([undefined, null, [], "", { result: null }, { result: 123 }])("rejects a malformed or missing RPC result (%j)", async response => {
+    const { client, provider } = clientWith();
+    vi.spyOn(provider, "readContract").mockResolvedValue(response as Awaited<ReturnType<typeof provider.readContract>>);
+    await expect(prepareHandle(client, account, "mike-milas")).rejects.toThrow("handle service did not respond");
+  });
+  it("preserves an availability rejection after a valid empty owner result", async () => {
+    const { client, provider } = clientWith();
+    vi.spyOn(provider, "readContract")
+      .mockResolvedValueOnce({} as Awaited<ReturnType<typeof provider.readContract>>)
+      .mockRejectedValueOnce(Error("The nickname is similar to an existing name"));
+    await expect(prepareHandle(client, account, "mike-milas")).rejects.toThrow("similar to an existing name");
+    expect(provider.sent).toEqual([]);
+  });
   it("does not treat pointing at someone as ownership or send to the NFT owner", async () => {
     const record = await lookupNickname(clientWith(other, account).client, "mike-milas");
     expect(record).toEqual({ owner: other, address: account, handle: "mike-milas" });

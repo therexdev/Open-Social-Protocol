@@ -45,8 +45,11 @@ async function read(client: ProtocolClient, entry: number, args: Uint8Array, typ
   if (!registry) throw Error("Custom handles are available on Koinos mainnet.");
   if (client.chainId !== client.deployment.chainId || await client.provider.getChainId() !== client.chainId) throw Error("The handle service is connected to the wrong network.");
   const response = await client.provider.readContract({ contract_id: registry, entry_point: entry, args: toBase64url(args) });
-  if (!response || typeof response.result !== "string") throw Error("The handle service did not respond. Please try again.");
-  return unpack(type, fromBase64url(response.result));
+  if (!response || typeof response !== "object" || Array.isArray(response) ||
+    (response.result !== undefined && typeof response.result !== "string")) throw Error("The handle service did not respond. Please try again.");
+  // Koinos omits default protobuf fields: an unregistered owner is returned as
+  // {}, not { result: "" }. Availability still needs its own positive response.
+  return unpack(type, fromBase64url(response.result ?? ""));
 }
 export interface NicknameRecord { handle: string; owner: string; address: string }
 export async function lookupNickname(client: ProtocolClient, handle: string): Promise<NicknameRecord | undefined> {
