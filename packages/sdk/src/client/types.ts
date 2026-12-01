@@ -720,7 +720,12 @@ export interface IndexedPostEconomy {
   block: string;
 }
 export interface AppreciationConfig { identity: string; publications: string; native_token: string; supply: string; version: number; }
+export interface MembershipConfig { identity: string; native_token: string; treasury: string; ai_treasury: string; quote_signer: string; version: number; }
+export interface MembershipQuote { chain_id: Uint8Array; contract_id: string; account: string; payer: string; version: number; tier: number; months: number; usd_cents: number; monthly_credits: number; amount: string; ai_amount: string; nonce: Uint8Array; issued_at: string; expires_at: string; }
+export interface MembershipPurchase { id: Uint8Array; quote: MembershipQuote; periods: string[]; transaction_id: Uint8Array; block_height: string; }
 export interface TokenWriteMethods {
+  init_memberships: { value: MembershipConfig };
+  purchase_membership: { quote: MembershipQuote; signature: Bytes };
   init_appreciation: { identity: Address; publications: Address; native_token: Address };
   deposit_appreciation: { account: Address; payer: Address; value: U64; nonce: Bytes };
   redeem_appreciation: { account: Address; to: Address; value: U64; nonce: Bytes };
@@ -743,6 +748,9 @@ export interface TokenWriteMethods {
   consume: { account: Address; units: U64 };
 }
 export interface TokenReadMethods {
+  get_membership_config: [Record<string, never>, ValueResult<MembershipConfig>];
+  get_membership: [{ account: Address }, { values: MembershipPurchase[]; timestamp: U64 }];
+  get_membership_purchase: [{ id: Bytes }, ValueResult<MembershipPurchase>];
   get_appreciation_config: [Record<string, never>, ValueResult<AppreciationConfig>];
   get_appreciation_balance: [{ account: Address }, { value: string }];
   get_appreciation_earnings: [{ post_id: Bytes }, { value: string }];

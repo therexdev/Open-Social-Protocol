@@ -63,6 +63,8 @@ const primary = [
   { to: "/me", label: "Profile", icon: "profile" },
 ] as const;
 const secondary = [
+  { to: "/kai", label: "KAI", icon: "spark" },
+  { to: "/account", label: "Account & membership", icon: "profile" },
   { to: "/groups", label: "Groups", icon: "people" },
   { to: "/notifications", label: "Activity", icon: "bell" },
   { to: "/tokens", label: "Tokens", icon: "token" },
@@ -112,26 +114,26 @@ export function Layout({ children }: { children: ReactNode }) {
     return <NavLink key={item.to} to={profile ? ownProfile : item.to} end={item.to === "/"} className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}><span className="nav-icon"><Icon name={item.icon} size={22} />{item.to === "/notifications" && unread > 0 && <span className="badge" aria-label={`${unread} new`}>{unread > 99 ? "99+" : unread}</span>}</span><span>{mobile && profile ? "Profile" : item.label}</span></NavLink>;
   };
   const lockControl = status === "unlocked" ? <Button variant="ghost" onClick={() => lock()}><Icon name="lock"/> Lock account</Button> : status === "locked" ? <Link className="btn btn-ghost" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}><Icon name="lock"/> Unlock account</Link> : <Link className="btn btn-primary" to="/welcome">Get started <Icon name="arrow" /></Link>;
-  const fullWidth = ["/messages", "/settings", "/welcome", "/compose", "/browser-plugin"].includes(location.pathname);
+  const fullWidth = ["/messages", "/settings", "/welcome", "/compose", "/browser-plugin", "/kai", "/account"].includes(location.pathname);
   return <div className={`app${fullWidth ? " app-wide" : ""}${location.pathname === "/compose" ? " app-composing" : ""}`}>
     <a className="skip-link" href="#main">Skip to content</a>
     <aside className="sidebar">
       <Link to="/" className="brand" aria-label={`${APP_NAME} home`}><span>Open<span className="brand-light"> Social</span></span></Link>
-      <nav className="desktop-nav" aria-label="Primary">{primary.map(item => navItem(item))}</nav>
+      <nav className="desktop-nav" aria-label="Primary">{primary.map(item => navItem(item))}{navItem(secondary.find(item=>item.to==="/kai")!)}</nav>
       <Topics/>
-      <div className="sidebar-bottom">{navItem(secondary.find(item=>item.to==="/groups")!)}{navItem(secondary.find(item=>item.to==="/settings")!)}<button className="nav-item" onClick={() => setMenuOpen(true)}><Icon name="more" size={22}/>More</button><Link className="btn btn-primary create-post" to="/compose"><Icon name="plus" size={19}/>Create a post</Link>{account && <div className="sidebar-profile"><Avatar account={account} name={name}/><Link to={ownProfile}><strong>{name}</strong><small>Your account</small></Link></div>}</div>
+      <div className="sidebar-bottom">{navItem(secondary.find(item=>item.to==="/groups")!)}{navItem(secondary.find(item=>item.to==="/settings")!)}<button className="nav-item" onClick={() => setMenuOpen(true)}><Icon name="more" size={22}/>More</button><Link className="btn btn-primary create-post" to="/compose"><Icon name="plus" size={19}/>Create a post</Link>{account && <div className="sidebar-profile"><Avatar account={account} name={name}/><Link to="/account"><strong>{name}</strong><small>Your account</small></Link></div>}</div>
     </aside>
     <div className="app-workspace">
       <header className="topbar">
         <Link to="/" className="brand mobile-brand" aria-label="Open Social home"><span>Open<span className="brand-light"> Social</span></span></Link>
         <form className="header-search" role="search" onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); navigate(`/people?q=${encodeURIComponent(String(data.get("q") ?? ""))}`); }}><Icon name="search"/><input name="q" aria-label="Find people by nickname" placeholder="Find your people…" maxLength={64}/><button type="submit" aria-label="Search people"><Icon name="arrow" size={18}/></button></form>
-        <div className="topbar-actions">{status === "empty" && <Link className="btn btn-primary guest-join" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}>Join Open Social</Link>}{status === "locked" && <Link className="btn btn-ghost header-unlock" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}>Unlock</Link>}<HeaderOsat/>{location.pathname === "/" && <FeedSwitch/>}<Link className="icon-button notification-link" to="/notifications" aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}><Icon name="bell"/>{unread > 0 && <span className="notification-count" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}</Link>{account && <span className="header-avatar"><Avatar account={account} name={name}/></span>}</div>
+        <div className="topbar-actions">{status === "empty" && <Link className="btn btn-primary guest-join" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}>Join Open Social</Link>}{status === "locked" && <Link className="btn btn-ghost header-unlock" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}>Unlock</Link>}<HeaderOsat/><Link className="icon-button kai-mobile-shortcut" to="/kai" aria-label="Open KAI"><Icon name="spark"/></Link>{location.pathname === "/" && <FeedSwitch/>}<Link className="icon-button notification-link" to="/notifications" aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}><Icon name="bell"/>{unread > 0 && <span className="notification-count" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}</Link>{account && <span className="header-avatar"><Avatar account={account} name={name}/></span>}</div>
       </header>
       <div className="app-banners"><DeploymentBanner/><IndexerBanner/><RegistrationBanner/><PwaStatus/></div>
       <div className="content-grid">
         <main id="main" className="main" tabIndex={-1} {...swipe}>
           <FriendKeySync/>
-          <AnnouncementCarousel/>
+          {!["/kai","/account"].includes(location.pathname) && <AnnouncementCarousel/>}
           <div key={location.pathname} className="route-content">{children}</div>
         </main>
         {wide && !fullWidth && <SocialRail promotePlugin={false}/>}

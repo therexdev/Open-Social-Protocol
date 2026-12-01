@@ -416,4 +416,68 @@ export class Token {
 
     return res;
   }
+
+  init_memberships(
+    args: token.init_memberships_arguments
+  ): token.init_memberships_result {
+    // const value = args.value;
+
+    // YOUR CODE HERE
+
+    const res = new token.init_memberships_result();
+
+    return res;
+  }
+
+  purchase_membership(
+    args: token.purchase_membership_arguments
+  ): token.purchase_membership_result {
+    // const quote = args.quote;
+    // const signature = args.signature;
+
+    // YOUR CODE HERE
+
+    const res = new token.purchase_membership_result();
+    // res.value = ;
+
+    return res;
+  }
+
+  get_membership_config(
+    args: token.get_membership_config_arguments
+  ): token.get_membership_config_result {
+    // YOUR CODE HERE
+
+    const res = new token.get_membership_config_result();
+    // res.value = ;
+
+    return res;
+  }
+
+  get_membership(
+    args: token.get_membership_arguments
+  ): token.get_membership_result {
+    // const account = args.account;
+
+    // YOUR CODE HERE
+
+    const res = new token.get_membership_result();
+    // res.values = ;
+    // res.timestamp = ;
+
+    return res;
+  }
+
+  get_membership_purchase(
+    args: token.get_membership_purchase_arguments
+  ): token.get_membership_purchase_result {
+    // const id = args.id;
+
+    // YOUR CODE HERE
+
+    const res = new token.get_membership_purchase_result();
+    // res.value = ;
+
+    return res;
+  }
 }

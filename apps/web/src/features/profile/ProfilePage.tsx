@@ -54,7 +54,7 @@ export function ProfilePage() {
         <div className="profile-header">
           <div className="profile-identity">
             <Avatar account={account} name={info?.displayName} large/>
-            <h1>{info?.displayName || shortAddress(account)}</h1>
+            <h1>{info?.displayName || shortAddress(account)} <VerificationBadge account={account}/></h1>
             <p className="mono muted address">
               {account} <CopyButton text={account} label="Copy address" />
             </p>
@@ -104,3 +104,4 @@ export function ProfilePage() {
     </div>
   );
 }
+import { VerificationBadge } from "../kai/VerificationBadge";

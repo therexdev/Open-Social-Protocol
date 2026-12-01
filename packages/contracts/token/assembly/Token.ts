@@ -7,6 +7,7 @@ import { Util } from "./common/util";
 import { Recharge, FULL, height } from "./Recharge";
 import { Economy } from "./Economy";
 import { Appreciation } from "./Appreciation";
+import { Memberships } from "./Memberships";
 System.setSystemBufferSize(32 * 1024);
 const DAY: u64 = 86400000;
 const FREE: u64 = 100000; // 100 actions; 1000 resource units per action.
@@ -14,6 +15,12 @@ const PER_TOKEN: u64 = 1000;
 const MAX_SUPPLY: u64 = 1000000; // pilot maximum, not a mainnet economic commitment.
 
 export class Token {
+  memberships: Memberships = new Memberships();
+  init_memberships(args: token.init_memberships_arguments): token.init_memberships_result { this.memberships.init(args.value); return new token.init_memberships_result(); }
+  purchase_membership(args: token.purchase_membership_arguments): token.purchase_membership_result { return new token.purchase_membership_result(this.memberships.purchase(args)); }
+  get_membership_config(args: token.get_membership_config_arguments): token.get_membership_config_result { return new token.get_membership_config_result(this.memberships.config.get()); }
+  get_membership(args: token.get_membership_arguments): token.get_membership_result { return new token.get_membership_result(this.memberships.list(Util.requireAddress(args.account, "account")), Util.now()); }
+  get_membership_purchase(args: token.get_membership_purchase_arguments): token.get_membership_purchase_result { return new token.get_membership_purchase_result(this.memberships.purchases.get(Util.requireBytes(args.id, 32, "purchase id"))); }
   appreciation: Appreciation = new Appreciation();
   init_appreciation(args: token.init_appreciation_arguments): token.init_appreciation_result {
     System.require(this.config.get() == null, "Cannot replace a legacy token economy with appreciation mode");

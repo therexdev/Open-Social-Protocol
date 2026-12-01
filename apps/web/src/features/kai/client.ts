@@ -1,0 +1,163 @@
+import { Signer, Serializer, utils, type OperationJson } from "koilib";
+import { fromBase64url, toBase64url, encode, membershipPurchaseOperations, membershipTerms, walletBalance, type ProtocolClient, type MembershipQuote } from "@osp/sdk";
+import { deriveAesKey, EncryptedStore } from "../../vault/encryptedStore";
+import { defaultStorage } from "../../vault/storage";
+import type { Session } from "../../vault/store";
+import { sha256 } from "../../util/bytes";
+import { submitAction, withAccountSubmission, type SubmitContext } from "../../tx/submit";
+import { checkWalletTransfer, transferOutcomeUnknown, walletTransferStore, type PendingWalletTransfer } from "../wallet/walletService";
+import prepaidAbi from "./prepaid-usd-abi.json";
+
+const PIN = {
+  native: import.meta.env.VITE_OSP_KAI_NATIVE || "19GYjDBVXU7keLbYvMLazsGQn3GTWHjHkK",
+  credits: import.meta.env.VITE_OSP_KAI_CREDITS || "18QmSHrMszxmYPaDB1jxzY35vYDcG6aomN",
+  verifier: import.meta.env.VITE_OSP_KAI_VERIFIER || "1HdgLvVRbvrwnF547sbEbmSu5USTu7Gy1K",
+  masterNode: import.meta.env.VITE_OSP_KAI_TREASURY || "15CM9Qr4GKREDgqnyXJ8tckPj2biERTM1T",
+};
+const service = (import.meta.env.VITE_OSP_KAI_URL || "https://credits.koinosai.com").replace(/\/$/, "");
+type Json = Record<string, any>;
+export interface KaiMessage { role: "user" | "assistant"; content: string }
+export interface KaiState {
+  deviceId: string; token?: string; expiresAt?: number;
+  messages: KaiMessage[]; usePurchased: boolean; search: boolean;
+  pendingChat?: { id: string; messages: KaiMessage[]; model: string; search: boolean; usePurchased: boolean; linkedToken?: string; linkedWallet?: string | null };
+  pendingPayment?: { kind: "membership" | "credits"; id: string; transfer: PendingWalletTransfer };
+  linkedToken?: string; linkedWallet?: string | null;
+}
+export interface KaiOverview {
+  credits: { free: {available:string;resetAt:number}; membership:{available:string;resetAt:number|null}; purchased:{available:string}; available:string };
+  membership: { values: Json[]; pending:string[]; unavailable?:string };
+  models: {model:string;available:boolean;label?:string;displayName?:string}[];
+  usage: {id:string;at:number;credits:string;free:string;membership:string;purchased:string;model:string}[];
+  search: boolean;
+}
+const hex = (b: Uint8Array) => [...b].map(n => n.toString(16).padStart(2,"0")).join("");
+const concat = (...values: Uint8Array[]) => {const all=new Uint8Array(values.reduce((n,b)=>n+b.length,0));let at=0;for(const b of values){all.set(b,at);at+=b.length;}return all;};
+export const creditNumber = (atoms: string = "0") => (Number(atoms)/100000).toLocaleString(undefined,{maximumFractionDigits:2});
+export const usd = (cents:number) => (cents/100).toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2});
+
+/** Only the unlocked OSP vault owns these short-lived, wallet-scoped credentials. */
+export class KaiClient {
+  private authenticating?: Promise<void>;
+  private closed=false;
+  capabilities!: Json;
+  constructor(readonly session:Session, readonly protocol:ProtocolClient, readonly store:EncryptedStore<KaiState>, public state:KaiState, readonly payments?:EncryptedStore<NonNullable<KaiState["pendingPayment"]>>) {}
+  static async create(session:Session,protocol:ProtocolClient) {
+    const u=new URL(service);if(u.protocol!=="https:" && !["localhost","127.0.0.1"].includes(u.hostname))throw new Error("KAI requires a secure service URL.");
+    const scope=`kai:${service}:${protocol.chainId}:${session.identity.account}:${session.identity.signer.getAddress()}`;
+    const key=await deriveAesKey(session.identity.seed,scope), store=new EncryptedStore<KaiState>(defaultStorage(),`osp.web.${scope}`,key);
+    const payments=new EncryptedStore<NonNullable<KaiState["pendingPayment"]>>(defaultStorage(),`osp.web.${scope}.payment`,key);
+    const state=await store.load() || {deviceId:hex(crypto.getRandomValues(new Uint8Array(32))),messages:[],usePurchased:false,search:false};
+    const saved=await payments.load();
+    if(!saved && state.pendingPayment)await payments.save(state.pendingPayment);
+    state.pendingPayment=saved || state.pendingPayment;
+    const client=new KaiClient(session,protocol,store,state,payments);await client.save();return client;
+  }
+  close(){this.closed=true;this.state={deviceId:"",messages:[],usePurchased:false,search:false};}
+  async save(){if(this.closed)throw new Error("Unlock your Open Social account again.");const {pendingPayment,...state}=this.state;await this.store.save(state);}
+  private async raw(path:string,body?:unknown,token?:string,id?:string):Promise<any> {
+    if(this.closed)throw new Error("Unlock your Open Social account again.");
+    const response=await fetch(`${service}/open-social${path}`,{method:body===undefined?"GET":"POST",credentials:"omit",redirect:"error",
+      headers:{...(body!==undefined?{"Content-Type":"application/json"}:{}),...(token?{Authorization:`Bearer ${token}`,"X-OSP-Account":this.session.identity.account}:{}),...(id?{"Idempotency-Key":id}:{})},
+      body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(path==="/chat"?200000:30000)});
+    const value=await response.json();if(!response.ok)throw Object.assign(new Error(value.error?.message || value.error || "KAI is temporarily unavailable."),{status:response.status});return value;
+  }
+  private async authenticate() {
+    if(this.authenticating)return this.authenticating;
+    this.authenticating=(async()=>{
+      const c=this.capabilities=await this.raw("/capabilities"), address=this.session.identity.signer.getAddress();
+      if(c.chainId!==this.protocol.chainId || c.identity!==this.protocol.deployment.contracts.identity.address || c.membershipContract!==this.protocol.deployment.contracts.token.address || c.token!==PIN.native || c.credits!==PIN.credits || c.verifier!==PIN.verifier || c.masterNode!==PIN.masterNode || c.wallet.serviceOrigin!==new URL(service).origin || c.wallet.target.chainId!==this.protocol.chainId || c.wallet.target.credits!==PIN.credits)throw new Error("KAI is not configured for the selected Open Social network.");
+      if(this.state.token && (this.state.expiresAt || 0)>Date.now()+60000)return;
+      const challenge=await this.raw("/auth/challenge",{account:this.session.identity.account,address,deviceId:this.state.deviceId});
+      const t=challenge.target;
+      if(challenge.schema!==1 || challenge.purpose!=="wallet-credit-session" || challenge.serviceOrigin!==c.wallet.serviceOrigin || challenge.schedulerUrl!==c.wallet.schedulerUrl || JSON.stringify(t)!==JSON.stringify(c.wallet.target) || challenge.address!==address || challenge.deviceId!==this.state.deviceId || challenge.freeOnly!==false || !/^[a-f0-9]{64}$/.test(challenge.nonce) || Math.abs(challenge.issuedAt-Date.now())>60000 || challenge.expiresAt!==challenge.issuedAt+300000 || challenge.sessionExpiresAt!==challenge.issuedAt+30*86400000)throw new Error("KAI account proof failed validation.");
+      const digest=await sha256(new TextEncoder().encode(JSON.stringify(["KAI-WALLET-CREDIT-SESSION-V1",1,challenge.purpose,challenge.serviceOrigin,challenge.schedulerUrl,t.chainId,t.credits,t.creditsHash,t.domain,t.policyHash,address,this.state.deviceId,false,challenge.nonce,challenge.issuedAt,challenge.expiresAt,challenge.sessionExpiresAt])));
+      const signature=await this.session.identity.signer.signHash(digest);
+      const result=await this.raw("/auth/verify",{challengeId:challenge.nonce,signature:btoa(String.fromCharCode(...signature))});
+      if(result.scope!=="wallet-credits" || result.freeOnly!==false)throw new Error("KAI returned an unexpected credit session.");
+      this.state.token=result.token;this.state.expiresAt=result.expiresAt;await this.save();
+    })();try{await this.authenticating;}finally{this.authenticating=undefined;}
+  }
+  async call<T=Json>(path:string,body?:unknown,id?:string):Promise<T> {
+    await this.authenticate();try{return await this.raw(path,body,this.state.token,id);}catch(error){
+      if((error as {status?:number}).status===401){this.state.token=undefined;await this.save();}
+      throw error;
+    }
+  }
+  async overview(){if(this.payments)this.state.pendingPayment=await this.payments.load();return this.call<KaiOverview>("/overview");}
+  async chat(text:string,model:string,linked=false) {
+    if(!this.state.pendingChat){
+      const messages=[...this.state.messages,{role:"user" as const,content:text}];
+      this.state.pendingChat={id:crypto.randomUUID(),messages,model,search:this.state.search,usePurchased:this.state.usePurchased,...(linked&&this.state.linkedToken?{linkedToken:this.state.linkedToken,linkedWallet:this.state.linkedWallet??null}:{})};await this.save();
+    }
+    const request=this.state.pendingChat!, result=await this.call("/chat",request,request.id);
+    const answer=result.choices?.[0]?.message?.content;if(typeof answer!=="string")throw new Error("The saved KAI reply is not available yet. Retry this message.");
+    this.state.messages=[...request.messages,{role:"assistant",content:answer}];this.state.pendingChat=undefined;await this.save();return result;
+  }
+  async membershipQuote(tier:number,months:number) {
+    const value=await this.call("/membership/quote",{tier,months,intentId:crypto.randomUUID()});
+    const q={...value.quote,chain_id:fromBase64url(value.quote.chain_id),nonce:fromBase64url(value.quote.nonce)} as MembershipQuote;
+    const plan=membershipTerms(tier,months), cfg=(await this.protocol.reads.token.get_membership_config({}))?.value;
+    if(!cfg || cfg.quote_signer!==PIN.verifier || q.account!==this.session.identity.account || q.payer!==this.session.identity.signer.getAddress() || q.usd_cents!==plan.totalCents || q.monthly_credits!==plan.monthlyCredits || q.version!==1 || q.tier!==tier || q.months!==months || toBase64url(q.chain_id)!==toBase64url(fromBase64url(this.protocol.chainId)))throw new Error("Membership quote does not match this account or plan.");
+    const signature=fromBase64url(value.signature), digest=await sha256(concat(new TextEncoder().encode("OSP-MEMBERSHIP-QUOTE-V1"),encode("token.membership_quote",{...q})));
+    if(Signer.recoverAddress(digest,signature)!==cfg.quote_signer)throw new Error("Membership quote signature is invalid.");
+    return {kind:"membership" as const,id:hex(q.nonce),amount:q.amount,totalCents:plan.totalCents,expiresAt:Number(q.expires_at),label:`${plan.name} · ${months} month${months===1?"":"s"}`,operations:await membershipPurchaseOperations(this.protocol,q,signature)};
+  }
+  async cancelChat() {
+    const pending=this.state.pendingChat;if(!pending)return;
+    const result=await this.call("/chat/cancel",pending,pending.id);
+    if(result.state==="charged")throw new Error("KAI already saved this reply. Retry the saved message to retrieve it without another charge.");
+    this.state.pendingChat=undefined;await this.save();
+  }
+  async creditQuote(dollars:string) {
+    if(!/^(?:[1-9][0-9]{0,3})(?:\.[0-9]{1,2})?$/.test(dollars))throw new Error("Enter $1–$9,999 with up to two decimal places.");
+    const value=await this.call("/credits/quote",{dollars,intentId:crypto.randomUUID()}), q=value.args?.purchase_quote;
+    const address=this.session.identity.signer.getAddress(), abi=new Serializer(prepaidAbi.types);
+    if(!q || q.account!==toBase64url(utils.decodeBase58(address)) || value.args.account!==q.account || q.amount!==value.args.amount || Number(q.expires_at)<=Date.now() || Number(q.expires_at)-Number(q.issued_at)>300000 || Number(q.issued_at)>Date.now()+30000 || BigInt(q.credits)!==BigInt(q.amount)*BigInt(q.usd_per_koin)/100000000n || BigInt(q.credits)<BigInt(Math.round(Number(dollars)*100))*1000000n)throw new Error("Credit purchase quote failed validation.");
+    const cents=BigInt(Math.round(Number(dollars)*100)),price=BigInt(q.usd_per_koin);
+    if(price<=0n || BigInt(q.amount)!==(cents*1000000n*100000000n+price-1n)/price)throw new Error("The quoted payment does not match the selected USD amount.");
+    const digest=await sha256(concat(new TextEncoder().encode("KAI-USD-PURCHASE-V1\0"),fromBase64url(this.protocol.chainId),utils.decodeBase58(PIN.credits),utils.decodeBase58(PIN.masterNode),await abi.serialize(q,"koin.PurchaseQuote")));
+    if(Signer.recoverAddress(digest,fromBase64url(value.args.price_signature))!==PIN.verifier)throw new Error("Credit purchase signature is invalid.");
+    // Rebuild the exact two-operation payment locally. Server headers and extra
+    // operations are never signed. KAI's existing proof requires owner payment.
+    const operations:OperationJson[]=[{call_contract:{contract_id:this.capabilities.token,entry_point:0x74e21680,args:toBase64url(encode("token.appreciation_native_approval",{owner:address,spender:PIN.credits,value:q.amount}))}},
+      {call_contract:{contract_id:PIN.credits,entry_point:prepaidAbi.methods.purchase.entry_point,args:toBase64url(await abi.serialize({account:q.account,amount:q.amount,purchase_quote:q,price_signature:value.args.price_signature},prepaidAbi.methods.purchase.argument))}}];
+    return {kind:"credits" as const,id:hex(fromBase64url(q.id)),amount:q.amount,totalCents:Math.round(Number(dollars)*100),expiresAt:Number(q.expires_at),label:`${creditNumber(q.credits)} KAI credits`,operations};
+  }
+  async pay(review:PaymentReview,ctx:SubmitContext) {
+    if(!this.payments)throw new Error("Protected payment storage is unavailable.");
+    const store=await walletTransferStore(this.session,this.protocol);let saved:PendingWalletTransfer|undefined;
+    if(this.state.pendingPayment)throw new Error("Check your pending payment before buying again.");
+    try {
+      await submitAction({...ctx,payment:"self-only"},review.operations,{label:`Buying ${review.label}`,success:"Payment included; checking final confirmation",waitForReceipt:true,
+        beforeSubmit:async()=>{
+          if(await store.load())throw new Error("Check the pending transaction in Wallet first.");
+          if(await this.payments!.load())throw new Error("A purchase is still being confirmed. Refresh your account before buying again.");
+          if(review.expiresAt<=Date.now())throw new Error("The quote expired. Review a new price.");
+          const balance=await walletBalance(this.protocol,"native",this.session.identity.account,ctx.signer.getAddress());
+          if(BigInt(balance.available)<BigInt(review.amount))throw new Error("Add enough KOIN to your Open Social wallet first.");
+        },beforeBroadcast:async transaction=>{
+          saved={account:this.session.identity.account,to:ctx.signer.getAddress(),amount:review.amount,all:false,balance:await walletBalance(this.protocol,"native",this.session.identity.account,ctx.signer.getAddress()),transaction,createdAt:Date.now()};
+          // Both records precede broadcast. A crash can block a retry, never
+          // remove the only evidence of an uncertain payment.
+          this.state.pendingPayment={kind:review.kind,id:review.id,transfer:saved};await this.payments!.save(this.state.pendingPayment);await store.save(saved);
+        }});
+
+    }catch(error){
+      if(saved && !transferOutcomeUnknown(error))await withAccountSubmission(ctx,async()=>{if((await store.load())?.transaction.id===saved!.transaction.id)await store.clear();if((await this.payments!.load())?.transfer.transaction.id===saved!.transaction.id)await this.payments!.clear();this.state.pendingPayment=await this.payments!.load();});
+      throw error;
+    }
+    return this.reconcile(ctx);
+  }
+  async reconcile(ctx:SubmitContext):Promise<string> {
+    const p=this.payments?await this.payments.load():this.state.pendingPayment;this.state.pendingPayment=p;if(!p)return "";
+    const clear=()=>withAccountSubmission(ctx,async()=>{if((await this.payments?.load())?.transfer.transaction.id===p.transfer.transaction.id)await this.payments!.clear();this.state.pendingPayment=await this.payments?.load();});
+    const store=await walletTransferStore(this.session,this.protocol), status=await checkWalletTransfer(ctx,p.transfer,store);
+    if(status==="pending")return "Your payment is awaiting network confirmation. It will not be sent again.";
+    if(status==="reverted"){await clear();throw new Error("The payment was rejected by the network. No membership or credits were purchased.");}
+    const result=p.kind==="credits" ? await this.call("/credits/confirm",{txId:p.transfer.transaction.id}) : await this.call("/membership/confirm",{id:p.id});
+    if(result.purchase?.state!=="confirmed" && result.state!=="finalized")return "Payment received. Credits will appear after irreversible confirmation.";
+    await clear();return "Purchase confirmed.";
+  }
+}
+export interface PaymentReview {kind:"membership"|"credits";id:string;amount:string;totalCents:number;expiresAt:number;label:string;operations:OperationJson[]}

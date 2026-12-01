@@ -95,6 +95,8 @@ function OwnProfile() {
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path="/kai" element={<RequireAccount><KaiPage/></RequireAccount>}/>
+      <Route path="/account" element={<RequireAccount><AccountPage/></RequireAccount>}/>
       <Route
         path="/music/:id"
         element={
@@ -248,3 +250,6 @@ export function App({ vault = defaultVault, settings, services }: AppProps) {
     </VaultProvider>
   );
 }
+import { KaiPage } from "./features/kai/KaiPage";
+import "./features/kai/kai.css";
+import { AccountPage } from "./features/kai/AccountPage";
