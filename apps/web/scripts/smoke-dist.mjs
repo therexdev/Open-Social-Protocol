@@ -26,6 +26,10 @@ dom.window.localStorage.setItem("osp.web.settings", JSON.stringify({ network: pr
 const matchMedia = query => ({ media: query, matches: false, addEventListener() {}, removeEventListener() {} });
 const fetch = async input => {
   const url = new URL(String(input), dom.window.location.href);
+  // Vite may split its runtime into a modulepreload asset. Serve the actual
+  // built bytes here just as the static host does, without treating it as an API.
+  if (url.origin === dom.window.location.origin && /^\/assets\/[\w.-]+\.js$/.test(url.pathname))
+    return new Response(readFileSync(path.join(dist, url.pathname.slice(1))), { headers: { "content-type": "text/javascript" } });
   requests.push(url);
   // Hold the response until assertions have observed the actual request destination.
   if (url.pathname === "/v1/people") return new Promise(resolve => pending.push(() => resolve(new Response(JSON.stringify({ items: [person] })))));

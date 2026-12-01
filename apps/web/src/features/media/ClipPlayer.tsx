@@ -23,6 +23,7 @@ function VerifiedClipPlayer({ media, verifyAccess }: ClipPlayerProps) {
   const [url, setUrl] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [visible, setVisible] = useState(false);
   const host = useRef<HTMLDivElement>(null), controller = useRef<AbortController | undefined>(undefined);
+  const previewController = useRef<AbortController | undefined>(undefined);
   const blob = useRef(""), playRequested = useRef(false), alive = useRef(true);
   const input = useRef({ media, verifyAccess }); input.current = { media, verifyAccess };
   const isVideo = media.mime.startsWith("video/"), permitted = !media.encryption || !!session;
@@ -31,7 +32,7 @@ function VerifiedClipPlayer({ media, verifyAccess }: ClipPlayerProps) {
     alive.current = true;
     setUrl(""); setBusy(false); setError(""); playRequested.current = false;
     return () => {
-      alive.current = false; controller.current?.abort(); controller.current = undefined;
+      alive.current = false; controller.current?.abort(); controller.current = undefined; previewController.current?.abort();
       if (blob.current) URL.revokeObjectURL(blob.current); blob.current = "";
     };
   }, [protocol, session]);
@@ -43,6 +44,7 @@ function VerifiedClipPlayer({ media, verifyAccess }: ClipPlayerProps) {
   }, [isVideo]);
   const load = useCallback(async (play = true) => {
     if (!protocol || !alive.current || (input.current.media.encryption && !session)) return;
+    previewController.current?.abort();
     if (play) playRequested.current = true;
     if (controller.current || blob.current) return;
     const request = new AbortController(); controller.current = request;
@@ -67,16 +69,26 @@ function VerifiedClipPlayer({ media, verifyAccess }: ClipPlayerProps) {
     }
   }, [protocol, session]);
   useEffect(() => {
-    // New clips show their small archived frame. Older clips load into a paused
-    // player near the viewport, with two passive downloads at most.
+    // Public hosted clips can request a small metadata range. Private or legacy
+    // clips without a stream wait for Play instead of downloading a whole video.
     if (!isVideo || !visible || poster || !permitted || url || error) return;
     let cancelled = false;
-    void queueVideoPreview(async () => { if (!cancelled) await load(false); });
+    void queueVideoPreview(async () => {
+      if (cancelled || !protocol) return;
+      const request = new AbortController(); previewController.current = request;
+      try {
+        await input.current.verifyAccess?.();
+        if (cancelled || request.signal.aborted) return;
+        const stream = await clipStreamUrl(input.current.media, protocol, request.signal);
+        if (!cancelled && !request.signal.aborted && stream) setUrl(stream);
+      } catch { /* Playback offers an explicit retry without blocking the feed. */ }
+      finally { if (previewController.current === request) previewController.current = undefined; }
+    });
     return () => {
       cancelled = true;
-      if (!playRequested.current) controller.current?.abort();
+      previewController.current?.abort();
     };
-  }, [isVideo, visible, !!poster, permitted, url, error, load]);
+  }, [isVideo, visible, !!poster, permitted, url, error, protocol]);
   const title = media.altText || (isVideo ? "Video" : "Audio recording");
   return <div className={`clip-player${isVideo ? " clip-video" : ""}`} ref={host}>
     {url && permitted ? (

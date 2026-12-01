@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { contentHash, encryptMedia, HOSTED_FILE_MAX_BYTES, MEDIA_UPLOAD_PART_BYTES, identityFromSeed, ProtocolClient, toBase64url, utf8 } from "@osp/sdk";
+import { contentHash, contentReference, encryptMedia, HOSTED_FILE_MAX_BYTES, MEDIA_UPLOAD_PART_BYTES, identityFromSeed, ProtocolClient, toBase64url, utf8 } from "@osp/sdk";
 import { fakeProvider, fixtureDeployment } from "../testing/fixtures";
 import { configureMediaStorage, fetchStoredMedia, uploadStoredMedia, uploadStoredBlob } from "./mediaStorage";
 const identity = identityFromSeed(new Uint8Array(32).fill(73));
@@ -23,6 +23,24 @@ it("uploads only existing ciphertext, verifies delivery and never sends media ke
   expect(init.body).toEqual(encrypted.ciphertext);
   expect(JSON.stringify(init.headers)).not.toContain(toBase64url(encrypted.key));
   expect(f.fetchFn).toHaveBeenCalledTimes(3);
+});
+
+it("shares discovery and the verified body cache across concurrent feed cards and retries discovery after an outage", async () => {
+  const bytes = utf8("shared post body"), f = fixture(bytes), load = f.client.contracts.contentLoader!;
+  let offline = true;
+  f.fetchFn.mockImplementation(async (url: string) => {
+    if (url === endpoint) {
+      if (offline) throw Error("offline");
+      return new Response(JSON.stringify({ enabled: true, provider: "r2", chainId: f.client.chainId, contract: f.client.deployment.contracts.identity.address, publicUrl }));
+    }
+    return new Response(new Uint8Array(bytes));
+  });
+  const ref = contentReference(bytes);
+  await expect(load(ref)).rejects.toThrow("offline"); offline = false;
+  const opened = await Promise.all([load(ref), load(ref), load(ref)]);
+  expect(opened).toEqual([bytes, bytes, bytes]);
+  expect(f.fetchFn.mock.calls.filter(([url]) => url === endpoint)).toHaveLength(2);
+  expect(f.fetchFn.mock.calls.filter(([url]) => url !== endpoint)).toHaveLength(1);
 });
 it("refuses unconfigured storage without sending a POST", async () => {
   const f = fixture(utf8("photo"));

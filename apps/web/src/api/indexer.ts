@@ -232,6 +232,8 @@ export interface FeedQuery {
   scope?: FeedScope;
   cursor?: string;
   limit?: number;
+  /** Return ledger references immediately; visible cards open and verify their own bodies. */
+  deferContent?: boolean;
 }
 
 export interface PageQuery {
@@ -386,11 +388,11 @@ export class IndexerClient {
   }
 
   feed(query: FeedQuery = {}): Promise<Page<PostView>> {
-    return this.get<Page<PostView>>(`/v1/feed${qs({ viewer: query.viewer, scope: query.scope, cursor: query.cursor, limit: query.limit })}`);
+    return this.get<Page<PostView>>(`/v1/feed${qs({ viewer: query.viewer, scope: query.scope, cursor: query.cursor, limit: query.limit, content: query.deferContent ? "deferred" : undefined })}`, !query.deferContent);
   }
 
   async timeline(query: FeedQuery = {}): Promise<Page<TimelineItem>> {
-    try { return await this.get(`/v2/feed${qs({ viewer: query.viewer, scope: query.scope, cursor: query.cursor, limit: query.limit })}`); }
+    try { return await this.get(`/v2/feed${qs({ viewer: query.viewer, scope: query.scope, cursor: query.cursor, limit: query.limit, content: query.deferContent ? "deferred" : undefined })}`, !query.deferContent); }
     catch (error) { if (error instanceof IndexerError && error.notFound) return this.feed(query); throw error; }
   }
 
@@ -464,7 +466,7 @@ export class IndexerClient {
     }
   }
 
-  private async get<T>(path: string): Promise<T> {
+  private async get<T>(path: string, hydrate = true): Promise<T> {
     if (!this.configured) throw new IndexerError(0, "not_configured", "No indexer is configured. Add one in Settings.");
     if (!this.fetchFn) throw new IndexerError(0, "no_fetch", "fetch is not available");
     const init: RequestInit = { method: "GET", headers: { accept: "application/json" } };
@@ -489,7 +491,7 @@ export class IndexerClient {
       const err = (body as { error?: { code?: string; message?: string } } | undefined)?.error;
       throw new IndexerError(response.status, err?.code ?? `http_${response.status}`, err?.message ?? `The indexer responded with ${response.status}.`);
     }
-    return this.loadContent ? hydrateContent(body as T, this.loadContent, true) : body as T;
+    return hydrate && this.loadContent ? hydrateContent(body as T, this.loadContent, true) : body as T;
   }
 }
 

@@ -12,20 +12,24 @@ import { PendingPosts } from "../composer/PendingPosts";
 import { PromotedFeed } from "../tokens/PromotedFeed";
 import { QuickComposer } from "../../components/QuickComposer";
 import { useProfileName } from "../profile/useProfileName";
+import { FeedLoadMore } from "./FeedLoadMore";
 
 type Tab = "public" | "friends";
 
 export function usePagedPosts<T extends { postId: string } = PostView>(load: (cursor?: string) => Promise<{ items: T[]; nextCursor: string | null }>, deps: unknown[]) {
   const version = useRef(0);
-  const paging = useRef(false);
+  const inFlight = useRef<object | undefined>(undefined);
+  const failedPage = useRef(false);
   const [items, setItems] = useState<T[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | undefined>();
   const refresh = useCallback(async (quiet = false) => {
-    if (quiet && paging.current) return;
+    if (quiet && inFlight.current) return;
     const request = ++version.current;
-    if (!quiet) setLoading(true);
+    const token = {}; inFlight.current = token;
+    failedPage.current = false;
+    setLoading(true);
     setError(undefined);
     try {
       const page = await load();
@@ -35,23 +39,27 @@ export function usePagedPosts<T extends { postId: string } = PostView>(load: (cu
     } catch (e) {
       if (request === version.current) setError(errorMessage(e));
     } finally {
+      if (inFlight.current === token) inFlight.current = undefined;
       if (request === version.current) setLoading(false);
     }
   }, deps); // eslint-disable-line react-hooks/exhaustive-deps
   const more = useCallback(async () => {
-    if (!cursor || paging.current) return;
-    paging.current = true;
+    if (!cursor || inFlight.current) return;
+    const token = {}; inFlight.current = token;
     const request = version.current;
     setLoading(true);
+    setError(undefined);
     try {
       const page = await load(cursor);
       if (request !== version.current) return;
       setItems((prev) => [...prev, ...page.items.filter((p) => !prev.some((q) => q.postId === p.postId))]);
-      setCursor(page.nextCursor);
+      // A broken server must not make an automatic loader request the same page forever.
+      setCursor(page.nextCursor === cursor ? null : page.nextCursor);
+      failedPage.current = false;
     } catch (e) {
-      if (request === version.current) setError(errorMessage(e));
+      if (request === version.current) { failedPage.current = true; setError(errorMessage(e)); }
     } finally {
-      paging.current = false;
+      if (inFlight.current === token) inFlight.current = undefined;
       if (request === version.current) setLoading(false);
     }
   }, [cursor, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -59,11 +67,13 @@ export function usePagedPosts<T extends { postId: string } = PostView>(load: (cu
     setItems([]);
     setCursor(null);
     void refresh();
-    return () => { version.current++; };
+    return () => { version.current++; inFlight.current = undefined; };
   }, [refresh]);
   useEffect(() => {
     if (!error) return;
-    const retry = () => { if (document.visibilityState !== "hidden" && !paging.current) void refresh(); };
+    const retry = () => {
+      if (document.visibilityState !== "hidden" && !inFlight.current) void (failedPage.current ? more() : refresh());
+    };
     const timer = window.setInterval(retry, 15_000);
     window.addEventListener("focus", retry);
     window.addEventListener("online", retry);
@@ -72,7 +82,7 @@ export function usePagedPosts<T extends { postId: string } = PostView>(load: (cu
       window.removeEventListener("focus", retry);
       window.removeEventListener("online", retry);
     };
-  }, [error, refresh]);
+  }, [error, refresh, more]);
   return { items, loading, error, refresh, more, hasMore: cursor !== null };
 }
 
@@ -84,7 +94,7 @@ function FeedPanel({ scope, viewer, active }: { scope: Tab; viewer: string | und
   const { indexer } = useServices();
   const feed = usePagedPosts<TimelineItem>(async cursor => {
     if (scope === "friends" && !viewer) return { items: [], nextCursor: null };
-    return indexer.timeline({ scope, ...(viewer && { viewer }), ...(cursor && { cursor }), limit: 20 });
+    return indexer.timeline({ scope, ...(viewer && { viewer }), ...(cursor && { cursor }), limit: 5, deferContent: true });
   }, [indexer, scope, viewer]);
   const publishing = usePublishing();
   const pending = publishing.posts.filter(d => !d.galleryOnly && !d.collectionId && !d.replyTo && (scope !== "public" || d.audience === 0));
@@ -101,9 +111,10 @@ function FeedPanel({ scope, viewer, active }: { scope: Tab; viewer: string | und
     {!indexer.configured && <Empty>Configure an indexer in Settings to load posts.</Empty>}
     {indexer.configured && !feed.loading && feed.items.length === 0 && !hasPending && !feed.error && !(scope === "friends" && !viewer) && <Empty>{scope === "friends" ? "Nothing from your friends yet. Posts you and your friends publish appear here." : "No posts yet. Be the first to say hello."}</Empty>}
     <PendingPosts posts={pending} indexed={feed.items.filter((item): item is PostView => !isMusicFeedItem(item))}/>
-    <PromotedFeed items={feed.items} viewer={viewer} scope={scope} active={active} onChanged={() => void feed.refresh()}/>
+    <PromotedFeed items={feed.items} viewer={viewer} scope={scope} active={active} onChanged={() => void feed.refresh(true)}/>
     {feed.loading && feed.items.length === 0 && !hasPending && <FeedSkeleton/>}
-    <div className="row feed-pagination"><Button variant="ghost" onClick={() => void feed.refresh()} disabled={feed.loading}><Icon name="refresh"/> {feed.loading && feed.items.length > 0 ? "Refreshing…" : "Refresh"}</Button>{feed.hasMore && <Button onClick={() => void feed.more()} busy={feed.loading}>Load more</Button>}</div>
+    <FeedLoadMore active={active} hasMore={feed.hasMore} loading={feed.loading} error={feed.error} more={feed.more}/>
+    <div className="row feed-pagination"><Button variant="ghost" onClick={() => void feed.refresh()} disabled={feed.loading}><Icon name="refresh"/> Refresh</Button></div>
   </section>;
 }
 

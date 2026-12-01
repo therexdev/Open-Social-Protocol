@@ -159,7 +159,12 @@ export function buildApi(options: ApiOptions): FastifyInstance {
   const loadContent = config.contentPublicUrl && config.deployment ? createContentLoader({ publicUrl: config.contentPublicUrl, chainId: config.deployment.chainId, identityContract: config.deployment.contracts.identity.address }) : undefined;
   // Keep the chain log/projections independent of hosting availability. Hydrate
   // API responses on demand; outages must never stop ledger sync or fork replay.
-  if (loadContent) app.addHook("preSerialization", async (_request, _reply, payload) => hydrateContent(payload, loadContent, true));
+  if (loadContent) app.addHook("preSerialization", async (request, _reply, payload) => {
+    // Modern feeds open one visible card at a time. Do not delay the entire page
+    // behind hosted bodies; preserve hydrated responses for existing clients.
+    if (["/v1/feed", "/v2/feed"].includes(request.routeOptions.url ?? "") && query(request, "content") === "deferred") return payload;
+    return hydrateContent(payload, loadContent, true);
+  });
   const privateUpdates = new PrivateUpdates(db);
   app.addHook("preClose", async () => privateUpdates.close());
 

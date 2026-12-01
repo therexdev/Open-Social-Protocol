@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ClipPlayer } from "./ClipPlayer";
-import { loadClip } from "./clipArchive";
+import { clipStreamUrl, loadClip } from "./clipArchive";
 import type { MediaAttachment } from "../composer/publish";
 const mocks = vi.hoisted(() => ({ session: undefined as any, protocol: {}, visible: undefined as ((v: boolean) => void) | undefined }));
 vi.mock("../../api/services", () => ({ useServices: () => ({ protocol: mocks.protocol }) }));
@@ -14,6 +14,7 @@ const media: MediaAttachment = { url: "osp-clip://contract/video", mime: "video/
 let box: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.clearAllMocks(); mocks.session = undefined;
+  vi.mocked(clipStreamUrl).mockResolvedValue(undefined);
   vi.mocked(loadClip).mockResolvedValue(new Uint8Array([1,2,3]));
   vi.stubGlobal("URL", class extends URL { static override createObjectURL = vi.fn(() => "blob:clip"); static override revokeObjectURL = vi.fn(); });
   vi.stubGlobal("IntersectionObserver", class { constructor(callback: any) { mocks.visible = v => callback([{ isIntersecting: v }]); } observe() {} disconnect() {} });
@@ -28,9 +29,10 @@ it("shows a thumbnail near the viewport and fetches the video only when played",
   await act(async () => box.querySelector<HTMLButtonElement>('button[aria-label="Play video"]')!.click());
   expect(loadClip).toHaveBeenCalledOnce(); expect(box.querySelector("video")?.autoplay).toBe(true);
 });
-it("loads older videos into a paused inline player without autoplay", async () => {
+it("prepares older public hosted videos with a small metadata range without autoplay", async () => {
+  vi.mocked(clipStreamUrl).mockResolvedValue("https://media.example/video");
   await show({ ...media, videoPoster: undefined }); await visible();
-  expect(loadClip).toHaveBeenCalledOnce(); const video = box.querySelector("video")!;
+  expect(loadClip).not.toHaveBeenCalled(); const video = box.querySelector("video")!;
   expect(video).toBeTruthy(); expect(video.autoplay).toBe(false); expect(video.controls).toBe(true);
 });
 it("never loads private previews while locked and revokes loaded video URLs on lock", async () => {
@@ -42,13 +44,13 @@ it("never loads private previews while locked and revokes loaded video URLs on l
   mocks.session = undefined; await show(privateMedia);
   expect(box.querySelector("video")).toBeNull(); expect(box.querySelector("img")).toBeNull(); expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:clip");
 });
-it("cancels an in-flight passive load when the video leaves the viewport", async () => {
-  let resolve!: (bytes: Uint8Array) => void;
-  vi.mocked(loadClip).mockImplementation(() => new Promise(r => { resolve = r; }));
+it("cancels an in-flight passive stream lookup when the video leaves the viewport", async () => {
+  let resolve!: (url: string) => void;
+  vi.mocked(clipStreamUrl).mockImplementation(() => new Promise(r => { resolve = r; }));
   await show({ ...media, videoPoster: undefined }); await visible();
-  const signal = vi.mocked(loadClip).mock.calls[0]![2]!;
+  const signal = vi.mocked(clipStreamUrl).mock.calls[0]![2]!;
   await act(async () => mocks.visible?.(false)); expect(signal.aborted).toBe(true);
-  await act(async () => resolve(new Uint8Array([1]))); expect(box.querySelector("video")).toBeNull();
+  await act(async () => resolve("https://media.example/aborted")); expect(box.querySelector("video")).toBeNull();
 });
 
 it("plays public hosted video directly without downloading a local Blob and checks access first", async () => {
@@ -61,4 +63,21 @@ it("plays public hosted video directly without downloading a local Blob and chec
   expect(loadClip).not.toHaveBeenCalled(); expect(URL.createObjectURL).not.toHaveBeenCalled();
   expect(box.querySelector("video")?.src).toBe("https://media.example/video");
   expect(box.querySelector("video")?.preload).toBe("metadata");
+});
+
+it("does not download an entire legacy or private recording just to show a preview", async () => {
+  await show({ ...media, videoPoster: undefined }); await visible();
+  expect(loadClip).not.toHaveBeenCalled(); expect(box.querySelector("video")).toBeNull();
+  await act(async () => box.querySelector<HTMLButtonElement>('button[aria-label="Play video"]')!.click());
+  expect(loadClip).toHaveBeenCalledOnce(); expect(box.querySelector("video")?.autoplay).toBe(true);
+});
+it("allows Play while a passive stream lookup is still pending", async () => {
+  let resolve!: (url: string | undefined) => void;
+  vi.mocked(clipStreamUrl).mockImplementationOnce(() => new Promise(r => { resolve = r; })).mockResolvedValue(undefined);
+  await show({ ...media, videoPoster: undefined }); await visible();
+  const signal = vi.mocked(clipStreamUrl).mock.calls[0]![2]!;
+  await act(async () => box.querySelector<HTMLButtonElement>('button[aria-label="Play video"]')!.click());
+  expect(signal.aborted).toBe(true); expect(loadClip).toHaveBeenCalledOnce();
+  await act(async () => resolve("https://media.example/stale"));
+  expect(box.querySelector("video")?.src).toBe("blob:clip");
 });

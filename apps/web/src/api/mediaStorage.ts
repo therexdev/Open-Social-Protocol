@@ -8,17 +8,20 @@ export function configureMediaStorage(client: ProtocolClient, endpoint: string, 
   // Native browser fetch must keep its Window/Worker receiver when stored on settings.
   const request = fetchFn.bind(globalThis);
   storage.set(client, { endpoint, fetch: request });
-  let load: ReturnType<typeof createContentLoader> | undefined;
+  let loader: Promise<ReturnType<typeof createContentLoader>> | undefined;
   client.contracts.contentLoader = async reference => {
-    if (!load) {
-      https(endpoint);
-      const response = await request(endpoint, { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(15_000) });
-      if (!response.ok) throw Error("Content hosting is temporarily unavailable.");
-      const discovery = await response.json() as { enabled: boolean; provider: string; chainId: string; contract: string; publicUrl: string };
-      if (!discovery.enabled || discovery.provider !== "r2" || discovery.chainId !== client.chainId || discovery.contract !== client.deployment.contracts.identity.address) throw Error("Content hosting is not enabled for this network.");
-      load = createContentLoader({ publicUrl: discovery.publicUrl, chainId: client.chainId, identityContract: discovery.contract, fetch: request });
+    if (!loader) {
+      loader = (async () => {
+        https(endpoint);
+        const response = await request(endpoint, { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(15_000) });
+        if (!response.ok) throw Error("Content hosting is temporarily unavailable.");
+        const discovery = await response.json() as { enabled: boolean; provider: string; chainId: string; contract: string; publicUrl: string };
+        if (!discovery.enabled || discovery.provider !== "r2" || discovery.chainId !== client.chainId || discovery.contract !== client.deployment.contracts.identity.address) throw Error("Content hosting is not enabled for this network.");
+        return createContentLoader({ publicUrl: discovery.publicUrl, chainId: client.chainId, identityContract: discovery.contract, fetch: request });
+      })();
+      void loader.catch(() => { loader = undefined; });
     }
-    return load(reference);
+    return (await loader)(reference);
   };
 }
 export const usesExternalMedia = (client: ProtocolClient) => storage.has(client);
