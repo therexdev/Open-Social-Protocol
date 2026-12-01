@@ -104,7 +104,7 @@ export function Layout({ children }: { children: ReactNode }) {
   }, [menuOpen]);
   useEffect(() => {
     const path = location.pathname;
-    const title = [...primary, ...secondary].find(item => item.to === path)?.label ?? (path.startsWith("/u/") ? "Profile" : path === "/compose" ? "New post" : "Open Social");
+    const title = [...primary, ...secondary].find(item => item.to === path)?.label ?? (path.startsWith("/u/") || path.startsWith("/@") ? "Profile" : path === "/compose" ? "New post" : "Open Social");
     document.title = title === "Open Social" ? title : `${title} · Open Social`;
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [location.pathname]);

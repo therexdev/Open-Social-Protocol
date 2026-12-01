@@ -13,6 +13,7 @@ export * from "./sponsor.js";
 export * from "./events.js";
 export * from "./manifest.js";
 export * from "./profile.js";
+export * from "./nicknames.js";
 export * from "./reconcile.js";
 export type {
   Abi,

@@ -8,7 +8,7 @@
  * `OSP_SPONSOR_ALLOWLIST`.
  */
 import { ABIS } from "@osp/proto";
-import { CONTRACT_NAMES, type ContractName, type Deployment, type SponsorPolicy } from "@osp/sdk";
+import { CONTRACT_NAMES, nicknameRegistry, NICKNAME_ENTRIES, type ContractName, type Deployment, type SponsorPolicy } from "@osp/sdk";
 
 /** Contracts funded by the default policy. */
 export const SPONSORED_CONTRACTS: readonly ContractName[] = ["identity", "relationships", "publications", "communities", "messaging"];
@@ -125,7 +125,7 @@ export function actorField(contract: ContractName, method: string, args: Record<
 }
 
 export interface AllowedMethod {
-  contract: ContractName | "native";
+  contract: ContractName | "native" | "nicknames";
   address: string;
   method: string;
   entryPoint: number;
@@ -142,6 +142,8 @@ function isContractName(value: string): value is ContractName {
 /** Every write method of the four social contracts except the admin setters. */
 export function defaultAllowlist(deployment: Deployment): AllowedMethod[] {
   const out: AllowedMethod[] = [];
+  const nicknames = nicknameRegistry(deployment);
+  if (nicknames) out.push({ contract: "nicknames", address: nicknames, method: "mint", entryPoint: NICKNAME_ENTRIES.mint });
   for (const contract of SPONSORED_CONTRACTS) {
     for (const [method, def] of Object.entries(ABIS[contract].methods)) {
       if (def.read_only || ADMIN_METHODS.has(method)) continue;
@@ -169,6 +171,12 @@ export function parseAllowlist(spec: string, deployment: Deployment): AllowedMet
   for (const entry of entries) {
     const [contract, method, ...rest] = entry.split(":");
     if (!contract || !method || rest.length > 0) throw new PolicyError(`allowlist entry "${entry}" must be contract:method`);
+    if (contract === "nicknames") {
+      const address = nicknameRegistry(deployment);
+      if (!address || !["mint", "*"].includes(method)) throw new PolicyError("Only nicknames:mint on mainnet can be sponsored");
+      out.set("nicknames.mint", { contract: "nicknames", address, method: "mint", entryPoint: NICKNAME_ENTRIES.mint });
+      continue;
+    }
     if (!isContractName(contract)) throw new PolicyError(`allowlist entry "${entry}": unknown contract "${contract}"`);
     const methods = ABIS[contract].methods;
     const names = method === "*" ? Object.keys(methods).filter((m) => !methods[m]?.read_only && !ADMIN_METHODS.has(m)) : [method];

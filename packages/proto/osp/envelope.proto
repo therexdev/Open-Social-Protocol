@@ -120,6 +120,9 @@ message profile {
   // archive is sha256(utf8("osp/profile-photo/v1") || account bytes || digest).
   bytes avatar_photo_hash = 6;
   bytes banner_photo_hash = 7;
+  // Optional Koinos Nicknames handle, without @. Clients must verify the
+  // registry owner and destination before treating it as this account's URL.
+  string handle = 8;
 }
 
 // Signed proof manifest binding a publication to its provenance.

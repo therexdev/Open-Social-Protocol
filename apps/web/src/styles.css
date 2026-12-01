@@ -703,6 +703,9 @@ a { text-underline-offset: 3px; }
 .avatar-large { width: 88px; height: 88px; font-size: 1.6rem; border-radius: 50%; border: 5px solid var(--surface); margin-top: -42px; margin-bottom: 1.2rem; position: relative; }
 .profile-identity .eyebrow { display: block; }
 .profile-identity h1 { font-size: 1.8rem; overflow-wrap: anywhere; }
+.profile-handle { color: var(--muted); margin: .25rem 0; overflow-wrap: anywhere; }
+.handle-url { overflow-wrap: anywhere; }
+.profile-public-url { margin: .3rem 0; }
 .profile-identity .address { font-size: .68rem; margin-top: .5rem; }
 .profile-identity .address .btn { display: flex; min-height: 32px; font-family: var(--font); font-size: .7rem; padding: 0; }
 .profile-identity .bio { font-size: .92rem; line-height: 1.65; margin: .8rem 0 1.2rem; white-space: pre-wrap; overflow-wrap: anywhere; }

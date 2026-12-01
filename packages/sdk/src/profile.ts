@@ -9,6 +9,7 @@ import type { MediaItem } from "./crypto/envelope.js";
 
 /** osp.envelope.profile */
 export interface Profile {
+  handle?: string;
   version?: number;
   display_name?: string;
   bio?: string;
@@ -19,6 +20,7 @@ export interface Profile {
 }
 
 export interface DecodedProfile {
+  handle?: string;
   version: number;
   display_name: string;
   bio: string;

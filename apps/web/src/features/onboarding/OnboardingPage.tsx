@@ -1,5 +1,7 @@
 /** Primary journey step 1-2: create or import an account, protect it, register on chain. */
 import { useState } from "react";
+import { normalizeHandle, prepareHandle } from "@osp/sdk";
+import { HandleField } from "../profile/HandleField";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useServices } from "../../api/services";
 import { buildProfileDocument } from "../../api/profiles";
@@ -10,34 +12,41 @@ import { useSettings } from "../../stores/settings";
 import { submitAction } from "../../tx/submit";
 import { readFileText } from "../../util/download";
 import { errorMessage } from "../../util/format";
-import { useVault } from "../../vault/context";
+import { useVault, useVaultStore } from "../../vault/context";
 import { UnlockScreen } from "./UnlockScreen";
 
 type Mode = "choose" | "create" | "import" | "register";
 
 export function RegisterStep({ onDone }: { onDone: () => void }) {
   const session = useVault((s) => s.session);
+  const vault = useVaultStore();
   const { protocol, resolved, indexer } = useServices();
   const payment = useSettings((s) => s.payment);
   const markRegistered = useAccount((s) => s.markRegistered);
   const [name, setName] = useState("");
+  const [handle, setHandle] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
   const register = async () => {
-    if (!session || !protocol) return;
+    if (!session || !protocol || busy) return;
     setBusy(true);
     setError(undefined);
     try {
       const me = session.identity;
-      const profile = name.trim() ? buildProfileDocument({ display_name: name.trim() }) : undefined;
+      const assertSession = async () => {
+        if (vault.getState().session !== session) throw Error("Unlock this account again before registering.");
+      };
+      const selectedHandle = normalizeHandle(handle);
+      const handleOps = await prepareHandle(protocol, me.account, selectedHandle, me.signer.getAddress());
+      const profile = name.trim() || selectedHandle ? buildProfileDocument({ display_name: name.trim(), handle: selectedHandle }) : undefined;
       const op = await protocol.ops.identity.register({
         account: me.account,
         encryption_key: me.encryption.publicKey,
         key_version: me.encryption.keyVersion,
         ...(profile && { profile_hash: profile.hash, profile_uri: profile.uri }),
       });
-      await submitAction({ client: protocol, signer: me.signer, payment }, [op], { label: "Registering your account", success: "Your account is on the network" });
+      await submitAction({ client: protocol, signer: me.signer, payment }, [...handleOps, op], { label: "Registering your account", success: "Your account is on the network", beforeSubmit: assertSession });
       markRegistered(me.account);
       onDone();
     } catch (e) {
@@ -68,7 +77,8 @@ export function RegisterStep({ onDone }: { onDone: () => void }) {
       <p>
         Your account is saved on this device. Registering publishes your account and the key friends use to share private posts with you. {resolved.sponsorUrls.length > 0 ? "A sponsor pays the network fee." : "No sponsor is configured, so your account pays the fee; add one in Settings if you have none."}
       </p>
-      <Field label="Display name (optional, public)">{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={64} />}</Field>
+      <Field label="Display name (optional, public)">{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={64} disabled={busy} />}</Field>
+      {session && <HandleField client={protocol} account={session.identity.account} value={handle} onChange={setHandle} disabled={busy}/>}
       {!indexer.configured && <Notice kind="info">No indexer is configured yet; you can still register and add one in Settings later.</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
       <div className="row">

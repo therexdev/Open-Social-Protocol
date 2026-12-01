@@ -20,6 +20,7 @@ import { OnboardingPage } from "./features/onboarding/OnboardingPage";
 import { UnlockScreen } from "./features/onboarding/UnlockScreen";
 import { PostPage } from "./features/post/PostPage";
 import { ProfilePage } from "./features/profile/ProfilePage";
+import { HandleProfilePage } from "./features/profile/HandleProfilePage";
 import { RecoveryPage } from "./features/recovery/RecoveryPage";
 import { MessagesPage } from "./features/messages/MessagesPage";
 import { PrivateMessagingProvider } from "./features/messages/PrivateMessagingProvider";
@@ -217,6 +218,7 @@ export function AppRoutes() {
           </RequireAccount>
         }
       />
+      <Route path="/:profileHandle" element={<Optional><HandleProfilePage/></Optional>}/>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
