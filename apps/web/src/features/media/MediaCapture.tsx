@@ -43,7 +43,8 @@ export function readVideo(file: File, signal: AbortSignal, limit = maxBytes.vide
 }
 export function readRecording(file: File, signal: AbortSignal, kind: ClipKind, limit: number, hosted = false): Promise<CapturedMedia> {
   if (!file.size || file.size > limit) throw new Error(`Choose a recording up to ${Math.floor(limit / 1048576)} MiB.`);
-  const type = file.type.split(";")[0]?.toLowerCase();
+  const declaredType = file.type.split(";")[0]?.toLowerCase();
+  const type = declaredType === "application/octet-stream" || declaredType === "binary/octet-stream" ? "" : declaredType;
   const mime = ({ "audio/x-m4a": "audio/mp4", "audio/x-wav": "audio/wav", "audio/mp3": "audio/mpeg" }[type ?? ""] ?? type) ||
     (kind === "video" ? (/\.mp4$/i.test(file.name) ? "video/mp4" : /\.webm$/i.test(file.name) ? "video/webm" : "") :
       ({ mp3: "audio/mpeg", m4a: "audio/mp4", mp4: "audio/mp4", webm: "audio/webm", ogg: "audio/ogg", wav: "audio/wav" }[file.name.split(".").pop()?.toLowerCase() ?? ""] ?? ""));
@@ -100,9 +101,10 @@ function LocalPreview({ value, kind }: { value: CapturedMedia; kind: ClipKind })
   </>;
 }
 
-export function MediaCapture({ kind, value, onChange, disabled = false, onBusyChange, hosted: hostedOverride }: {
+export function MediaCapture({ kind, value, onChange, disabled = false, onBusyChange, hosted: hostedOverride, recordingOnly = false }: {
   kind: ClipKind;
   hosted?: boolean;
+  recordingOnly?: boolean;
   value?: CapturedMedia;
   onChange: (value: CapturedMedia | undefined) => void;
   disabled?: boolean;
@@ -243,7 +245,7 @@ export function MediaCapture({ kind, value, onChange, disabled = false, onBusyCh
       {value ? <Button variant="ghost" disabled={disabled} onClick={() => { setError(""); onChange(undefined); }}>Remove {kind === "video" ? "video" : "recording"}</Button> :
         state === "idle" ? <>
           <Button disabled={disabled} onClick={() => void start()}><Icon name={kind === "video" ? "camera" : "mic"}/>{kind === "video" ? "Record video" : "Record voice"}</Button>
-          {(kind === "video" || hosted) && <Button disabled={disabled} onClick={() => fileInput.current?.click()}><Icon name="upload"/>{kind === "video" ? "Choose video" : "Choose audio"}</Button>}
+          {!recordingOnly && (kind === "video" || hosted) && <Button disabled={disabled} onClick={() => fileInput.current?.click()}><Icon name="upload"/>{kind === "video" ? "Choose video" : "Choose audio"}</Button>}
         </> : <>
           {state === "recording" && <Button variant="primary" onClick={() => stopRecording.current?.()}><Icon name="stop"/>Stop · {clock(elapsed)}</Button>}
           {state === "requesting" && <span role="status">Waiting for device access…</span>}
