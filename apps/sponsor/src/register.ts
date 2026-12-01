@@ -5,7 +5,7 @@
  * Registration is self-paid by the sponsor key and is best effort: an unreachable RPC or a
  * reverted transaction is reported, never thrown from `ensureRegistered`.
  */
-import type { ProtocolClient, SetSponsorArgs, Signer, SponsorRecord } from "@osp/sdk";
+import { assertNotReverted, type ProtocolClient, type SetSponsorArgs, type Signer, type SponsorRecord } from "@osp/sdk";
 import type { Allowlist, PolicyLimits } from "./policy.js";
 
 export interface DesiredRecordInput {
@@ -84,7 +84,23 @@ export async function ensureRegistered(options: EnsureRegisteredOptions): Promis
     }
     log(`${existing?.value ? "updating" : "creating"} on-chain sponsor record for ${sponsor} (self-paid)`);
     const operation = await client.ops.sponsorship.set_sponsor(desired);
-    const result = await client.submit({ operations: [operation], signer, sponsor: null, selfPayFallback: true, waitForReceipt: true, waitTimeoutMs: 20_000 });
+    // The self-pay default is the payer's entire available Mana. Broadcasting
+    // that limit competes with every pending sponsored transaction, even when
+    // this small policy update only needs a fraction of the account's resources.
+    // A non-broadcast simulation bypasses pending reservations; only its measured
+    // cost plus 10% headroom and 0.0001 Mana is requested by the actual update.
+    const prepared = await client.prepare([operation], { payee: sponsor });
+    const signed = await client.sign(prepared, signer);
+    const simulation = await client.simulate(signed);
+    assertNotReverted(signed, simulation.receipt);
+    if (!/^\d+$/.test(String(simulation.receipt.rc_used ?? ""))) throw new Error("Sponsor registration simulation returned no measured RC usage");
+    const measured = BigInt(simulation.receipt.rc_used!);
+    const available = BigInt(await client.provider.getAccountRc(sponsor));
+    if (available === 0n || measured > available) throw new Error(`Insufficient Mana for sponsor registration: needs ${measured} RC; available ${available} RC`);
+    const buffered = (measured * 110n + 99n) / 100n + 10_000n;
+    const rcLimit = (buffered < available ? buffered : available).toString();
+    log(`set_sponsor measured ${measured} RC; transaction limit ${rcLimit} RC`);
+    const result = await client.submit({ operations: [operation], signer, rcLimit, sponsor: null, selfPayFallback: true, waitForReceipt: true, waitTimeoutMs: 20_000 });
     if (result.receipt.reverted) {
       const logs = (result.receipt.logs ?? []).join("; ");
       log(`set_sponsor reverted: ${logs}`);

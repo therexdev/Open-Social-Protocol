@@ -79,8 +79,14 @@ describe("ensureRegistered", () => {
     const result = await ensureRegistered({ client, signer: sponsorSigner, desired, log });
     expect(result.status).toBe("registered");
     if (result.status === "registered") expect(result.rcUsed).toBe("4321");
-    expect(provider.sent).toHaveLength(1);
-    const sent = provider.sent[0]!;
+    expect(provider.sent).toHaveLength(2);
+    const simulation = provider.sent[0]!, sent = provider.sent[1]!;
+    expect(simulation.broadcast).toBe(false);
+    expect(simulation.transaction.header?.rc_limit).toBe("900000000");
+    expect(sent.transaction.header?.rc_limit).toBe("14754");
+    expect(sent.transaction.id).not.toBe(simulation.transaction.id);
+    expect(sent.transaction.header?.nonce).toBe(simulation.transaction.header?.nonce);
+    expect(await Signer.recoverAddresses(simulation.transaction)).toEqual([sponsor]);
     expect(sent.broadcast).toBe(true);
     expect(sent.transaction.header?.payer).toBe(sponsor);
     expect(sent.transaction.header?.payee).toBeUndefined();
@@ -100,6 +106,55 @@ describe("ensureRegistered", () => {
     const updated = await ensureRegistered({ client: stale.client, signer: sponsorSigner, desired, log: stale.log });
     expect(updated.status).toBe("registered");
     expect(stale.logs.some((l) => /updating on-chain sponsor record/.test(l))).toBe(true);
+  });
+
+  it("registers while other pending activity prevents reserving the entire account's Mana", async () => {
+    const { client, provider, log } = setup({ onSend: (tx, broadcast) => {
+      if (broadcast && BigInt(tx.header!.rc_limit!) > 1_000_000n) throw new Error('{"error":"insufficient pending account resources","code":104}');
+      return { rc_used: "4321" };
+    } });
+    const result = await ensureRegistered({ client, signer: sponsorSigner, desired, log });
+    expect(result.status).toBe("registered");
+    expect(provider.sent.filter(sent => sent.broadcast)).toHaveLength(1);
+    expect(provider.sent[1]!.transaction.header?.rc_limit).toBe("14754");
+  });
+
+  it("does not broadcast a reverted, unknown or unmeasured simulation", async () => {
+    for (const receipt of [
+      { reverted: true, logs: ["registration is not authorized"] },
+      { rpc_error: "simulation timed out" },
+      { rc_used: undefined },
+      { rc_used: "-1" },
+    ]) {
+      const { client, provider, log } = setup({ onSend: () => receipt });
+      const result = await ensureRegistered({ client, signer: sponsorSigner, desired, log });
+      expect(result.status).toBe("failed");
+      expect(provider.sent.filter(sent => sent.broadcast)).toHaveLength(0);
+    }
+  });
+
+  it("rechecks available Mana after simulation and caps headroom to that availability", async () => {
+    for (const [available, status, limit] of [["4000", "failed", undefined], ["4500", "registered", "4500"]] as const) {
+      const { client, provider, log } = setup({ onSend: (_tx, broadcast) => {
+        if (!broadcast) provider.getAccountRc = async () => available;
+        return { rc_used: "4321" };
+      } });
+      const result = await ensureRegistered({ client, signer: sponsorSigner, desired, log });
+      expect(result.status).toBe(status);
+      const broadcasts = provider.sent.filter(sent => sent.broadcast);
+      expect(broadcasts).toHaveLength(status === "registered" ? 1 : 0);
+      if (limit) expect(broadcasts[0]!.transaction.header?.rc_limit).toBe(limit);
+    }
+  });
+
+  it("does not retry a broadcast whose outcome is unknown", async () => {
+    const { client, provider, log } = setup({ onSend: (_tx, broadcast) => {
+      if (broadcast) throw new Error("request timed out after sending");
+      return { rc_used: "4321" };
+    } });
+    const result = await ensureRegistered({ client, signer: sponsorSigner, desired, log });
+    expect(result.status).toBe("failed");
+    expect(provider.sent.filter(sent => sent.broadcast)).toHaveLength(1);
   });
 
   it("reports reverted registrations and unreachable RPCs without throwing", async () => {
