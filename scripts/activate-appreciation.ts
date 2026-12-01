@@ -24,7 +24,7 @@ assert.notEqual(owner.getAddress(), payer.getAddress(), "Reserve account must no
 const artifact = readContractArtifacts("token"), checkpointPath = join(DEPLOYMENT_PROGRESS_DIR, `${network}-appreciation.json`);
 const client = new ProtocolClient({ deployment, rpc: provider });
 const native = await resolveNativeToken(client);
-const contract = new Contract({ id: owner.getAddress(), abi: ABIS.token as never, signer: owner, provider, options: { payer: payer.getAddress() } });
+const contract = new Contract({ id: owner.getAddress(), abi: ABIS.token as never, bytecode: new Uint8Array(artifact.wasm), signer: owner, provider, options: { payer: payer.getAddress() } });
 const publish = async (entry: DeployedContract) => {
   assert(await verifyUpload(provider, entry), "Upload receipt or contract metadata did not verify");
   const config = (await contract.functions.get_appreciation_config!({})).result as { value?: { version: number; identity: string; publications: string; native_token: string } };
