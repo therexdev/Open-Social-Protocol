@@ -13,11 +13,11 @@
   "contracts": {
     "token": {
       "address": "12h59VFjudRFPi82FG7GMbktF8B9MyUqsx",
-      "txId": "0x12204c674eeb992fb788eddcc90487e598d4ca12d952cc7813bc6cbf91c5168bc246",
-      "block": "41533989",
-      "wasmSha256": "7c7c0ccc62679d56c3e1702caa32ffcdfe63d33ed871c9a652aae7fcbcf7a249",
-      "abiSha256": "cb49f6e77392d1a88078a1f2cf76a223aece58fdfde58c0db5187692580c7320",
-      "rcUsed": "10040062847"
+      "txId": "0x12202d3d1d1a5701bb60d58743b938af36f89bfe0563a1ed7b5a15200c96192ab0a7",
+      "block": "41537369",
+      "wasmSha256": "0f69d0d6b06b00f9d4bd76adc30b8794805c987a0c28b579b1c59718a66aa5ce",
+      "abiSha256": "e4d53ce5305c4642d09a1968411e62ba1669ff8fcf49208a2c889af3f316521f",
+      "rcUsed": "3170475369"
     },
     "identity": {
       "address": "14Cd94zpxDJdozDhRR6h7aoPyjmDSEbV7y",
@@ -85,5 +85,6 @@
   "sponsors": [
     "https://sponsor.opensocial.online"
   ],
-  "appreciation": true
+  "appreciation": true,
+  "memberships": true
 }
