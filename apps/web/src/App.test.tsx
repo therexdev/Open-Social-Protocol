@@ -218,6 +218,10 @@ describe("App", () => {
     expect(container.textContent).not.toContain("Welcome to Open Social");
     expect(container.textContent).toContain("Protocol contracts are not deployed on harbinger yet");
     expect(container.querySelector("nav[aria-label='Primary']")).not.toBeNull();
+    expect(container.querySelector(".mobile-brand")?.textContent).toBe("Open Social");
+    expect(container.querySelector(".mobile-brand .brand-light")?.textContent).toBe(" Social");
+    expect(container.querySelectorAll(".topbar .feed-switch")).toHaveLength(1);
+    expect(container.querySelector(".mobile-more")?.closest(".topbar")).not.toBeNull();
   });
 
   it("renders settings without an account and the unlock screen when locked", async () => {
