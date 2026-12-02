@@ -4,10 +4,11 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { toBase64url } from "@osp/sdk";
 import { useSettings } from "../../stores/settings";
 import { ReactionPicker } from "./ReactionPicker";
-const h = vi.hoisted(() => ({ react: vi.fn(), tip: vi.fn(), balance: vi.fn(), paid: vi.fn(), free: vi.fn(), store: vi.fn() }));
+import { OsatEarned } from "../tipping/OsatEarned";
+const h = vi.hoisted(() => ({ react: vi.fn(), tip: vi.fn(), balance: vi.fn(), earnings: vi.fn(), paid: vi.fn(), free: vi.fn(), store: vi.fn() }));
 vi.mock("../session", () => ({
   useMe: () => ({ account: "alice" }), useCanAct: () => ({ ok: true }), useSession: () => ({ identity: { account: "alice" } }),
-  useSubmitContext: () => ({ signer: { getAddress: () => "alice" }, client: { deployment: { appreciation: true, contracts: { token: { address: "osat" } } }, reads: { token: { get_appreciation_balance: h.balance } }, ops: { publications: { react: h.react }, token: { tip_reaction: h.tip } } } }),
+  useSubmitContext: () => ({ signer: { getAddress: () => "alice" }, client: { deployment: { appreciation: true, contracts: { token: { address: "osat" } } }, reads: { token: { get_appreciation_balance: h.balance, get_appreciation_earnings: h.earnings } }, ops: { publications: { react: h.react }, token: { tip_reaction: h.tip } } } }),
 }));
 vi.mock("../wallet/walletService", () => ({ walletTransferStore: h.store, sendReactionAppreciation: h.paid }));
 vi.mock("../../tx/submit", () => ({ submitAction: h.free, humanizeError: (error: Error) => error.message }));
@@ -17,6 +18,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useSettings.setState({ network: "mainnet", tipping: { "mainnet:alice": { enabled: true, amount: "0.25", allReactions: false, reactions: [1] } } });
   h.balance.mockResolvedValue({ value: "100000000" }); h.react.mockResolvedValue({ reaction: true }); h.tip.mockResolvedValue({ tip: true });
+  h.earnings.mockResolvedValue({ value: "25000000" });
   h.store.mockResolvedValue({}); h.paid.mockResolvedValue({ events: [{ name: "osp.token.appreciation_tipped", data: { total: "25000000" } }] });
   box = document.createElement("div"); document.body.append(box); root = createRoot(box);
 });
@@ -46,6 +48,23 @@ it("saves the reaction with an explanation when the balance cannot fund a tip", 
 it("never sends appreciation to the reacting account's own content", async () => {
   await render("alice"); await click("React"); await click("Love");
   expect(h.paid).not.toHaveBeenCalled(); expect(h.free).toHaveBeenCalledTimes(1);
+  expect(box.textContent).toContain("your own content is not tipped");
+});
+it("refreshes the earned total after confirmation even when the recovered receipt has no tip event", async () => {
+  h.paid.mockResolvedValue({ events: [] });
+  await act(async () => root.render(<><ReactionPicker author="bob" id={id} reactions={{ total: 0, byType: {}, viewer: [] }}/><OsatEarned postId={id}/></>));
+  await click("React"); await click("Love");
+  expect(box.textContent).toContain("Sent 0.25 OSAT");
+  expect(box.querySelector('[aria-label="Earned 0.25 OSAT"]')).not.toBeNull();
+});
+it("shows an earlier payment wait with the approved tip amount", async () => {
+  let finish!: () => void;
+  h.paid.mockImplementation((_ctx, _ops, _review, _store, progress) => {
+    progress("waiting"); return new Promise(resolve => { finish = () => resolve({ events: [] }); });
+  });
+  await render(); await click("React"); await click("Love");
+  expect(box.textContent).toContain("Waiting for earlier payment · 0.25 OSAT");
+  await act(async () => finish());
 });
 it("selects queued reactions immediately and allows reacting to another post before confirmation", async () => {
   const finish: Array<() => void> = [];

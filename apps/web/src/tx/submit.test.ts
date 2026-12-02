@@ -10,6 +10,13 @@ const me = identityFromSeed(new Uint8Array(32).fill(7));
 afterEach(() => { vi.unstubAllGlobals(); useToasts.getState().clear(); useUsagePrompt.setState({ notice: undefined, dismissed: {} }); });
 
 describe("background sharing and user transaction ordering", () => {
+  it("leaves explicit stale-nonce refusals to the owning queue without flashing a failed tip", async () => {
+    const client = new ProtocolClient({ rpc: fakeProvider(), deployment: fixtureDeployment() });
+    const operation = await client.ops.relationships.follow({ follower: me.account, target: me.account });
+    vi.spyOn(client, "submit").mockRejectedValue(new SponsorError("invalid_transaction", "invalid account nonce", { status: 400 }));
+    await expect(submitAction({ client, signer: me.signer, payment: "self-only" }, [operation], { label: "Tip", quietProgress: true, deferUnsentRetry: true })).rejects.toBeInstanceOf(SubmissionDeferredError);
+    expect(useToasts.getState().toasts).toHaveLength(0);
+  });
   it("keeps a deferred preflight quiet and never submits it", async () => {
     const provider = fakeProvider();
     const client = new ProtocolClient({ rpc: provider, deployment: fixtureDeployment() });

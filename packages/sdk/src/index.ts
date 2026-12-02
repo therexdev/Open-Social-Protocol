@@ -9,6 +9,7 @@ export * from "./client/deployments.js";
 export * from "./client/types.js";
 export * from "./client/contracts.js";
 export * from "./client/protocolClient.js";
+export { waitForInclusion } from "./client/waitForInclusion.js";
 export * from "./sponsor.js";
 export * from "./events.js";
 export * from "./manifest.js";

@@ -1,4 +1,4 @@
-import { appreciationAvailable, appreciationPurchaseOperations, assertNotReverted, decodeReceiptEvents, formatWalletAmount, randomBytes, walletBalance, walletTransferOperation, type OperationJson, type SubmitResult, type TransactionJson, type TransactionReceipt, type WalletBalance, type ProtocolClient } from "@osp/sdk";
+import { appreciationAvailable, appreciationPurchaseOperations, assertNotReverted, decodeReceiptEvents, formatWalletAmount, Provider, randomBytes, waitForInclusion, walletBalance, walletTransferOperation, type OperationJson, type SubmitResult, type TransactionJson, type TransactionReceipt, type WalletBalance, type ProtocolClient } from "@osp/sdk";
 import { create } from "zustand";
 import { humanizeError, SubmissionDeferredError, submitAction, withAccountSubmission, type SubmitContext } from "../../tx/submit";
 import { deriveAesKey, EncryptedStore } from "../../vault/encryptedStore";
@@ -98,9 +98,10 @@ async function walletConfirmation(ctx: SubmitContext, pending: PendingWalletTran
   if (await client.provider.getChainId() !== client.chainId) throw new WalletChainMismatchError("Wallet RPC chain mismatch.");
   const id = pending.transaction.id;
   if (!id) throw new Error("The saved transfer has no transaction ID.");
-  // Provider.wait checks the containing block against the canonical head chain.
+  // Match normal submissions: metadata-only canonical inclusion checks avoid
+  // koilib.wait downloading full blocks on every queued tip recovery poll.
   let included;
-  try { included = await client.provider.wait(id, "byTransactionId", 1500); }
+  try { included = client.provider instanceof Provider ? await waitForInclusion(client.provider, id, 1500) : await client.provider.wait(id, "byTransactionId", 1500); }
   catch { return undefined; }
   const blocks = await client.provider.getBlocksById([included.blockId], { returnBlock: false, returnReceipt: true });
   const receipt = blocks.block_items.find(b => b.block_id === included.blockId)?.receipt?.transaction_receipts?.find(r => r.id === id);
@@ -208,7 +209,7 @@ export function sendReactionAppreciation(ctx: SubmitContext, operations: Operati
       try {
         onProgress?.("sending");
         const result = await submitAction({ ...ctx, payment: "sponsor-only" }, planned, {
-          label: "Saving your reaction and appreciation", success: "Reaction saved and OSAT appreciation sent", waitForReceipt: true, quietProgress: true,
+          label: "Saving your reaction and appreciation", success: "Reaction saved and OSAT appreciation sent", waitForReceipt: true, quietProgress: true, deferUnsentRetry: true,
           beforeSubmit: async () => {
             if (await store.load()) throw new SubmissionDeferredError("Waiting for the previous wallet payment.");
             const fresh = await walletBalance(ctx.client, "osat", review.account, ctx.signer.getAddress());
@@ -233,6 +234,7 @@ export function sendReactionAppreciation(ctx: SubmitContext, operations: Operati
         return { ...result, ...(tipSkipped && { tipSkipped }) };
       } catch (error) {
         if (error instanceof SubmissionDeferredError) {
+          if (saved?.transaction.id) await clear(saved.transaction.id);
           onProgress?.("queued"); await nextTipCheck(); continue;
         }
         if (saved?.transaction.id && transferOutcomeUnknown(error)) {

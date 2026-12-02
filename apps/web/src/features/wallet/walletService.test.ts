@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { encode, toBase64url, ProtocolClient, identityFromSeed, TransactionOutcomeUnknownError, SponsorError, type TransactionJson } from "@osp/sdk";
 import { fakeProvider, fakeReceipt, fixtureDeployment } from "../../testing/fixtures";
-import { ActionError, submitAction, type SubmitContext } from "../../tx/submit";
+import { ActionError, SubmissionDeferredError, submitAction, type SubmitContext } from "../../tx/submit";
 import { checkWalletTransfer, sendAppreciationExchange, sendReactionAppreciation, sendWalletTransfer, useWalletActivity, walletActivityKey, type PendingWalletTransfer, type TransferStore, type WalletReview } from "./walletService";
 vi.mock("../../tx/submit", async original => ({ ...await original<typeof import("../../tx/submit")>(), submitAction: vi.fn() }));
 const me = identityFromSeed(new Uint8Array(32).fill(4)), other = identityFromSeed(new Uint8Array(32).fill(5));
@@ -242,4 +242,19 @@ it("waits and retries only a preflight pause when a different wallet payment win
   await vi.advanceTimersByTimeAsync(3000); await job;
   expect(submitAction).toHaveBeenCalledTimes(2);
   expect(store.save).toHaveBeenCalledTimes(1);
+});
+it("clears an explicitly unsent tip journal before retrying its nonce pause", async () => {
+  const operations = await tipping();
+  vi.useFakeTimers();
+  vi.mocked(submitAction).mockImplementationOnce(async (_ctx, _ops, options) => {
+    await options.beforeSubmit?.(); await options.beforeBroadcast?.(transaction);
+    throw new SubmissionDeferredError("Invalid account nonce");
+  });
+  const job = sendReactionAppreciation(ctx, operations, review, store);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(pending).toBeUndefined();
+  expect(submitAction).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(3000); await job;
+  expect(submitAction).toHaveBeenCalledTimes(2);
+  expect(pending).toBeUndefined();
 });

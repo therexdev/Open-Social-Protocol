@@ -13,6 +13,7 @@ function button(text:string){return [...box.querySelectorAll("button")].find(b=>
 it("shows the approved annual prices and totals; choosing a plan reviews before signing",async()=>{
   h.client.membershipQuote.mockResolvedValue({kind:"membership",label:"Silver · 12 months",amount:"24000000000",totalCents:6000,expiresAt:Date.now()+300000,operations:[]});h.client.pay.mockResolvedValue("Purchase confirmed.");
   await render();const plans=[...box.querySelectorAll(".membership-plan")];
+  expect(plans.map(p=>p.querySelector<HTMLImageElement>("img.verification-badge")?.getAttribute("src"))).toEqual(expect.arrayContaining([expect.stringContaining("silver.webp"),expect.stringContaining("gold.webp"),expect.stringContaining("diamond.webp")]));
   expect(plans.map(p=>p.querySelector(".membership-price")?.textContent)).toEqual(["$5.00/ month","$7.00/ month","$9.00/ month"]);
   expect(plans.map(p=>p.querySelector("p")?.textContent)).toEqual(["$60.00 paid upfront","$84.00 paid upfront","$108.00 paid upfront"]);
   expect(h.client.call).not.toHaveBeenCalled();expect(h.client.pay).not.toHaveBeenCalled();

@@ -32,6 +32,7 @@ function Picker({ id, author, reactions, disabled, onChanged }: Props) {
   const open = !!position;
   const [confirmed, setConfirmed] = useState<number>(), [error, setError] = useState("");
   const [tipProgress, setTipProgress] = useState<ReactionTipProgress>();
+  const [tipNotice, setTipNotice] = useState("");
   const choosing = useRef(false);
   const trigger = useRef<HTMLDivElement>(null), bubble = useRef<HTMLDivElement>(null), bubbleId = useId();
   const indexed = reactions.viewer?.[0] ?? 0, selected = confirmed ?? indexed;
@@ -71,14 +72,15 @@ function Picker({ id, author, reactions, disabled, onChanged }: Props) {
   const choose = async (code: number) => {
     if (!ctx || disabled || !can.ok || choosing.current) return;
     choosing.current = true;
-    setBusy(true); setPosition(undefined); setError("");
+    setBusy(true); setPosition(undefined); setError(""); setTipNotice("");
     const previous = confirmed;
     const remove = selected === code;
     setConfirmed(remove ? 0 : code);
     try {
       const actor = me?.account ?? ctx.signer.getAddress();
       const op = await ctx.client.ops.publications.react({ actor, post_id: bytesOf(id), reaction: code, remove });
-      const value = author === actor ? undefined : reactionTipAmount(preferences, code, remove);
+      const requestedTip = reactionTipAmount(preferences, code, remove);
+      const value = author === actor ? undefined : requestedTip;
       const operations = [op];
       let tipSent = false, skipped = "";
       if (value && appreciationAvailable(ctx.client)) {
@@ -92,9 +94,14 @@ function Picker({ id, author, reactions, disabled, onChanged }: Props) {
         const store = await walletTransferStore(session, ctx.client);
         const result = await sendReactionAppreciation(ctx, operations, { account: actor, to: author, amount: value!, all: false, balance: { token: "osat", address: actor, contract: ctx.client.deployment.contracts.token.address, symbol: "OSAT", decimals: 8, balance: value!, available: value!, locked: "0" } }, store, setTipProgress);
         if (result.tipSkipped) skipped = result.tipSkipped;
-        const paid = result.events.find(event => event.name === "osp.token.appreciation_tipped");
-        if (paid) window.dispatchEvent(new CustomEvent("osp:appreciation-changed", { detail: { postId: id, total: paid.data.total } }));
+        if (!result.tipSkipped) {
+          setTipNotice(`Sent ${preferences.amount} OSAT`);
+          const paid = result.events.find(event => event.name === "osp.token.appreciation_tipped");
+          const total = paid?.data.total ?? (await ctx.client.reads.token.get_appreciation_earnings({ post_id: bytesOf(id) }).catch(() => undefined))?.value;
+          if (typeof total === "string" && /^\d+$/.test(total)) window.dispatchEvent(new CustomEvent("osp:appreciation-changed", { detail: { postId: id, total } }));
+        }
       } else await submitAction(ctx, operations, { label: "Saving your reaction", success: remove ? "Reaction removed" : "Reaction saved", waitForReceipt: true, quietProgress: true });
+      if (requestedTip && author === actor) setTipNotice("Reaction saved · your own content is not tipped");
       if (skipped) setError(skipped);
       setConfirmed(remove ? 0 : code); onChanged?.();
     } catch (e) { setConfirmed(previous); setError(humanizeError(e)); }
@@ -107,7 +114,8 @@ function Picker({ id, author, reactions, disabled, onChanged }: Props) {
       disabled={!can.ok || disabled} busy={busy} onClick={() => open ? setPosition(undefined) : place()}>
       {choice ? <span aria-hidden="true">{choice.icon}</span> : <Icon name="heart" size={18}/>} {count || ""}
     </Button>
-    {busy && tipProgress && <span className="reaction-status" role="status">{tipProgress === "queued" ? "Queued" : tipProgress === "sending" ? "Sending" : "Confirming"}</span>}
+    {busy && tipProgress && <span className="reaction-status" role="status">{tipProgress === "queued" ? `Queued · ${preferences.amount} OSAT` : tipProgress === "waiting" ? `Waiting for earlier payment · ${preferences.amount} OSAT` : tipProgress === "sending" ? `Sending ${preferences.amount} OSAT` : `Confirming ${preferences.amount} OSAT`}</span>}
+    {!busy && tipNotice && <span className="reaction-status" role="status">{tipNotice}</span>}
     {position && createPortal(<div ref={bubble} style={position} id={bubbleId} className="reaction-options" role="group" aria-label="Choose a reaction">
       {choices.map(c => <button key={c.code} type="button" aria-pressed={selected === c.code}
         aria-label={selected === c.code ? `Remove ${c.label} reaction` : c.label} title={preferences.enabled && selected !== c.code && (preferences.allReactions || preferences.reactions.includes(c.code)) ? `${c.label} · send ${preferences.amount} OSAT` : c.label}
