@@ -41,3 +41,13 @@ it("discards the old account view and ignores its late response after the sessio
   await act(async () => finish({ credits: { available: "99999" } }));
   expect(box.textContent).not.toContain("99999"); expect(box.textContent).toContain("22");
 });
+
+it("keeps ordinary feed browsing offline from KAI until requested, then retains the client when its panel closes", async () => {
+  const client = { session: h.session, protocol: h.protocol, overview: vi.fn().mockResolvedValue({ credits: { available: "22" } }), close: vi.fn(), syncChats: vi.fn().mockResolvedValue(undefined) };
+  h.create.mockResolvedValue(client);
+  const render = (enabled: boolean) => root.render(<MemoryRouter><KaiProvider enabled={enabled}><Page name="Feed"/></KaiProvider></MemoryRouter>);
+  await act(async () => render(false)); expect(h.create).not.toHaveBeenCalled();
+  await act(async () => render(true)); expect(h.create).toHaveBeenCalledTimes(1);
+  await act(async () => render(false)); expect(client.close).not.toHaveBeenCalled();
+  expect(box.textContent).toContain("22");
+});

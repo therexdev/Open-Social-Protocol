@@ -1,17 +1,21 @@
-import { ShareMenu } from "./ShareMenu";
+import { ShareMenu, type ShareControl } from "./ShareMenu";
+import { PostActionMenu } from "./PostActionMenu";
+import { usePostExperience } from "./PostExperience";
+import { useCanAct } from "../session";
+const PostKaiPanel = lazy(() => import("../kai/PostKaiPanel"));
 import { QuotePreview } from "./QuotePreview";
 import { PostEditLink } from "../post/PostEditLink";
 import { PollCard } from "../polls/PollCard";
 import { OsatEarned } from "../tipping/OsatEarned";
 import { PostEconomyActions } from "../tokens/PostEconomyActions";
 /** One post in a list or on its page: author, audience, decrypted body, media, reactions. */
-import { useState } from "react";
+import { lazy, Suspense, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AUDIENCE, LIFECYCLE } from "@osp/sdk";
 import type { PostView } from "../../api/indexer";
 import { useServices } from "../../api/services";
 import { useSettings } from "../../stores/settings";
-import { ReactionPicker } from "./ReactionPicker";
+import { ReactionPicker, type ReactionControl } from "./ReactionPicker";
 import { toBase64url } from "../../util/bytes";
 import { ClipPlayer } from "../media/ClipPlayer";
 import { posterReference } from "../media/posterReference";
@@ -127,6 +131,24 @@ export function OpenedPostCard({ post, onChanged, expanded = false, content }: P
   const muted = useSettings((s) => s.muted.includes(post.author));
   const [showMuted, setShowMuted] = useState(false);
   const deleted = post.state === LIFECYCLE.DELETED;
+  const experience = usePostExperience(), can = useCanAct(), instance = useId();
+  const reaction = useRef<ReactionControl>(null), share = useRef<ShareControl>(null), body = useRef<HTMLDivElement>(null);
+  const returnPosition = useRef<{ windowY: number; scroll?: HTMLElement; scrollTop?: number }>(undefined);
+  const kaiOpen = experience?.assistantId === instance;
+  const readable = content?.status === "plain" || content?.status === "decrypted";
+  const ask = () => {
+    if (!readable) return;
+    const scroll = body.current?.closest<HTMLElement>(".conversation-scroll") ?? undefined;
+    returnPosition.current = { windowY: window.scrollY, scroll, scrollTop: scroll?.scrollTop };
+    body.current?.querySelectorAll<HTMLMediaElement>("video,audio").forEach(media => media.pause());
+    experience?.openAssistant(instance);
+  };
+  const closeAssistant = () => {
+    experience?.closeAssistant();
+    const previous = returnPosition.current;
+    requestAnimationFrame(() => { if (previous?.scroll) previous.scroll.scrollTop = previous.scrollTop ?? 0; else if (previous) window.scrollTo({ top: previous.windowY, behavior: "instant" }); body.current?.closest("article")?.querySelector<HTMLButtonElement>('[aria-label="Ask KAI about this post"]')?.focus({ preventScroll: true }); });
+  };
+  const canQuote = post.state === LIFECYCLE.ACTIVE && post.audience === AUDIENCE.EVERYONE && !post.collectionId && content?.status === "plain";
 
   if (muted && !showMuted) {
     return (
@@ -142,12 +164,13 @@ export function OpenedPostCard({ post, onChanged, expanded = false, content }: P
   }
 
   return (
-    <article className={`post post-${audience === AUDIENCE.EVERYONE ? "public" : "friends"}`} aria-label={`Post by ${name}`}>
+    <article className={`post post-${audience === AUDIENCE.EVERYONE ? "public" : "friends"}${kaiOpen ? " is-assistant" : ""}`} aria-label={`Post by ${name}`}>
       <header className="post-header">
         <Avatar account={post.author} name={name}/>
         <div className="post-heading"><AccountLink account={post.author} name={name} className="post-author"/><span className="post-meta"><Link className="post-permalink" to={`/post/${post.postId}`} aria-label={`Open post from ${formatDateTime(post.createdAt)}`}><time dateTime={new Date(Number(post.createdAt) || 0).toISOString()} title={formatDateTime(post.createdAt)}>{timeAgo(post.createdAt)}</time></Link>{post.versionNumber > 1 && !deleted && <> · <Link to={`/post/${post.postId}?history=1`}>Edited</Link></>}{!expanded && <PostEditLink post={post} />}</span></div>
         <span className={`chip chip-${audience === AUDIENCE.EVERYONE ? "public" : "friends"}`}><Icon name={audience === AUDIENCE.EVERYONE ? "globe" : "lock"} size={13}/>{audience === AUDIENCE.EVERYONE ? "Public" : audienceLabel(audience)}</span>
       </header>
+      <div ref={body} className="post-content" hidden={kaiOpen}>
       {post.labels.length > 0 && (
         <div className="labels" aria-label="Community labels">
           {post.labels.map((label, i) => (
@@ -165,13 +188,24 @@ export function OpenedPostCard({ post, onChanged, expanded = false, content }: P
       {post.poll && post.state === LIFECYCLE.ACTIVE ? <><PollCard post={post} onChanged={onChanged}/>{(content?.status === "plain" || content?.status === "decrypted") && <MediaList content={content.content}/>}</> : <PostBody content={content} expanded={expanded} />}
       {post.quotePostId && post.quoteVersion && (content?.status === "plain" || content?.status === "decrypted") && <QuotePreview quote={{ postId: post.quotePostId, version: post.quoteVersion }}/>}
       {post.promoted && <p className="promotion-label"><Icon name="spark" size={14}/> Promoted · paid for by the author</p>}
+      </div>
+      {kaiOpen && readable && <Suspense fallback={<p role="status">Opening KAI…</p>}><PostKaiPanel key={post.contentHash} post={post} content={content.content} name={name} onClose={closeAssistant}/></Suspense>}
       <footer className="post-footer">
         <PostEconomyActions post={post} onChanged={onChanged}>
-          <ReactionPicker author={post.author} id={post.postId} reactions={post.reactions} disabled={deleted} onChanged={onChanged}/>
-          {expanded
+          <ReactionPicker ref={reaction} author={post.author} id={post.postId} reactions={post.reactions} disabled={deleted} onChanged={onChanged}/>
+          {experience ? <Button variant="ghost" className="engagement-icon" title="Comments" aria-label={`Comments (${post.replyCount})`} onClick={() => experience.openConversation(post, onChanged)}><Icon name="message" size={18}/>{post.replyCount || ""}</Button> : expanded
             ? <a className="btn btn-ghost engagement-icon" title="Comments" aria-label={`Comments (${post.replyCount})`} href="#post-comments"><Icon name="message" size={18}/>{post.replyCount || ""}</a>
             : <Link className="btn btn-ghost engagement-icon" title="Comments" aria-label={`Comments (${post.replyCount})`} to={`/post/${post.postId}#post-comments`}><Icon name="message" size={18}/>{post.replyCount || ""}</Link>}
-          <ShareMenu post={post} canQuote={post.state === LIFECYCLE.ACTIVE && post.audience === AUDIENCE.EVERYONE && !post.collectionId && content?.status === "plain"}/>
+          <ShareMenu ref={share} post={post} canQuote={canQuote}/>
+          {experience && <>
+            <Button variant="ghost" className="engagement-icon post-ask-kai" onClick={ask} disabled={!readable || deleted} aria-label="Ask KAI about this post"><Icon name="kai" size={18}/><span>Ask KAI</span></Button>
+            <PostActionMenu actions={[
+              { id: "appreciate", label: "Appreciate", icon: "heart", disabled: !can.ok || deleted, run: () => reaction.current?.open() },
+              { id: "reply", label: "Reply", icon: "message", run: () => experience.openConversation(post, onChanged) },
+              { id: "share", label: "Share", icon: "share", run: () => share.current?.open() },
+              { id: "kai", label: "Ask KAI", icon: "kai", disabled: !readable || deleted, run: ask },
+            ]}/>
+          </>}
           <OsatEarned postId={post.postId} amount={post.appreciationEarned}/>
         </PostEconomyActions>
         {expanded && (

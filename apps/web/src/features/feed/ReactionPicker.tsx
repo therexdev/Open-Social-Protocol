@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { appreciationAvailable, randomBytes, reactionTipAmount, REACTION } from "@osp/sdk";
 import { sendReactionAppreciation, walletTransferStore, type ReactionTipProgress } from "../wallet/walletService";
@@ -18,14 +18,15 @@ const choices = [
   { code: REACTION.SURPRISED, label: "Surprised", icon: "😮" },
 ];
 
-type Props = { author?: string; id: string; reactions: PostView["reactions"]; disabled?: boolean; onChanged?: () => void };
+export interface ReactionControl { open: () => void }
+type Props = { ref?: Ref<ReactionControl>; author?: string; id: string; reactions: PostView["reactions"]; disabled?: boolean; onChanged?: () => void };
 
 export function ReactionPicker(props: Props) {
   const me = useMe();
   return <Picker key={`${props.id}:${me?.account ?? ""}`} {...props}/>;
 }
 
-function Picker({ id, author, reactions, disabled, onChanged }: Props) {
+function Picker({ ref, id, author, reactions, disabled, onChanged }: Props) {
   const can = useCanAct(), ctx = useSubmitContext(), me = useMe(), session = useSession();
   const { preferences } = useTippingPreferences();
   const [position, setPosition] = useState<{ left: number; top: number }>(), [busy, setBusy] = useState(false);
@@ -46,6 +47,7 @@ function Picker({ id, author, reactions, disabled, onChanged }: Props) {
     setPosition({ left: Math.max(8, Math.min(window.innerWidth - width - 8, rect.left + rect.width / 2 - width / 2)),
       top: rect.top >= 56 ? rect.top - 52 : rect.bottom + 4 });
   };
+  useImperativeHandle(ref, () => ({ open: () => { if (can.ok && !disabled && !busy) place(); } }));
   useEffect(() => {
     if (!open) return;
     const menu = bubble.current;
@@ -54,7 +56,7 @@ function Picker({ id, author, reactions, disabled, onChanged }: Props) {
       if (!trigger.current?.contains(event.target as Node) && !menu?.contains(event.target as Node)) setPosition(undefined);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { setPosition(undefined); trigger.current?.querySelector("button")?.focus(); }
+      if (event.key === "Escape") { event.preventDefault(); setPosition(undefined); trigger.current?.querySelector("button")?.focus(); }
     };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
@@ -109,18 +111,18 @@ function Picker({ id, author, reactions, disabled, onChanged }: Props) {
   };
   const summary = choices.map(c => reactions.byType[String(c.code)] ? `${c.label} ${reactions.byType[String(c.code)]}` : "").filter(Boolean).join(", ");
   return <div className="reaction-picker" ref={trigger}>
-    <Button variant="ghost" className="engagement-icon" title={can.reason ?? (summary || "React")}
+    <Button variant="ghost" className={`engagement-icon${selected ? " reaction-selected" : ""}${busy ? " reaction-pending" : ""}`} title={can.reason ?? (summary || "React")}
       aria-label={choice ? `Change reaction, ${choice.label}` : "React"} aria-expanded={open} aria-controls={bubbleId}
-      disabled={!can.ok || disabled} busy={busy} onClick={() => open ? setPosition(undefined) : place()}>
-      {choice ? <span aria-hidden="true">{choice.icon}</span> : <Icon name="heart" size={18}/>} {count || ""}
+      disabled={!can.ok || disabled || busy} aria-busy={busy || undefined} onClick={() => open ? setPosition(undefined) : place()}>
+      {choice?.code === REACTION.LOVE ? <Icon name="heart" size={18} className="is-liked"/> : choice ? <span aria-hidden="true">{choice.icon}</span> : <Icon name="heart" size={18}/>} {count || ""}
     </Button>
-    {busy && tipProgress && <span className="reaction-status" role="status">{tipProgress === "queued" ? `Queued · ${preferences.amount} OSAT` : tipProgress === "waiting" ? `Waiting for earlier payment · ${preferences.amount} OSAT` : tipProgress === "sending" ? `Sending ${preferences.amount} OSAT` : `Confirming ${preferences.amount} OSAT`}</span>}
-    {!busy && tipNotice && <span className="reaction-status" role="status">{tipNotice}</span>}
+    {busy && tipProgress && <span className="reaction-status" role="status" data-tip-state={tipProgress}><Icon name={tipProgress === "queued" || tipProgress === "waiting" ? "clock" : "refresh"} size={14}/>{tipProgress === "queued" ? `Reacted · tip queued · ${preferences.amount} OSAT` : tipProgress === "waiting" ? `Waiting for earlier payment · ${preferences.amount} OSAT` : tipProgress === "sending" ? `Sending ${preferences.amount} OSAT` : `Confirming ${preferences.amount} OSAT`}</span>}
+    {!busy && tipNotice && <span className="reaction-status reaction-confirmed" role="status"><Icon name="check" size={14}/>{tipNotice}</span>}
     {position && createPortal(<div ref={bubble} style={position} id={bubbleId} className="reaction-options" role="group" aria-label="Choose a reaction">
       {choices.map(c => <button key={c.code} type="button" aria-pressed={selected === c.code}
         aria-label={selected === c.code ? `Remove ${c.label} reaction` : c.label} title={preferences.enabled && selected !== c.code && (preferences.allReactions || preferences.reactions.includes(c.code)) ? `${c.label} · send ${preferences.amount} OSAT` : c.label}
         onClick={() => void choose(c.code)}>{c.icon}</button>)}
-    </div>, document.body)}
+    </div>, trigger.current?.closest("dialog[open]") ?? document.body)}
     {error && <span className="reaction-error" role="alert">{error}</span>}
   </div>;
 }

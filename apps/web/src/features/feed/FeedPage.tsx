@@ -12,6 +12,7 @@ import { PendingPosts } from "../composer/PendingPosts";
 import { PromotedFeed } from "../tokens/PromotedFeed";
 import { QuickComposer } from "../../components/QuickComposer";
 import { useProfileName } from "../profile/useProfileName";
+import { FeedViewControl, loadFeedView, type FeedView } from "./FeedViewControl";
 import { FeedLoadMore } from "./FeedLoadMore";
 
 type Tab = "public" | "friends";
@@ -119,6 +120,8 @@ function FeedPanel({ scope, viewer, active }: { scope: Tab; viewer: string | und
 }
 
 export function FeedPage() {
+  const [view, setView] = useState<FeedView>(loadFeedView);
+  const changeView = (next: FeedView) => { setView(next); try { localStorage.setItem("osp.feed.view", next); } catch { /* preference remains active for this visit */ } };
   const account = useVault(s => s.account);
   const status = useVault(s => s.status);
   const viewer = status === "unlocked" ? account : undefined;
@@ -131,8 +134,8 @@ export function FeedPage() {
   const [direction, setDirection] = useState(1);
   const changeTab = (next: Tab) => { setDirection(options.indexOf(next) > options.indexOf(tab) ? 1 : -1); setParams(next === "public" ? {} : { feed: next }, { replace: true }); };
   const swipe = useSwipeTabs(direction => { const next = options[options.indexOf(tab) + direction]; if (next) changeTab(next); });
-  return <div className="page feed-page">
-    <h1 className="visually-hidden">Feed</h1>
+  return <div className={`page feed-page feed-view-${view}`}>
+    <div className="feed-heading"><div><h1>Your feed</h1><p>{tab === "friends" ? "A little closer to your people." : "Good things happen when we connect."}</p></div><FeedViewControl view={view} onChange={changeView}/></div>
     <Link to={tab === "friends" ? "/compose?audience=friends" : "/compose"} className="btn btn-primary mobile-compose" aria-label="New post"><Icon name="plus"/></Link>
     <QuickComposer account={account} name={name} audience={tab === "friends" ? "friends" : "public"}/>
     <div className="feed-panels" style={{ "--feed-enter": `${direction * 12}px` } as CSSProperties} {...swipe} key={viewer ?? "locked"}>
