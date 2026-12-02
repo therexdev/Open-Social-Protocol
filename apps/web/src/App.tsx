@@ -96,7 +96,7 @@ function OwnProfile() {
 export function AppRoutes() {
   return (
     <Routes>
-      <Route element={<RequireAccount><KaiProvider><Outlet/></KaiProvider></RequireAccount>}>
+      <Route element={<RequireAccount><Outlet/></RequireAccount>}>
         <Route path="/kai" element={<KaiPage/>}/>
         <Route path="/account" element={<AccountPage/>}/>
       </Route>
@@ -245,9 +245,9 @@ export function App({ vault = defaultVault, settings, services }: AppProps) {
           <PrivateMessagingProvider>
             <AccountEffects />
             <MusicDeliverySync />
-            <Layout>
-              <AppRoutes />
-            </Layout>
+            <PostExperienceProvider>
+              <Layout><AppRoutes /></Layout>
+            </PostExperienceProvider>
           </PrivateMessagingProvider>
         </PublishingProvider>
       </ServicesProvider>
@@ -257,4 +257,4 @@ export function App({ vault = defaultVault, settings, services }: AppProps) {
 import { KaiPage } from "./features/kai/KaiPage";
 import "./features/kai/kai.css";
 import { AccountPage } from "./features/kai/AccountPage";
-import { KaiProvider } from "./features/kai/useKai";
+import { PostExperienceProvider } from "./features/feed/PostExperience";

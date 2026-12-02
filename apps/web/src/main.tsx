@@ -6,6 +6,7 @@ import { App } from "./App";
 import { startAutoLock, useVault } from "./vault/store";
 import { startSettingsSync, useSettings } from "./stores/settings";
 import "./styles.css";
+import "./glass.css";
 
 startAutoLock(useVault);
 startSettingsSync(useSettings);

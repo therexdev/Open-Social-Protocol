@@ -1,5 +1,5 @@
 import { copyText } from "../../util/clipboard";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import type { PostView } from "../../api/indexer";
@@ -11,7 +11,8 @@ export function postPermalink(postId: string): string {
 }
 
 /** Copying a link is available to guests and for private posts; access stays unchanged. */
-export function ShareMenu({ post, canQuote }: { post: PostView; canQuote: boolean }) {
+export interface ShareControl { open: () => void }
+export function ShareMenu({ ref, post, canQuote }: { ref?: Ref<ShareControl>; post: PostView; canQuote: boolean }) {
   const [position, setPosition] = useState<{ left: number; top: number }>();
   const [message, setMessage] = useState("");
   const trigger = useRef<HTMLDivElement>(null), menu = useRef<HTMLDivElement>(null), id = useId();
@@ -20,6 +21,7 @@ export function ShareMenu({ post, canQuote }: { post: PostView; canQuote: boolea
     const rect = trigger.current?.getBoundingClientRect();
     if (rect) setPosition({ left: Math.max(8, Math.min(window.innerWidth - 248, rect.left)), top: rect.bottom + 138 < window.innerHeight ? rect.bottom + 6 : Math.max(8, rect.top - 132) });
   };
+  useImperativeHandle(ref, () => ({ open: () => { setMessage(""); place(); } }));
   useEffect(() => {
     if (!position) return;
     menu.current?.querySelector<HTMLElement>('a, button')?.focus();
@@ -52,7 +54,7 @@ export function ShareMenu({ post, canQuote }: { post: PostView; canQuote: boolea
       <button type="button" onClick={() => {
         void copyText(postPermalink(post.postId)).then(() => { setMessage("Link copied"); close(); }, () => { setMessage("Could not copy the link. Open the post and copy its address."); close(); });
       }}><Icon name="link" size={18}/>Copy Link</button>
-    </div>, document.body)}
+    </div>, trigger.current?.closest("dialog[open]") ?? document.body)}
     <span className="share-status" role="status">{message}</span>
   </div>;
 }

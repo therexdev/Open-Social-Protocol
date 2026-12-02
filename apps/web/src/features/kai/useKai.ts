@@ -4,17 +4,21 @@ import { useServices } from "../../api/services";
 import { useSession } from "../session";
 import { KaiClient, type KaiOverview } from "./client";
 
-function useKaiState() {
+function useKaiState(enabled: boolean) {
+  // Start only when KAI is requested, then retain one client through browsing and pending replies.
+  const started = useRef(enabled);
+  if (enabled) started.current = true;
+  const activeSession = started.current;
   const session=useSession(), {protocol}=useServices();
   const location=useLocation(),active=useRef<KaiClient>(undefined),readAt=useRef(0);
   const [client,setClient]=useState<KaiClient>(),[overview,setOverview]=useState<KaiOverview>(),[error,setError]=useState(""),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[version,setVersion]=useState(0);
   const redraw=useCallback(()=>setVersion(v=>v+1),[]);
   useEffect(()=>{
     let disposed=false, created:KaiClient|undefined;setClient(undefined);setOverview(undefined);setLoading(true);setRefreshing(false);setError("");readAt.current=0;
-    if(!session || !protocol){setLoading(false);return;}
+    if(!activeSession || !session || !protocol){setLoading(false);return;}
     void KaiClient.create(session,protocol).then(async c=>{created=c;if(disposed){c.close();return;}active.current=c;c.onHistoryChange=redraw;setClient(c);try{const view=await c.overview();if(!disposed){setOverview(view);readAt.current=Date.now();void c.syncChats();}}catch(e){if(!disposed)setError((e as Error).message);}finally{if(!disposed)setLoading(false);}}).catch(e=>{if(!disposed){setError(e.message);setLoading(false);}});
     return()=>{disposed=true;active.current=undefined;created?.close();};
-  },[session,protocol,redraw]);
+  },[session,protocol,redraw,activeSession]);
   const refresh=useCallback(async()=>{
     if(!client || active.current!==client)return;setError("");setRefreshing(true);
     try{const view=await client.overview();if(active.current===client){setOverview(view);readAt.current=Date.now();redraw();}}
@@ -39,8 +43,8 @@ function useKaiState() {
 
 const Context=createContext<ReturnType<typeof useKaiState>|undefined>(undefined);
 /** One unlocked KAI session serves both routes, including an in-flight load. */
-export function KaiProvider({children}:{children:ReactNode}) {
-  return createElement(Context.Provider,{value:useKaiState()},children);
+export function KaiProvider({children,enabled=true}:{children:ReactNode;enabled?:boolean}) {
+  return createElement(Context.Provider,{value:useKaiState(enabled)},children);
 }
 export function useKai() {
   const value=useContext(Context);if(!value)throw new Error("KaiProvider is missing");return value;

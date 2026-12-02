@@ -63,7 +63,7 @@ const primary = [
 ] as const;
 const secondary = [
   { to: "/kai", label: "KAI", icon: "kai" },
-  { to: "/account", label: "Account & membership", icon: "profile" },
+  { to: "/account", label: "Membership & credits", icon: "profile" },
   { to: "/groups", label: "Groups", icon: "people" },
   { to: "/notifications", label: "Activity", icon: "bell" },
   { to: "/tokens", label: "Tokens", icon: "token" },
@@ -118,14 +118,15 @@ export function Layout({ children }: { children: ReactNode }) {
   return <div className={`app${fullWidth ? " app-wide" : ""}${location.pathname === "/compose" ? " app-composing" : ""}${location.pathname === "/kai" ? " app-kai" : ""}`}>
     <a className="skip-link" href="#main">Skip to content</a>
     <aside className="sidebar">
-      <Link to="/" className="brand" aria-label={`${APP_NAME} home`}><span>Open<span className="brand-light"> Social</span></span></Link>
-      <nav className="desktop-nav" aria-label="Primary">{[primary[0], secondary.find(item=>item.to==="/groups")!, ...primary.slice(1), secondary.find(item=>item.to==="/kai")!].map(item => navItem(item))}</nav>
+      <Link to="/" className="brand" aria-label={`${APP_NAME} home`}><span>open social</span></Link>
+      <nav className="desktop-nav" aria-label="Primary">{[primary[0], secondary.find(item=>item.to==="/groups")!, primary[2], secondary[0], primary[3], primary[4], secondary.find(item=>item.to==="/wallet")!, secondary[1]].map(item => navItem(item))}</nav>
       <div className="sidebar-bottom">{navItem(secondary.find(item=>item.to==="/settings")!)}<button className="nav-item" onClick={() => setMenuOpen(true)}><Icon name="more" size={22}/>More</button><Link className="btn btn-primary create-post" to="/compose"><Icon name="plus" size={19}/>Create a post</Link>{account && <div className="sidebar-profile"><Avatar account={account} name={name}/><Link to="/account"><strong>{name}</strong><small>Your account</small></Link></div>}</div>
     </aside>
     <div className="app-workspace">
       <header className="topbar">
-        <Link to="/" className="brand mobile-brand" aria-label="Open Social home"><span>Open<span className="brand-light"> Social</span></span></Link>
+        <Link to="/" className="brand mobile-brand" aria-label="Open Social home"><span>open social</span></Link>
         {location.pathname === "/kai" && <Link to="/kai" className="kai-mobile-brand" aria-label="KAI"><Icon name="kai" size={25}/><strong>KAI</strong></Link>}
+        <strong className="workspace-title">{location.pathname === "/" ? "Your feed" : [...primary, ...secondary].find(item => item.to === location.pathname)?.label ?? "Open Social"}</strong>
         <form className="header-search" role="search" onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); navigate(`/people?q=${encodeURIComponent(String(data.get("q") ?? ""))}`); }}><Icon name="search"/><input name="q" aria-label="Find people by nickname" placeholder="Find your people…" maxLength={64}/><button type="submit" aria-label="Search people"><Icon name="arrow" size={18}/></button></form>
         <div className="topbar-actions">{status === "empty" && <Link className="btn btn-primary guest-join" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}>Join Open Social</Link>}{status === "locked" && <Link className="btn btn-ghost header-unlock" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}>Unlock</Link>}<HeaderOsat/>{location.pathname === "/kai" && <Link className="btn btn-ghost kai-mobile-membership" to="/account">Credits & membership</Link>}{location.pathname === "/" && <FeedSwitch/>}<Link className="icon-button notification-link" to="/notifications" aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}><Icon name="bell"/>{unread > 0 && <span className="notification-count" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}</Link>{account && <span className="header-avatar"><Avatar account={account} name={name}/></span>}</div>
       </header>

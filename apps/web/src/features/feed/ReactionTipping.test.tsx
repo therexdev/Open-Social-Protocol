@@ -76,16 +76,32 @@ it("selects queued reactions immediately and allows reacting to another post bef
   await act(async () => root.render(<><ReactionPicker author="bob" id={id} reactions={{ total: 0, byType: {}, viewer: [] }}/><ReactionPicker author="bob" id={second} reactions={{ total: 0, byType: {}, viewer: [] }}/></>));
   await click("React"); await click("Love");
   expect(box.querySelector('button[aria-label="Change reaction, Love"]')).not.toBeNull();
-  expect(box.textContent).toContain("Queued");
+  expect(box.textContent).toContain("tip queued");
   await click("React"); await click("Love");
   expect(h.paid).toHaveBeenCalledTimes(2);
   expect(box.querySelectorAll('button[aria-label="Change reaction, Love"]')).toHaveLength(2);
   await act(async () => { finish.forEach(resolve => resolve()); });
-  expect(box.textContent).not.toContain("Queued");
+  expect(box.textContent).not.toContain("tip queued");
 });
 it("rolls back the optimistic reaction if the network definitely rejects it", async () => {
   h.paid.mockRejectedValue(new Error("Content unavailable"));
   await render(); await click("React"); await click("Love");
   expect(box.querySelector('button[aria-label="React"]')).not.toBeNull();
   expect(box.textContent).toContain("Content unavailable");
+});
+
+it("leaves earnings unchanged while appreciation is queued and updates only from a confirmed receipt", async () => {
+  let confirm!: () => void;
+  h.paid.mockImplementation((_ctx, _ops, _review, _store, progress) => {
+    progress("queued");
+    return new Promise(resolve => { confirm = () => resolve({ events: [{ name: "osp.token.appreciation_tipped", data: { total: "75000000" } }] }); });
+  });
+  await act(async () => root.render(<><ReactionPicker author="bob" id={id} reactions={{ total: 0, byType: {}, viewer: [] }}/><OsatEarned postId={id} amount="50000000"/></>));
+  await click("React"); await click("Love");
+  expect(box.textContent).toContain("tip queued");
+  expect(box.querySelector('[aria-label="Earned 0.5 OSAT"]')).not.toBeNull();
+  expect(box.textContent).not.toContain("Sent 0.25 OSAT");
+  await act(async () => confirm());
+  expect(box.querySelector('[aria-label="Earned 0.75 OSAT"]')).not.toBeNull();
+  expect(box.textContent).toContain("Sent 0.25 OSAT");
 });

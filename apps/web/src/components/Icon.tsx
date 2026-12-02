@@ -49,6 +49,7 @@ const paths = {
   spark: "m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z",
   edit: "m16 3 5 5-12 12-6 1 1-6zM14 5l5 5",
   check: "m5 12 4 4L19 6",
+  clock: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2",
 } as const;
 export type IconName = keyof typeof paths;
 export function Icon({ name, size = 20, className = "" }: { name: IconName; size?: number; className?: string }) {
