@@ -67,6 +67,8 @@ export interface DraftRecord {
   /** `submitting`: persisted before signing; a reload mid-submit leaves it for reconciliation. */
   state: "draft" | "queued" | "submitting" | "published" | "failed" | "unknown";
   lastError?: string;
+  /** Only unsent, explicitly rejected attempts may be retried automatically. */
+  retryAt?: number;
 }
 
 export interface DraftsFile {

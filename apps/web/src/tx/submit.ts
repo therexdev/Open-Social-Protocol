@@ -9,6 +9,7 @@ import { useToasts } from "../stores/toasts";
 import { errorMessage } from "../util/format";
 import { presentUsageLimit, usageLimitKind, usageLimitMessage } from "./usageLimit";
 import { prepareHostedContent } from "../api/contentStorage";
+import { rpcRetryAt } from "../api/rpcProvider";
 
 export interface SubmitContext {
   client: ProtocolClient;
@@ -29,6 +30,8 @@ export interface SubmitOptions {
   beforeSubmit?: () => Promise<void>;
   /** The surrounding UI owns progress; keep routine confirmation out of its way. */
   quietProgress?: boolean;
+  /** The owning queue retries definite unsent pauses without flashing a failure. */
+  deferUnsentRetry?: boolean;
 }
 
 // Background key sharing and user actions use the same account nonce. Serialize submissions
@@ -66,6 +69,13 @@ export class ActionError extends Error {
  * rescheduling; it must not be presented as a failed payment. */
 export class SubmissionDeferredError extends Error {
   override name = "SubmissionDeferredError";
+}
+
+export function unsentRetryAt(error: unknown): number | undefined {
+  const cause = error instanceof ActionError ? error.cause : error;
+  if (cause instanceof Error && /TransactionOutcomeUnknownError|TransactionRevertedError/.test(cause.name)) return;
+  if (cause instanceof SponsorError && cause.category === "invalid_transaction" && cause.status === 400 && /invalid account nonce/i.test(cause.message)) return Date.now() + 3000;
+  return rpcRetryAt(error);
 }
 
 export function sponsorWording(error: SponsorError): string {
@@ -183,6 +193,10 @@ export async function submitAction(ctx: SubmitContext, operations: OperationJson
       const message = "The action was submitted, but confirmation is still pending. Refresh its status before retrying; it may already have succeeded.";
       report({ kind: "info", title: "Still saving", message: "Confirmation is taking longer. Check its status before trying again.", sticky: false, details: [errorMessage(error)] });
       throw new ActionError(message, error);
+    }
+    if (options.deferUnsentRetry && unsentRetryAt(error)) {
+      if (id) toasts.dismiss(id);
+      throw new SubmissionDeferredError(humanizeError(error));
     }
     presentUsageLimit(error, ctx, options.quietProgress);
     if (error instanceof Error && error.name === "TransactionRevertedError") {

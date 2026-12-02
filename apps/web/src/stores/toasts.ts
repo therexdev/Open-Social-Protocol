@@ -32,7 +32,7 @@ export const useToasts = create<ToastState>()((set) => ({
     return id;
   },
   update(id, patch) {
-    set((state) => ({ toasts: state.toasts.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
+    set((state) => ({ toasts: state.toasts.map((t) => (t.id === id ? { ...t, ...patch, createdAt: Date.now() } : t)) }));
   },
   dismiss(id) {
     set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));

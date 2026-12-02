@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { activeMembership, MEMBERSHIP_PLANS, type ProtocolClient, type MembershipPurchase } from "@osp/sdk";
+import { MembershipBadge } from "./MembershipBadge";
 export const VerificationContext=createContext<ProtocolClient|undefined>(undefined);
 
 const cache=new WeakMap<ProtocolClient,Map<string,{at:number;value:Promise<MembershipPurchase[]>}>>();
@@ -21,5 +22,5 @@ export function VerificationBadge({account}:{account:string}) {
     };void refresh();return()=>{disposed=true;clearTimeout(timer);};
   },[client,account]);
   const plan=MEMBERSHIP_PLANS.find(p=>p.tier===tier);
-  return plan?<span className={`verification-badge verification-${plan.name.toLowerCase()}`} role="img" aria-label={`${plan.name} membership`} title={`${plan.name} paid membership`}>✓</span>:null;
+  return plan?<MembershipBadge name={plan.name}/>:null;
 }

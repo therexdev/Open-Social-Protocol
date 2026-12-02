@@ -3,9 +3,9 @@ import { useServices } from "../../api/services";
 import { chainKeyVerifier } from "../../api/keyProvenance";
 import { useVaultStore, useVault } from "../../vault/context";
 import type { DraftRecord } from "../../vault/store";
-import { listDrafts, saveDraft, subscribeDrafts } from "./drafts";
-import { publicationRunning, publicationScope, startPublication } from "./backgroundPublishing";
-import { reconcileDraft, type PublishDeps, type PublishRequest, type PublishProgress } from "./publishDraft";
+import { listDrafts, subscribeDrafts } from "./drafts";
+import { checkPublications, publicationScope, startPublication } from "./backgroundPublishing";
+import { type PublishDeps, type PublishRequest, type PublishProgress } from "./publishDraft";
 
 interface Publishing {
   ready: boolean;
@@ -48,16 +48,7 @@ export function PublishingProvider({ children }: { children: ReactNode }) {
     if (!deps || checking.current) return;
     checking.current = true;
     try {
-      const scope = publicationScope(deps.protocol);
-      for (const draft of await listDrafts(deps.session)) {
-        deps.assertActive?.();
-        if (draft.scope !== scope || publicationRunning(deps, draft.id)) continue;
-        if (draft.state === "queued") { await startPublication(deps, { draft }); continue; }
-        if (draft.state !== "submitting" && draft.state !== "unknown") continue;
-        if (!(await reconcileDraft(deps, draft)) && draft.state === "submitting") {
-          await saveDraft(deps.session, { ...draft, state: "unknown", lastError: "Confirmation is taking longer. Checking automatically; your post is saved." });
-        }
-      }
+      await checkPublications(deps);
     } catch { /* Offline or locked: preserve the encrypted draft and check again later. */ }
     finally { checking.current = false; await reload(); }
   }, [deps, reload]);

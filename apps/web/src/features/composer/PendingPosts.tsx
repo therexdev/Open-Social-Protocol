@@ -27,7 +27,7 @@ function PendingPost({ draft }: { draft: DraftRecord }) {
     <header className="post-header">
       <Avatar account={draft.account} name={name}/>
       <div className="post-heading"><AccountLink account={draft.account} name={name} className="post-author"/>
-        <span className="post-meta pending-status" role="status">{active && <span className="spinner" aria-hidden="true"/>}{failed ? "Not sent · saved on this device" : unknown ? "Still confirming · saved on this device" : draft.state === "published" ? "Published · updating your feed" : progress?.stage === "uploading" ? `Uploading · ${percent}%` : progress?.stage === "publishing" ? "Publishing post…" : draft.state === "queued" && !progress ? "Queued for upload…" : "Preparing post…"}</span>
+        <span className="post-meta pending-status" role="status">{active && <span className="spinner" aria-hidden="true"/>}{failed ? "Not sent · saved on this device" : unknown ? "Still confirming · saved on this device" : draft.state === "published" ? "Published · updating your feed" : progress?.stage === "uploading" ? `Uploading · ${percent}%` : progress?.stage === "publishing" ? "Publishing post…" : draft.state === "queued" && !progress ? draft.lastError ? "Waiting to send…" : "Queued to send…" : "Preparing post…"}</span>
       </div>
       <span className={`chip chip-${draft.audience === AUDIENCE.EVERYONE ? "public" : "friends"}`}><Icon name={draft.audience === AUDIENCE.EVERYONE ? "globe" : "lock"} size={13}/>{audienceLabel(draft.audience)}</span>
     </header>
@@ -42,6 +42,7 @@ function PendingPost({ draft }: { draft: DraftRecord }) {
       {draft.media?.map((m,i) => (m.url.startsWith("osp-clip://") || m.url.startsWith("osp-file:")) ? <p key={m.url} className="hint"><Icon name={m.mime.startsWith("video/") ? "camera" : "mic"}/> {m.mime.startsWith("video/") ? "Video" : "Audio recording"} · {(m.size / 1024).toFixed(0)} KiB</p> : (m.url.startsWith("ipfs://") || m.url.startsWith("osp-photo://")) ? <MediaPhoto key={`${m.url}:${i}`} location={m.url} hash={m.contentHash} mime={m.mime} alt={m.altText} encryption={m.encryption}/> : <p key={`${m.url}:${i}`}><a href={m.url} target="_blank" rel="noreferrer noopener">{m.altText || m.url}</a></p>)}
     </div>
     {draft.quote && <QuotePreview quote={draft.quote}/>}
+    {draft.state === "queued" && draft.lastError && <footer className="pending-actions" role="status"><p>{draft.lastError}</p><Link to="/compose">View posting queue</Link></footer>}
     {(failed || unknown) && <footer className="pending-actions">
       <p>{localError || (failed ? draft.lastError : "You can keep browsing. We’re checking whether your post was published.")}</p>
       <div className="row">

@@ -23,3 +23,12 @@ it("shows a spinner, confirmed percentage and remaining bytes, then stops spinni
   await show(draft); expect(box.textContent).toContain("Publishing post"); expect(box.textContent).toContain("Upload complete");
   await show({ ...draft, state: "failed", lastError: "Offline" }); expect(box.querySelector(".spinner")).toBeNull(); expect(box.querySelector("progress")).toBeNull(); expect(box.textContent).toContain("Try again");
 });
+it("explains a blocked comment and links to the earlier post instead of claiming an upload", async () => {
+  box = document.createElement("div"); root = createRoot(box); mocks.progress = {};
+  const draft = { id: "waiting", account: "author", state: "queued", text: "comment", audience: 0,
+    lastError: "Waiting for an earlier post to confirm. Check the posting queue for its status." } as DraftRecord;
+  await act(async () => root.render(<MemoryRouter><PendingPosts posts={[draft]} indexed={[]}/></MemoryRouter>));
+  expect(box.textContent).toContain("Waiting to send"); expect(box.textContent).toContain(draft.lastError);
+  expect(box.textContent).not.toContain("upload");
+  expect(box.querySelector('a[href="/compose"]')?.textContent).toBe("View posting queue");
+});

@@ -3,7 +3,7 @@ import { archivePhoto } from "./archivePhoto";
 import { usesExternalMedia } from "../../api/mediaStorage";
 import { uploadPostText } from "../../api/postText";
 /** Publication transport; UI may wait for it or run it in the background. */
-import { AUDIENCE, LIFECYCLE, MUSIC_CHUNK_BYTES, requirePhotoLibrary, type ProtocolClient } from "@osp/sdk";
+import { AUDIENCE, LIFECYCLE, MUSIC_CHUNK_BYTES, Provider, requirePhotoLibrary, waitForInclusion, type ProtocolClient } from "@osp/sdk";
 import type { KeyVerifier } from "../../api/keystore";
 import type { PaymentPreference } from "../../stores/settings";
 import { ActionError, submitAction, type SubmitContext, type SubmitOptions } from "../../tx/submit";
@@ -41,6 +41,7 @@ export interface PublishProgress {
   uploadedBytes: number;
   totalBytes: number;
 }
+class PublicationRejectedError extends PublishError {}
 
 export async function planDraft(deps: PublishDeps, request: PublishRequest): Promise<PublishPlan> {
   if (request.draft.audience === AUDIENCE.CUSTOM || request.draft.galleryOnly || request.draft.collectionId) await requirePhotoLibrary(deps.protocol);
@@ -94,8 +95,22 @@ async function completeDraft(deps: PublishDeps, draft: DraftRecord, outcome: Pub
 /** Read-only recovery, including edits: an uncertain outcome never resends itself. */
 export async function reconcileDraft(deps: PublishDeps, draft: DraftRecord): Promise<PublishOutcome | undefined> {
   const existing = await findExistingPost(deps.protocol, draft.account, draft.attemptId);
-  if (!existing) return undefined;
-  return completeDraft(deps, draft, { postId: toBase64url(existing), reconciled: true });
+  if (existing) return completeDraft(deps, draft, { postId: toBase64url(existing), reconciled: true });
+  const txId = draft.publication?.txId;
+  if (txId && (draft.state === "unknown" || draft.state === "submitting")) {
+    const provider = deps.protocol.provider;
+    let included;
+    try { included = provider instanceof Provider ? await waitForInclusion(provider, txId, 1500) : await provider.wait(txId, "byTransactionId", 1500); }
+    catch { return undefined; }
+    const blocks = await provider.getBlocksById([included.blockId], { returnBlock: false, returnReceipt: true });
+    const receipt = blocks.block_items.find(b => b.block_id === included.blockId)?.receipt?.transaction_receipts?.find(r => r.id === txId);
+    if (receipt?.reverted && !receipt.rpc_error) {
+      await saveDraft(deps.session, { ...draft, state: "failed", updatedAt: Date.now(), publication: { ...draft.publication!, operations: undefined },
+        lastError: "The network rejected this post. Your text is saved; review it before trying again." });
+      throw new PublicationRejectedError("The network rejected this post. Your text is saved; review it before trying again.");
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -166,6 +181,13 @@ export async function publishDraft(deps: PublishDeps, request: PublishRequest, p
       label,
       success: request.draft.edit ? "Edit saved" : request.draft.replyTo ? "Reply posted" : "Post published",
       quietProgress: deps.background,
+      deferUnsentRetry: deps.background,
+      beforeBroadcast: async transaction => {
+        deps.assertActive?.();
+        if (!transaction.id) throw new PublishError("Could not save this post's transaction ID.");
+        draft = { ...draft, publication: { ...draft.publication!, txId: transaction.id } };
+        await saveDraft(session, draft);
+      },
       beforeSubmit: async () => {
         deps.assertActive?.();
         await checkThread();
@@ -178,7 +200,10 @@ export async function publishDraft(deps: PublishDeps, request: PublishRequest, p
   } catch (error) {
     // A retry may race with the first transaction's confirmation. Reconcile its
     // original payload before reporting a duplicate-key rejection as a failure.
-    try { const existing = await reconcileDraft(deps, draft); if (existing) return existing; } catch { /* Keep the saved attempt for recovery. */ }
+    try { const existing = await reconcileDraft(deps, draft); if (existing) return existing; } catch (recoveryError) {
+      if (recoveryError instanceof PublicationRejectedError) throw recoveryError;
+      // Keep the saved attempt when its status cannot be read.
+    }
     const cause = error instanceof ActionError ? error.cause : error;
     const unknown = cause instanceof Error && cause.name === "TransactionOutcomeUnknownError";
     await saveDraft(session, {

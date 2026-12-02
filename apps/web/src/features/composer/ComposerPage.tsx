@@ -12,11 +12,14 @@ import { errorMessage } from "../../util/format";
 import { Icon } from "../../components/Icon";
 import { RichText } from "../../components/RichText";
 import { clearStagedUploads, getStagedUploads } from "./uploadSelection";
+import { usePublishing } from "./PublishingProvider";
+import { PendingPosts } from "./PendingPosts";
 
 export function ComposerPage() {
   const session = useSession();
   const navigate = useNavigate();
   const { start } = usePublish();
+  const { posts } = usePublishing();
   const [params, setParams] = useSearchParams();
   const [initialFiles] = useState(() => getStagedUploads(params.get("upload")));
   useEffect(() => { clearStagedUploads(params.get("upload")); }, [params]);
@@ -71,6 +74,9 @@ export function ComposerPage() {
           onCancel={resume ? () => { setResume(undefined); setParams({}); } : undefined}
         />
       </Card>
+      {posts.some(d => d.state === "queued" || d.state === "submitting" || d.state === "unknown") && <Card title="Posting queue">
+        <PendingPosts posts={posts.filter(d => d.state === "queued" || d.state === "submitting" || d.state === "unknown")} indexed={[]}/>
+      </Card>}
       <details className="drafts-panel"><summary><Icon name="layers" size={18}/><span>Unsent drafts</span>{drafts.length > 0 && <span className="draft-count">{drafts.length}</span>}<Icon name="down" size={15}/></summary><Card>
         {error && <Notice kind="error">{error}</Notice>}
         {drafts.length === 0 ? (

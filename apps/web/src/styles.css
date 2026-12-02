@@ -1391,7 +1391,7 @@ select, .quick-composer select, .conversation-list select, .composer-identity se
 .reaction-options button { border: 0; border-radius: 50%; background: transparent; padding: 0; width: 36px; height: 36px; cursor: pointer; font-size: 1.22rem; }
 .reaction-options button:is(:hover,:focus-visible,[aria-pressed="true"]) { background: var(--surface-2); outline: 2px solid var(--accent); }
 .reaction-error { display: block; font-size: .8rem; color: var(--danger); }
-.reaction-status { position: absolute; top: 100%; inset-inline-start: 0; white-space: nowrap; font-size: .65rem; color: var(--muted); pointer-events: none; }
+.reaction-status { display: block; max-width: min(16rem, 70vw); font-size: .8125rem; line-height: 1.35; color: var(--muted); }
 @media (max-width: 600px) {
   .engagement-row .engagement-icon { min-width: 40px; min-height: 44px; }
 }

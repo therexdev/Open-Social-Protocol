@@ -10,7 +10,8 @@ import { createVaultStore, type Session } from "../../vault/store";
 import { listDrafts, newDraft, saveDraft } from "./drafts";
 import { planDraft, publishDraft, type PublishDeps } from "./usePublish";
 
-import { startPublication, waitForPublication } from "./backgroundPublishing";
+import { checkPublications, publicationScope, startPublication, waitForPublication } from "./backgroundPublishing";
+import { RpcUnavailableError } from "../../api/rpcProvider";
 import { reconcileDraft } from "./publishDraft";
 import { submitAction } from "../../tx/submit";
 import * as clips from "../media/clipArchive";
@@ -138,6 +139,43 @@ describe("publishDraft", () => {
 
 
 describe("background publication", () => {
+  it("reconciles an earlier unknown attempt before resuming a comment in the same queue check", async () => {
+    const session = await openSession(), { protocol, indexer } = chainFor(session.identity.account);
+    const first = { ...newDraft(session.identity.account, { text: "earlier", audience: 0, mediaUrls: [] }), scope: publicationScope(protocol), state: "unknown" as const };
+    const next = { ...newDraft(session.identity.account, { text: "comment", audience: 0, mediaUrls: [] }), scope: publicationScope(protocol), state: "queued" as const };
+    await saveDraft(session, next); await saveDraft(session, first);
+    vi.spyOn(protocol.reads.publications, "get_post_by_idempotency_key").mockResolvedValueOnce({ value: { post_id: new Uint8Array(32).fill(5) } }).mockResolvedValue(undefined);
+    const deps: PublishDeps = { session, protocol, indexer, payment: "self-only", background: true };
+    await checkPublications(deps); await waitForPublication(deps, next.id);
+    expect((await listDrafts(session)).map(d => d.state)).toEqual(["published", "published"]);
+  });
+  it("keeps an unsent RPC pause queued and resumes after its backoff without another user tap", async () => {
+    const session = await openSession(), { protocol, indexer, provider } = chainFor(session.identity.account);
+    let now = Date.now(); const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      const draft = newDraft(session.identity.account, { text: "retry me", audience: 0, mediaUrls: [] });
+      const author = vi.spyOn(protocol.reads.publications, "get_author_state").mockRejectedValueOnce(new RpcUnavailableError(now + 10000));
+      const deps: PublishDeps = { session, protocol, indexer, payment: "self-only", background: true };
+      await startPublication(deps, { draft }); await waitForPublication(deps, draft.id);
+      expect((await listDrafts(session))[0]).toMatchObject({ state: "queued", retryAt: now + 10000 });
+      await checkPublications(deps); expect(author).toHaveBeenCalledTimes(1); expect(provider.sent).toHaveLength(0);
+      now += 10001;
+      await checkPublications(deps); await waitForPublication(deps, draft.id);
+      expect((await listDrafts(session))[0]?.state).toBe("published"); expect(provider.sent).toHaveLength(1);
+    } finally { clock.mockRestore(); }
+  });
+  it("releases later posts after the saved transaction is canonically rejected", async () => {
+    const session = await openSession(), { protocol, indexer, provider } = chainFor(session.identity.account);
+    const first = { ...newDraft(session.identity.account, { text: "rejected", audience: 0, mediaUrls: [] }), scope: publicationScope(protocol), state: "submitting" as const,
+      publication: { txId: "rejected-tx", postId: "saved", contentHash: "", epoch: 0, recipients: [] } };
+    const next = { ...newDraft(session.identity.account, { text: "next", audience: 0, mediaUrls: [] }), scope: publicationScope(protocol), state: "queued" as const };
+    await saveDraft(session, next); await saveDraft(session, first);
+    vi.spyOn(provider, "getBlocksById").mockResolvedValue({ block_items: [{ block_id: "block-for-rejected-tx", receipt: { transaction_receipts: [{ id: "rejected-tx", reverted: true }] } }] } as never);
+    const deps: PublishDeps = { session, protocol, indexer, payment: "self-only", background: true };
+    await checkPublications(deps); await waitForPublication(deps, next.id);
+    expect((await listDrafts(session)).find(d => d.id === first.id)?.state).toBe("failed");
+    expect((await listDrafts(session)).find(d => d.id === next.id)?.state).toBe("published");
+  });
   it("returns after encrypted saving, keeps both rapid posts, and prepares the next sequence only after the first confirms", async () => {
     const session = await openSession();
     const { protocol, indexer, state } = chainFor(session.identity.account);
