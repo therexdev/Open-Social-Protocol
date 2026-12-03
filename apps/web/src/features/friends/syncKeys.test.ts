@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AUDIENCE, ProtocolClient, RELATIONSHIP_STATUS, buildKeyPackageSet, decode, decryptContent, encode, encryptContent, identityFromSeed, openEpochKeyFromSet, parseKeyPackageSet, toBase64url, type Identity } from "@osp/sdk";
 import { KeyStore } from "../../api/keystore";
 import type { SealedKeyView } from "../../api/indexer";
-import { fakeBlockReceipt, fakeProvider, fixtureDeployment, readResult } from "../../testing/fixtures";
+import { fakeBlockReceipt, fakeProvider, fakeReceipt, fixtureDeployment, readResult } from "../../testing/fixtures";
 import type { SubmitContext } from "../../tx/submit";
 import { bytesOf } from "../../util/bytes";
 import { acceptFriend, requestFriend } from "./actions";
@@ -39,7 +39,16 @@ function setup(me = alice, peer = bob) {
       }
       return undefined;
     },
-    onSend: () => state.fail ? { reverted: true } : {},
+    onSend: (transaction, broadcast) => {
+      const receipt = fakeReceipt(transaction, { reverted: state.fail });
+      // This suite owns the block-history map for key provenance. Also expose
+      // receipts for its new submissions so canonical confirmation can read them.
+      if (broadcast && transaction.id) {
+        const includedBlock = `block-for-${transaction.id}`;
+        blocks![includedBlock] = { block_id: includedBlock, block_height: "101", receipt: { transaction_receipts: [receipt] } };
+      }
+      return receipt;
+    },
   });
   const client = new ProtocolClient({ rpc: provider, deployment });
   const ctx: SubmitContext = { client, signer: me.signer, payment: "self-only" };

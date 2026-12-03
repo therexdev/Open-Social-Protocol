@@ -9,6 +9,8 @@ const service = await createAccountServer({
   dataDir: env.OSP_ACCOUNTS_DATA_DIR || "./data/accounts",
   masterKey: env.OSP_ACCOUNTS_MASTER_KEY,
   googleClientId: env.OSP_ACCOUNTS_GOOGLE_CLIENT_ID || "",
+  xClientId: env.OSP_ACCOUNTS_X_CLIENT_ID || "",
+  xClientSecret: env.OSP_ACCOUNTS_X_CLIENT_SECRET || "",
   smtpUrl: env.OSP_ACCOUNTS_SMTP_URL || "",
   mailFrom: env.OSP_ACCOUNTS_MAIL_FROM || "",
   secureCookies: env.OSP_ACCOUNTS_INSECURE_LOCAL !== "true",

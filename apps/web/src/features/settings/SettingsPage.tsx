@@ -155,7 +155,7 @@ function IdentitySection() {
       </p>
       <p>
         Your identity file contains the secret that controls this account and decrypts your friends-only posts. Store it somewhere safe and private; anyone
-        with it can act as you. It works independently of linked Google or email sign-in, on another device or in another client.
+        with it can act as you. It works independently of linked online sign-in, on another device or in another client.
       </p>
       <p className="hint">Private message history and messaging keys stay on this browser. They are not included in your identity file.</p>
       <p><Link className="btn" to="/linked-accounts">Linked accounts · Google, email & recovery</Link></p>

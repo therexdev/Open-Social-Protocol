@@ -5,6 +5,7 @@ import { Button, Card, Field, Notice, Spinner } from "../../components/ui";
 import { errorMessage } from "../../util/format";
 import { useVault, useVaultStore } from "../../vault/context";
 import { GoogleSignIn } from "./GoogleSignIn";
+import { XSignIn } from "./XSignIn";
 import { useAccountsConfig } from "./useAccountsConfig";
 
 type Mode = "login" | "create" | "forgot" | "reset" | "verify";
@@ -13,10 +14,13 @@ export const HOSTED_CONSENT = "Online sign-in stores an encrypted copy of your a
 export function AccountAccessPage() {
   const vault = useVault(), vaultStore = useVaultStore(), navigate = useNavigate(), location = useLocation();
   const alive = useRef(true), attempt = useRef(0);
+  const [xScope, setXScope] = useState(0);
   useEffect(() => {
     alive.current = true;
     const unsubscribe = vaultStore.subscribe((state, before) => {
-      if ((before.status === "unlocked" && state.status !== "unlocked") || (before.account && state.account !== before.account)) attempt.current++;
+      if ((before.status === "unlocked" && state.status !== "unlocked") || (before.account && state.account !== before.account)) {
+        attempt.current++; setXScope(value => value + 1);
+      }
     });
     return () => { alive.current = false; attempt.current++; unsubscribe(); };
   }, [vaultStore]);
@@ -35,8 +39,8 @@ export function AccountAccessPage() {
   const assertAttempt = (ticket: number) => {
     if (!alive.current || ticket !== attempt.current) throw new Error("Sign-in was cancelled. Please try again.");
   };
-  const finish = async (result: HostedSession, ticket: number) => {
-    const assertCurrent = () => assertAttempt(ticket);
+  const finish = async (result: HostedSession, ticket: number, assertFlow?: () => void) => {
+    const assertCurrent = () => { assertFlow?.(); assertAttempt(ticket); };
     assertCurrent();
     const json = validateHostedSession(result);
     const identity = await vault.openHosted(json, remember, assertCurrent);
@@ -80,7 +84,7 @@ export function AccountAccessPage() {
       {vault.account && <Notice>Account <span className="mono">{vault.account}</span> is saved on this device. Sign in with a method already linked to it. To connect a new method to this wallet, <Link to="/linked-accounts">open Linked accounts</Link> after unlocking or <Link to="/recover">restore its recovery file</Link>.</Notice>}
       {loading ? <Spinner label="Checking online sign-in" /> : !config?.enabled ? <Notice>Online sign-in is not available right now. You can still <Link to="/welcome">create a local account</Link> or <Link to="/recover">use your recovery file</Link>. <Button onClick={retry}>Try again</Button></Notice> : <>
         {(mode === "login" || mode === "create") && <>
-          <p>Use the same account and wallet on your devices. Download a recovery file in Linked accounts to keep access if you lose your email.</p>
+          <p>Use the same account and wallet on your devices. Download a recovery file in Linked accounts to keep access if you lose access to a linked account.</p>
           <p className="hint">{HOSTED_CONSENT}</p>
           <label className="checkbox-row"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} />I understand and want to use online sign-in.</label>
           {config.googleClientId && (consent ? <GoogleSignIn clientId={config.googleClientId} disabled={busy} onCredential={async credential => {
@@ -88,6 +92,15 @@ export function AccountAccessPage() {
             setBusy(true); setError("");
             try { await finish(await hostedAccounts.google(credential, !vault.account), ticket); } finally { if (alive.current) setBusy(false); }
           }} /> : <p className="hint">Accept above to continue with Google.</p>)}
+          {config.xEnabled && (consent ? <XSignIn key={xScope} disabled={busy}
+            startFlow={() => hostedAccounts.xStart(vault.account ? "login" : "create")}
+            onBusyChange={value => { if (alive.current) { setBusy(value); if (value) { attempt.current++; setError(""); setMessage(""); } } }}
+            onReady={async (flowId, assertFlow) => {
+              const ticket = attempt.current;
+              assertFlow(); assertAttempt(ticket);
+              const result = await hostedAccounts.x(flowId, !vault.account);
+              assertFlow(); await finish(result, ticket, assertFlow);
+            }} /> : <p className="hint">Accept above to continue with X.</p>)}
         </>}
         {(config.emailEnabled || mode === "verify" || mode === "reset") && <form className="stack" onSubmit={e => { e.preventDefault(); void submit(); }}>
           {(mode === "login" || mode === "create" || mode === "forgot") && <Field label="Email address">{id => <input id={id} type="email" autoComplete="email" required value={email} disabled={busy} onChange={e => setEmail(e.target.value)} />}</Field>}

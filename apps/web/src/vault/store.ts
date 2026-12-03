@@ -282,7 +282,7 @@ export function createVaultStore(options: VaultStoreOptions = {}): VaultStore {
         const record = await readRecord();
         assertCurrent?.();
         if ((record && record.account !== imported.account) || (get().account && get().account !== imported.account)) {
-          throw new VaultError("This sign-in belongs to a different account. Your saved wallet has not changed. Use its linked email or Google account, or back it up and remove it from this device in Settings before switching accounts.");
+          throw new VaultError("This sign-in belongs to a different account. Your saved wallet has not changed. Use a sign-in method already linked to it, or back it up and remove it from this device in Settings before switching accounts.");
         }
         get().forgetRememberedDevice();
         const ticket = ++generation;

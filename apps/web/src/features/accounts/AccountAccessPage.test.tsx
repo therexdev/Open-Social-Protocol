@@ -3,8 +3,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { identityFromSeed } from "@osp/sdk";
-const h = vi.hoisted(() => ({ config: vi.fn(), login: vi.fn(), signup: vi.fn(), verify: vi.fn(), reset: vi.fn(), forgot: vi.fn() }));
+const h = vi.hoisted(() => ({ config: vi.fn(), login: vi.fn(), signup: vi.fn(), verify: vi.fn(), reset: vi.fn(), forgot: vi.fn(), xStart: vi.fn(), x: vi.fn(), xError: vi.fn() }));
 vi.mock("../../api/hostedAccounts", async original => ({ ...await original<typeof import("../../api/hostedAccounts")>(), hostedAccounts: h }));
+vi.mock("./XSignIn", () => ({ XSignIn: ({ startFlow, onReady, onBusyChange, disabled }: { startFlow: () => Promise<unknown>; onReady: (id: string, assert: () => void) => Promise<void>; onBusyChange: (busy: boolean) => void; disabled: boolean }) => <button disabled={disabled} onClick={() => {
+  onBusyChange(true); void startFlow().then(() => onReady("x-flow", () => {})).catch(h.xError).finally(() => onBusyChange(false));
+}}>Test X sign-in</button> }));
 import { identityExport } from "../../api/hostedAccounts";
 import { VaultProvider } from "../../vault/context";
 import { createVaultStore, type VaultStore } from "../../vault/store";
@@ -18,6 +21,7 @@ const response = { identity, account: identity.account, links: [{ id: "email", p
 beforeEach(async () => {
   vi.clearAllMocks(); h.config.mockResolvedValue({ enabled: true, emailEnabled: true });
   h.login.mockResolvedValue(response); h.verify.mockResolvedValue(response); h.reset.mockResolvedValue(response);
+  h.xStart.mockResolvedValue({ flowId: "x-flow" }); h.x.mockResolvedValue(response);
   vault = createVaultStore({ storage: memoryStorage(), kdf: { N: 1024, r: 8, p: 1 }, passkey: unsupportedPasskey });
   await vault.getState().init();
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
@@ -72,4 +76,39 @@ it("keeps local account and recovery links available when the backend is absent"
   expect(container.querySelector('a[href="/recover"]')).toBeTruthy();
   expect(container.querySelector('a[href="/welcome"]')).toBeTruthy();
   expect(container.querySelector('input[type="password"]')).toBeNull();
+});
+async function acceptX() {
+  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+}
+async function signInX() {
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Test X sign-in")!.click());
+}
+it("requires consent before X signup and opens the returned portable wallet", async () => {
+  h.config.mockResolvedValue({ enabled: true, xEnabled: true, emailEnabled: true });
+  await render();
+  expect(container.textContent).toContain("Accept above to continue with X");
+  expect(container.textContent).not.toContain("Test X sign-in");
+  await acceptX(); await signInX(); await settled();
+  expect(h.xStart).toHaveBeenCalledWith("create"); expect(h.x).toHaveBeenCalledWith("x-flow", true);
+  expect(vault.getState().exportFile()).toBe(JSON.stringify(identity));
+  expect(container.textContent).toContain("Welcome registration");
+  expect(h.xError).not.toHaveBeenCalled();
+});
+it("uses login-only mode and preserves an existing recovery-file wallet on X mismatch", async () => {
+  const original = await vault.getState().create("existing local passphrase");
+  h.config.mockResolvedValue({ enabled: true, xEnabled: true, emailEnabled: true });
+  await render(); await acceptX(); await signInX(); await settled();
+  expect(h.xStart).toHaveBeenCalledWith("login"); expect(h.x).toHaveBeenCalledWith("x-flow", false);
+  expect(vault.getState().account).toBe(original.account);
+  expect(h.xError.mock.calls[0]?.[0].message).toContain("different account");
+});
+it("does not activate an X login that returns after leaving the page", async () => {
+  let complete!: (value: typeof response) => void;
+  h.x.mockReturnValue(new Promise(resolve => { complete = resolve; }));
+  h.config.mockResolvedValue({ enabled: true, xEnabled: true, emailEnabled: true });
+  await render(); await acceptX(); await signInX();
+  await act(async () => root.render(<p>Another page</p>));
+  await act(async () => complete(response)); await settled();
+  expect(vault.getState().status).toBe("empty");
+  expect(h.xError.mock.calls[0]?.[0].message).toContain("cancelled");
 });

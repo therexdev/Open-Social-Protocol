@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { importIdentity } from "@osp/sdk";
 import { Link } from "react-router-dom";
-import { AccountsError, identityExport, signedAccountRequest, type LinkedAccounts, type AccountLink } from "../../api/hostedAccounts";
+import { AccountsError, hostedAccounts, identityExport, signedAccountRequest, type LinkedAccounts, type AccountLink } from "../../api/hostedAccounts";
 import { Button, Card, ConfirmDialog, Field, Notice, Spinner } from "../../components/ui";
 import { downloadText, readFileText } from "../../util/download";
 import { errorMessage } from "../../util/format";
 import { useVault, useVaultStore } from "../../vault/context";
 import { HOSTED_CONSENT } from "./AccountAccessPage";
 import { GoogleSignIn } from "./GoogleSignIn";
+import { XSignIn } from "./XSignIn";
 import { useAccountsConfig } from "./useAccountsConfig";
 
 export function LinkedAccountsPage() {
@@ -107,25 +108,37 @@ function LinkedAccountPanel() {
     <div><h1>Linked accounts</h1><p>Manage how you sign in to this same Open Social account and wallet.</p><p className="mono">{session.identity.account}</p></div>
     {error && <Notice kind="error">{error}</Notice>}{message && <Notice kind="success">{message}</Notice>}
     <Card title="Your independent recovery file">
-      <p>Your recovery file works even if you lose access to Google or email. Anyone with this file can control your wallet and private content, so keep it somewhere safe.</p>
+      <p>Your recovery file works even if you lose access to Google, X, or email. Anyone with this file can control your wallet and private content, so keep it somewhere safe.</p>
       <Button variant="primary" onClick={exportBackup}>Download recovery file</Button>
       <p className="hint">Private message history and messaging keys remain on their original browser.</p>
       <Field label="Check your saved recovery file" hint="Required before unlinking. This check runs on your device; the selected file is not uploaded.">{id => <input id={id} type="file" accept="application/json,.json" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) void checkBackup(file); else setBackupChecked(false); }} />}</Field>
       {backupChecked && <Notice kind="success">Recovery file verified for this account.</Notice>}
     </Card>
-    {loading ? <Spinner label="Checking account service" /> : !config?.enabled ? <Card title="Online sign-in"><Notice>Google and email linking are not available right now. Your local account and recovery file continue to work.</Notice><Button onClick={retry}>Try again</Button></Card> : <>
+    {loading ? <Spinner label="Checking account service" /> : !config?.enabled ? <Card title="Online sign-in"><Notice>Online account linking is not available right now. Your local account and recovery file continue to work.</Notice><Button onClick={retry}>Try again</Button></Card> : <>
       <Card title="Sign-in methods" actions={<Button disabled={busy || refreshing} onClick={() => void run(refresh)}>Refresh</Button>}>
         {refreshing && !linked && <Spinner label="Loading linked accounts" />}
-        {linked && (linked.links.length ? <div className="stack">{linked.links.map(item => <div className="row" key={item.id}><div><strong>{item.provider === "google" ? "Google" : "Email and password"}</strong><p>{item.email}</p></div><Button disabled={busy || !backupChecked} onClick={() => setRemove(item)}>Unlink</Button></div>)}<Button variant="danger" disabled={busy || !backupChecked} onClick={() => setRemove("all")}>Unlink all and remove hosted recovery data</Button></div> : <p>No online sign-in methods are linked. Your recovery file and local unlock control access.</p>)}
-        <p className="hint">To replace an email or Google account, link the new one first, confirm it, then unlink the old one. You do not need access to the old email when you have restored your recovery file.</p>
+        {linked && (linked.links.length ? <div className="stack">{linked.links.map(item => <div className="row" key={item.id}><div><strong>{item.provider === "google" ? "Google" : item.provider === "x" ? "X" : "Email and password"}</strong><p>{item.provider === "x" ? item.username ? `@${item.username}` : "Linked X account" : item.email}</p></div><Button disabled={busy || !backupChecked} onClick={() => setRemove(item)}>Unlink</Button></div>)}<Button variant="danger" disabled={busy || !backupChecked} onClick={() => setRemove("all")}>Unlink all and remove hosted recovery data</Button></div> : <p>No online sign-in methods are linked. Your recovery file and local unlock control access.</p>)}
+        <p className="hint">To replace a linked account, link the new one first, confirm it, then unlink the old one. You do not need access to the old sign-in method when you have restored your recovery file.</p>
       </Card>
-      <Card title="Link Google or email">
+      <Card title="Link Google, X, or email">
         <div className="stack"><p>{HOSTED_CONSENT}</p><label className="checkbox-row"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} />I understand and want to link online sign-in to this wallet.</label>
         {config.googleClientId && (consent ? <GoogleSignIn clientId={config.googleClientId} disabled={busy} onCredential={async credential => {
           setBusy(true); setError(""); setMessage("");
           try { await request("/google/link", "link-google", { credential, identity: identityExport(session.identity) }); await refresh(); setMessage("Google linked. Sign in with this Google account to open the same wallet on another device."); }
           finally { setBusy(false); }
         }} /> : <p className="hint">Accept above to link Google.</p>)}
+        {config.xEnabled && (consent ? <XSignIn key={`${session.identity.account}:${session.identity.keyVersion}`} disabled={busy}
+          startFlow={() => { assertCurrent(); return hostedAccounts.xStart("link", session.identity.account); }}
+          onBusyChange={value => { setBusy(value); if (value) { setError(""); setMessage(""); } }}
+          onReady={async (flowId, assertFlow) => {
+            const assertLink = () => { assertFlow(); assertCurrent(); };
+            assertLink();
+            await signedAccountRequest("/x/link", "link-x", { flowId, identity: identityExport(session.identity) }, session.identity, assertLink);
+            assertLink();
+            setMessage("X linked. Sign in with this X account to open the same wallet on another device.");
+            try { await refresh(); assertLink(); }
+            catch { assertLink(); setMessage("X linked to this wallet. The list could not refresh yet; use Refresh to update it. You do not need to link X again."); }
+          }} /> : <p className="hint">Accept above to link X.</p>)}
         {config.emailEnabled && <form className="stack" aria-label="Link email account" noValidate onSubmit={e => { e.preventDefault(); void linkEmail(); }}>
           <Field label="Email address to link">{id => <input id={id} type="email" autoComplete="email" value={email} required disabled={busy} aria-invalid={emailInvalid === "email" || undefined} aria-describedby={emailInvalid === "email" ? emailFeedbackId : undefined} onChange={e => { setEmail(e.target.value); clearEmailFeedback(); }} />}</Field>
           <Field label="Online password" hint="At least 12 characters. This can be different from your local device passphrase.">{id => <input id={id} type="password" autoComplete="new-password" minLength={12} value={password} required disabled={busy} aria-invalid={emailInvalid === "password" || undefined} aria-describedby={emailInvalid === "password" ? emailFeedbackId : undefined} onChange={e => { setPassword(e.target.value); clearEmailFeedback(); }} />}</Field>
@@ -134,7 +147,7 @@ function LinkedAccountPanel() {
           <Button variant="primary" type="submit" disabled={!consent || busy} busy={emailSending}>Send email confirmation</Button>
         </form>}</div>
       </Card>
-      {linked && linked.links.length > 0 && <Card title="Receive tokens by email">
+      {linked && linked.links.some(item => item.provider !== "x" && item.email) && <Card title="Receive tokens by email">
         <label className="checkbox-row"><input type="checkbox" checked={linked.discoverable} disabled={busy} onChange={e => {
           const enabled = e.target.checked;
           void run(async () => { await request("/discovery", "discovery", { account: session.identity.account, enabled }); setLinked({ ...linked, discoverable: enabled }); });
@@ -144,7 +157,7 @@ function LinkedAccountPanel() {
     </>}
     <Link to="/settings">Back to account settings</Link>
     <ConfirmDialog open={!!remove} title={removesLast ? "Remove online access?" : "Unlink sign-in method?"} confirmLabel={removesLast ? "Remove online access" : "Unlink"} danger busy={busy} onConfirm={() => void unlink()} onCancel={() => setRemove(undefined)}>
-      <p>{removesLast ? "This removes all remaining linked sign-in methods, active hosted recovery data, and hosted sessions. Your wallet, public profile, and recovery file stay the same." : `Remove ${remove?.email ?? "this method"} from this wallet?`}</p>
+      <p>{removesLast ? "This removes all remaining linked sign-in methods, active hosted recovery data, and hosted sessions. Your wallet, public profile, and recovery file stay the same." : `Remove ${remove?.provider === "x" ? remove.username ? `@${remove.username} on X` : "this X account" : remove?.email ?? "this method"} from this wallet?`}</p>
       <p>Removing online access does not invalidate recovery files or keys already copied to another device. Your checked recovery file remains usable.</p>
       {needsLocalPassword && <div className="stack"><p>Choose a local passphrase so this device can still unlock after you remove the last online sign-in method.</p><Field label="Local passphrase">{id => <input id={id} type="password" autoComplete="new-password" minLength={8} value={localPassword} onChange={e => setLocalPassword(e.target.value)} disabled={busy} />}</Field><Field label="Repeat local passphrase">{id => <input id={id} type="password" autoComplete="new-password" value={localConfirm} onChange={e => setLocalConfirm(e.target.value)} disabled={busy} />}</Field></div>}
     </ConfirmDialog>

@@ -27,6 +27,7 @@ import path from "node:path";
 import { OAuth2Client } from "google-auth-library";
 import nodemailer from "nodemailer";
 import { Signer } from "koilib";
+import { verifyXCode } from "./x-oauth.mjs";
 
 const derive = promisify(scrypt);
 const sha = (x) => createHash("sha256").update(x).digest("hex");
@@ -36,6 +37,7 @@ const PREFIX = "/api/accounts";
 const ACTIONS = new Set([
   "link-email",
   "link-google",
+  "link-x",
   "links",
   "unlink",
   "discovery",
@@ -288,6 +290,7 @@ export async function createAccountServer(config, injected = {}) {
   );
   db.exec(`CREATE TABLE IF NOT EXISTS accounts (address TEXT PRIMARY KEY,vault_id TEXT UNIQUE NOT NULL,cipher TEXT NOT NULL,discoverable INTEGER NOT NULL DEFAULT 0,created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS identities (id TEXT PRIMARY KEY,account TEXT NOT NULL REFERENCES accounts(address) ON DELETE CASCADE,provider TEXT NOT NULL,subject TEXT NOT NULL,email TEXT NOT NULL,password_hash TEXT,verified_email INTEGER NOT NULL DEFAULT 1,created INTEGER NOT NULL,UNIQUE(provider,subject));
+CREATE TABLE IF NOT EXISTS identity_profiles (identity_id TEXT PRIMARY KEY REFERENCES identities(id) ON DELETE CASCADE,username TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY,account TEXT NOT NULL REFERENCES accounts(address) ON DELETE CASCADE,identity_id TEXT NOT NULL,epoch TEXT NOT NULL,expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS challenges (id TEXT PRIMARY KEY,account TEXT NOT NULL,action TEXT NOT NULL,payload_hash TEXT NOT NULL,message TEXT NOT NULL,expires INTEGER NOT NULL,created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tokens (id TEXT PRIMARY KEY,kind TEXT NOT NULL,data TEXT NOT NULL,expires INTEGER NOT NULL,account TEXT,vault_id TEXT);
@@ -318,9 +321,9 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
   }
   function links(account) {
     return all(
-      "SELECT id,provider,email FROM identities WHERE account=? ORDER BY created,id",
+      "SELECT i.id,i.provider,i.email,p.username FROM identities i LEFT JOIN identity_profiles p ON p.identity_id=i.id WHERE i.account=? ORDER BY i.created,i.id",
       account
-    ).filter((r) => !revokedLinks.has(r.id));
+    ).filter((r) => !revokedLinks.has(r.id)).map(({ username, ...row }) => ({ ...row, ...(row.provider === "x" && username && { username }) }));
   }
   function activeIdentity(provider, subject) {
     const row = get(
@@ -441,7 +444,8 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
     return get("SELECT * FROM identities WHERE id=?", id);
   }
   const cookieName = cfg.secureCookies ? "__Host-osp_session" : "osp_session",
-    flowName = cfg.secureCookies ? "__Host-osp_google" : "osp_google";
+    flowName = cfg.secureCookies ? "__Host-osp_google" : "osp_google",
+    xFlowName = cfg.secureCookies ? "__Host-osp_x" : "osp_x";
   function setCookie(res, name, value, maxAge) {
     const c = `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${
       cfg.secureCookies ? "; Secure" : ""
@@ -723,6 +727,83 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
         (typeof claims.hd === "string" && claims.hd.length > 0),
     };
   }
+  const xEnabled = Boolean(cfg.xClientId && cfg.xClientSecret);
+  const xRedirectUri = cfg.publicOrigin + PREFIX + "/x/callback";
+  const verifyX = injected.verifyX || verifyXCode;
+  function xAvailable() {
+    if (!xEnabled) fail(503, "x_unavailable", "X sign-in is not configured.");
+  }
+  function xFlow(req, raw) {
+    const flow = readToken(raw, "x"), browser = cookieMap(req)[xFlowName];
+    const [boundFlow, secret] = typeof browser === "string" ? browser.split(".") : [];
+    if (typeof browser !== "string" || browser.length > 128 || boundFlow !== raw || !secret || sha(secret) !== flow.data.browserHash)
+      fail(400, "invalid_x_flow", "X sign-in expired or belongs to another browser. Please try again.");
+    return flow;
+  }
+  function updateXFlow(flow, data, expires) {
+    // Keep issuedAt/account/browser binding: an unlink cutoff must invalidate an
+    // in-flight callback even if its provider lookup returns afterwards.
+    run("UPDATE tokens SET data=?,expires=? WHERE id=?", seal(data, master, "osp-token:" + flow.id), expires, flow.id);
+  }
+  function xDone(res) {
+    // Fixed redirect strips X's temporary code and state from the visible URL.
+    res.writeHead(303, { Location: cfg.publicOrigin + PREFIX + "/x/done" });
+    res.end();
+  }
+  async function xCallback(req, res, url) {
+    xAvailable();
+    const values = name => url.searchParams.getAll(name);
+    if (values("state").length !== 1 || values("code").length > 1 || values("error").length > 1 ||
+        (values("code").length === 1) === (values("error").length === 1))
+      fail(400, "invalid_x_callback", "X sign-in could not be verified. Please try again.");
+    const raw = url.searchParams.get("state"), flow = xFlow(req, raw);
+    if (flow.data.status !== "pending")
+      fail(400, "invalid_x_callback", "This X sign-in response has already been used.");
+    const expires = get("SELECT expires FROM tokens WHERE id=?", flow.id).expires;
+    if (url.searchParams.has("error")) {
+      const { verifier: _, ...data } = flow.data;
+      updateXFlow(flow, { ...data, status: "error", error: "X sign-in was cancelled. You can try again." }, now() + 120000);
+      setCookie(res, xFlowName, cookieMap(req)[xFlowName], 120);
+      xDone(res); return;
+    }
+    const code = url.searchParams.get("code");
+    if (typeof code !== "string" || !code || code.length > 4096)
+      fail(400, "invalid_x_callback", "X sign-in could not be verified. Please try again.");
+    // Claim synchronously before awaiting X, so simultaneous callbacks cannot
+    // exchange the same authorization code twice.
+    updateXFlow(flow, { ...flow.data, status: "exchanging" }, expires);
+    try {
+      const claims = await verifyX({ code, verifier: flow.data.verifier, redirectUri: xRedirectUri,
+        clientId: cfg.xClientId, clientSecret: cfg.xClientSecret });
+      if (!claims || typeof claims.subject !== "string" || !/^[1-9][0-9]{0,29}$/.test(claims.subject) ||
+          typeof claims.username !== "string" || !/^[A-Za-z0-9_]{1,15}$/.test(claims.username))
+        throw Error("Invalid X identity");
+      const fresh = xFlow(req, raw);
+      if (fresh.data.status !== "exchanging") throw Error("X flow no longer active");
+      const { verifier: _, ...data } = fresh.data;
+      updateXFlow(fresh, { ...data, status: "ready", subject: claims.subject, username: claims.username }, now() + 120000);
+      setCookie(res, xFlowName, cookieMap(req)[xFlowName], 120);
+    } catch {
+      try {
+        const fresh = xFlow(req, raw);
+        if (fresh.data.status === "exchanging") {
+          const { verifier: _, ...data } = fresh.data;
+          updateXFlow(fresh, { ...data, status: "error", error: "X sign-in could not be completed. Please try again." }, now() + 120000);
+          setCookie(res, xFlowName, cookieMap(req)[xFlowName], 120);
+        }
+      } catch { /* cancellation, expiry, or unlink already erased this flow */ }
+    }
+    xDone(res);
+  }
+  function readyXFlow(req, body) {
+    const flow = xFlow(req, body.flowId);
+    if (flow.data.status !== "ready")
+      fail(400, "x_not_ready", flow.data.status === "error" ? flow.data.error : "Finish signing in with X first.");
+    return flow;
+  }
+  function xProfile(row, username) {
+    run("INSERT INTO identity_profiles(identity_id,username) VALUES(?,?) ON CONFLICT(identity_id) DO UPDATE SET username=excluded.username", row.id, username);
+  }
   const dummy = await passwordHash(token());
   let inflightPasswords = 0;
   async function passwordWork(fn) {
@@ -742,6 +823,7 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
       return {
         enabled: true,
         googleClientId: cfg.googleClientId || "",
+        xEnabled,
         emailEnabled,
         custody: "hosted-encrypted",
       };
@@ -753,7 +835,74 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
         links: links(s.account),
       };
     }
+    if (req.method === "GET" && route === "/x/callback") return xCallback(req, res, url);
+    if (req.method === "GET" && route === "/x/done") {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+      res.end("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Return to Open Social</title><h1>Return to Open Social</h1><p>You can close this window and return to Open Social to finish signing in.</p></html>");
+      return;
+    }
     if (req.method !== "POST") fail(404, "not_found", "Not found.");
+    if (route.startsWith("/x/") || route === "/x") xAvailable();
+    if (route === "/x/start") {
+      if (!["login", "create", "link"].includes(body.mode) ||
+          (body.mode === "link" && (typeof body.account !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{20,64}$/.test(body.account))) ||
+          (body.mode !== "link" && body.account !== undefined))
+        fail(400, "invalid_request", "Choose how to connect your X account and try again.");
+      // Starting over must revoke the previous request before issuing a new
+      // cookie. Its delayed callback must never overwrite this newer flow.
+      const previous = cookieMap(req)[xFlowName]?.split(".")[0];
+      if (previous) {
+        try { consume(xFlow(req, previous).id); } catch (error) {
+          if (!(error instanceof Failure)) throw error;
+        }
+      }
+      const browser = token(), verifier = token();
+      const raw = putToken("x", { mode: body.mode, ...(body.mode === "link" && { account: body.account }),
+        browserHash: sha(browser), verifier, status: "pending" }, 600000);
+      setCookie(res, xFlowName, raw + "." + browser, 600);
+      const authorization = new URL("https://x.com/i/oauth2/authorize");
+      for (const [key, value] of Object.entries({ response_type: "code", client_id: cfg.xClientId,
+        redirect_uri: xRedirectUri, scope: "tweet.read users.read", state: raw,
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" }))
+        authorization.searchParams.set(key, value);
+      return { authorizationUrl: authorization.href, flowId: raw, expiresAt: get("SELECT expires FROM tokens WHERE id=?", sha(raw)).expires };
+    }
+    if (route === "/x/status" || route === "/x/cancel") {
+      const flow = xFlow(req, body.flowId);
+      if (route === "/x/cancel") {
+        consume(flow.id); setCookie(res, xFlowName, "", 0); return { ok: true };
+      }
+      return { status: ["pending", "exchanging"].includes(flow.data.status) ? "pending" : flow.data.status,
+        ...(flow.data.status === "error" && { error: flow.data.error }) };
+    }
+    if (route === "/x" || route === "/x/link") {
+      const flow = readyXFlow(req, body);
+      if (route === "/x/link") {
+        const identity = validIdentity(body.identity);
+        if (flow.data.mode !== "link" || flow.data.account !== identity.account)
+          fail(403, "invalid_x_intent", "Start linking X from this account's Linked accounts page.");
+        proof(body, "link-x", identity.account);
+        consume(flow.id); setCookie(res, xFlowName, "", 0);
+        return transaction(() => {
+          const row = addIdentity(identity, "x", flow.data.subject, "", null, false);
+          xProfile(row, flow.data.username);
+          return login(res, row);
+        });
+      }
+      if (!["login", "create"].includes(flow.data.mode) || typeof body.create !== "boolean" || body.create !== (flow.data.mode === "create"))
+        fail(403, "invalid_x_intent", "Start X sign-in again from the sign-in page.");
+      consume(flow.id); setCookie(res, xFlowName, "", 0);
+      return transaction(() => {
+        let row = activeIdentity("x", flow.data.subject);
+        if (!row) {
+          if (!body.create) fail(401, "not_linked", "No OpenSocial account is linked to this X account. Unlock your recovery file to link it.");
+          row = addIdentity(freshIdentity(), "x", flow.data.subject, "", null, false);
+        }
+        xProfile(row, flow.data.username);
+        return login(res, row);
+      });
+    }
     if (route === "/challenge") {
       if (
         !ACTIONS.has(body.action) ||
@@ -1155,7 +1304,8 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
         res.end();
         return;
       }
-      if (origin && origin !== cfg.webOrigin)
+      const xCallbackRequest = req.method === "GET" && url.pathname === PREFIX + "/x/callback";
+      if (origin && origin !== cfg.webOrigin && !xCallbackRequest)
         fail(403, "origin_denied", "Origin is not allowed.");
       if (req.method === "POST" && origin !== cfg.webOrigin)
         fail(403, "origin_denied", "Origin is required.");
@@ -1169,7 +1319,8 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
       rate("ip:" + ip, 120);
       if (
         /\/(email|google)\//.test(url.pathname) ||
-        url.pathname.endsWith("/google")
+        url.pathname.endsWith("/google") ||
+        (/\/x(?:\/|$)/.test(url.pathname) && ![PREFIX + "/x/status", PREFIX + "/x/cancel", PREFIX + "/x/done"].includes(url.pathname))
       )
         rate("authip:" + ip, 30);
       let body = {};
@@ -1197,6 +1348,7 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
       }
       if (++requests % 100 === 0) cleanup();
       const result = await route(req, res, url, body, ip);
+      if (res.writableEnded) return;
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify(result));
     } catch (error) {

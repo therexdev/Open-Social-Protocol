@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { identityFromSeed } from "@osp/sdk";
-import { accountsBase, accountsRequest, identityExport, signedAccountRequest, validateHostedSession } from "./hostedAccounts";
+import { accountsBase, accountsRequest, hostedAccounts, identityExport, signedAccountRequest, validateHostedSession } from "./hostedAccounts";
 
 afterEach(() => vi.unstubAllGlobals());
 describe("hosted account API", () => {
@@ -37,5 +37,20 @@ describe("hosted account API", () => {
   it("refuses session/account mismatches before vault import", () => {
     const identity = identityExport(identityFromSeed(new Uint8Array(32).fill(30)));
     expect(() => validateHostedSession({ identity, account: "another-account", links: [] })).toThrow(/mismatched/);
+  });
+  it("starts, polls, finishes and cancels X using only its browser-bound flow ID", async () => {
+    const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    vi.stubGlobal("fetch", fetcher);
+    await hostedAccounts.xStart("link", "existing-wallet");
+    await hostedAccounts.xStatus("opaque-flow");
+    await hostedAccounts.x("opaque-flow", false);
+    await hostedAccounts.xCancel("opaque-flow");
+    expect(fetcher.mock.calls.map(([url, request]) => [url, JSON.parse(request.body)])).toEqual([
+      ["/api/accounts/x/start", { mode: "link", account: "existing-wallet" }],
+      ["/api/accounts/x/status", { flowId: "opaque-flow" }],
+      ["/api/accounts/x", { flowId: "opaque-flow", create: false }],
+      ["/api/accounts/x/cancel", { flowId: "opaque-flow" }],
+    ]);
+    for (const [, request] of fetcher.mock.calls) expect(request).toMatchObject({ method: "POST", credentials: "include", cache: "no-store" });
   });
 });

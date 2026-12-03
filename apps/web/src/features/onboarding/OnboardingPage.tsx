@@ -164,7 +164,7 @@ export function OnboardingPage() {
           {from !== "/" && <p className="muted">After setting up your account you will return to the page you opened.</p>}
           <p>Make yourself at home. Share with everyone or just your friends, and keep the same account and connections across compatible apps.</p>
           <div className="row">
-            <Link className="btn btn-primary" to="/account-access">Continue with Google or email</Link>
+            <Link className="btn btn-primary" to="/account-access">Continue with Google, X or email</Link>
             <Button variant="primary" onClick={() => setMode("create")}>
               <Icon name="plus"/> Create a local account
             </Button>

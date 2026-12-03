@@ -45,6 +45,7 @@ async function fixture(t, overrides = {}) {
       else mail.push(message);
     },
     verifyGoogle: async (credential) => JSON.parse(credential),
+    verifyX: async (request) => hooks.verifyX ? hooks.verifyX(request) : JSON.parse(request.code),
     afterPasswordWork: async () => hooks.afterPasswordWork?.(),
   };
   let service = await createAccountServer(cfg, deps);
@@ -58,6 +59,7 @@ async function fixture(t, overrides = {}) {
       cookies,
       async request(route, body, options = {}) {
         const res = await fetch(base + route, {
+          redirect: "manual",
           method: body === undefined ? "GET" : "POST",
           headers: {
             Origin: ORIGIN,
@@ -77,7 +79,7 @@ async function fixture(t, overrides = {}) {
         }
         return {
           status: res.status,
-          body: await res.json(),
+          body: res.headers.get("content-type")?.includes("application/json") ? await res.json() : await res.text(),
           headers: res.headers,
         };
       },
@@ -950,4 +952,27 @@ test("startup refuses a database restore without its independent revocation jour
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("X can link to an existing email wallet, and unlinking X leaves email access intact", async (t) => {
+  const f = await fixture(t, { xClientId: "x-client", xClientSecret: "x-secret" });
+  const id = await f.signup();
+  const start = await f.api.request("/x/start", { mode: "link", account: id.account });
+  assert.equal(start.status, 200);
+  const callback = await f.api.request("/x/callback?" + new URLSearchParams({
+    state: start.body.flowId, code: JSON.stringify({ subject: "123456", username: "example_user" }),
+  }));
+  assert.equal(callback.status, 303);
+  const linked = await f.signed(id, "link-x", "/x/link", { flowId: start.body.flowId, identity: id });
+  assert.equal(linked.status, 200);
+  assert.deepEqual(linked.body.identity, id);
+  assert.deepEqual(linked.body.links.map(link => link.provider).sort(), ["email", "x"]);
+  const x = linked.body.links.find(link => link.provider === "x");
+  const removed = await f.signed(id, "unlink", "/unlink", { account: id.account, identityId: x.id, backupConfirmed: true });
+  assert.equal(removed.status, 200);
+  assert.equal(removed.body.hostedAccessRemoved, false);
+  assert.deepEqual(removed.body.links.map(link => link.provider), ["email"]);
+  assert.deepEqual((await f.client().request("/email/login", { email: "one@example.com", password: PASSWORD })).body.identity, id);
+  assert.equal(f.db.prepare("PRAGMA user_version").get().user_version, 1);
+  assert.equal(f.db.prepare("SELECT COUNT(*) n FROM identity_profiles").get().n, 0);
 });

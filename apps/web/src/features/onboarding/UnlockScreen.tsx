@@ -47,9 +47,9 @@ export function UnlockScreen() {
           reopened: "This page opened without an active remembered sign-in.",
         })[vault.lockReason]}</Notice>}
         <p>
-          Account <span className="mono">{shortAddress(vault.account, 8)}</span> is saved on this device. {vault.hostedUnlock ? "Sign in with its linked Google or email account to open the same wallet." : "Enter the passphrase you chose when creating or importing it."}
+          Account <span className="mono">{shortAddress(vault.account, 8)}</span> is saved on this device. {vault.hostedUnlock ? "Sign in with a linked account to open the same wallet." : "Enter the passphrase you chose when creating or importing it."}
         </p>
-        <p><Link className="btn btn-primary" to="/account-access">Sign in with linked Google or email</Link></p>
+        <p><Link className="btn btn-primary" to="/account-access">Sign in with a linked account</Link></p>
         {!vault.hostedUnlock && <><p className="hint">Without remembered sign-in, reloading or reopening this page locks your account even when auto-lock is set to 0. Paid uploads are saved; select the original audio file after unlocking to resume.</p>
         <form
           className="stack"

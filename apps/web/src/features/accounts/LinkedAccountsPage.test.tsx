@@ -3,9 +3,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { exportIdentity, identityFromSeed } from "@osp/sdk";
-const h = vi.hoisted(() => ({ config: vi.fn(), request: vi.fn(), email: vi.fn() }));
-vi.mock("../../api/hostedAccounts", async original => ({ ...await original<typeof import("../../api/hostedAccounts")>(), hostedAccounts: { config: h.config }, signedAccountRequest: h.request }));
+const h = vi.hoisted(() => ({ config: vi.fn(), request: vi.fn(), email: vi.fn(), xStart: vi.fn(), xError: vi.fn() }));
+vi.mock("../../api/hostedAccounts", async original => ({ ...await original<typeof import("../../api/hostedAccounts")>(), hostedAccounts: { config: h.config, xStart: h.xStart }, signedAccountRequest: h.request }));
 vi.mock("./GoogleSignIn", () => ({ GoogleSignIn: ({ onCredential, disabled }: { onCredential: (credential: string) => Promise<void>; disabled: boolean }) => <button disabled={disabled} onClick={() => void onCredential("google-credential")}>Test Google link</button> }));
+vi.mock("./XSignIn", () => ({ XSignIn: ({ startFlow, onReady, onBusyChange, disabled }: { startFlow: () => Promise<unknown>; onReady: (id: string, assert: () => void) => Promise<void>; onBusyChange: (busy: boolean) => void; disabled: boolean }) => <button disabled={disabled} onClick={() => {
+  onBusyChange(true); void startFlow().then(() => onReady("x-flow", () => {})).catch(h.xError).finally(() => onBusyChange(false));
+}}>Test X link</button> }));
 import { AccountsError } from "../../api/hostedAccounts";
 import { VaultProvider } from "../../vault/context";
 import { createVaultStore, type VaultStore } from "../../vault/store";
@@ -18,7 +21,8 @@ const identity = identityFromSeed(new Uint8Array(32).fill(49));
 const password = "chosen-online-password";
 beforeEach(async () => {
   vi.clearAllMocks();
-  h.config.mockResolvedValue({ enabled: true, emailEnabled: true, googleClientId: "google-client" });
+  h.config.mockResolvedValue({ enabled: true, emailEnabled: true, googleClientId: "google-client", xEnabled: true });
+  h.xStart.mockResolvedValue({ flowId: "x-flow" });
   h.email.mockResolvedValue({ ok: true });
   h.request.mockImplementation((path: string) => {
     if (path === "/links") return Promise.resolve({ account: identity.account, links: [{ id: "existing-google", provider: "google", email: "existing@example.com" }], discoverable: false });
@@ -97,4 +101,42 @@ it("retains feedback for Google linking outside the email form", async () => {
   expect(container.textContent).toContain("Google linked. Sign in with this Google account");
   expect(form().querySelector('[role="status"]')).toBeNull();
   expect(h.request.mock.calls.find(call => call[0] === "/google/link")?.slice(0, 2)).toEqual(["/google/link", "link-google"]);
+});
+it("links X to the existing recovery-file wallet with a fresh wallet approval", async () => {
+  const before = vault.getState().exportFile();
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Test X link")!.click());
+  expect(h.xStart).toHaveBeenCalledWith("link", identity.account);
+  const linked = h.request.mock.calls.find(call => call[0] === "/x/link");
+  expect(linked?.slice(0, 3)).toEqual(["/x/link", "link-x", { flowId: "x-flow", identity: JSON.parse(exportIdentity(identity)) }]);
+  expect(linked?.[3].account).toBe(identity.account);
+  expect(typeof linked?.[4]).toBe("function");
+  expect(container.textContent).toContain("X linked. Sign in with this X account to open the same wallet");
+  expect(vault.getState().exportFile()).toBe(before);
+  expect(h.xError).not.toHaveBeenCalled();
+});
+it("rejects an X link approved after the wallet is locked", async () => {
+  let ready!: (value: object) => void;
+  h.xStart.mockReturnValue(new Promise(resolve => { ready = resolve; }));
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Test X link")!.click());
+  await act(async () => vault.getState().lock());
+  await act(async () => ready({ flowId: "x-flow" }));
+  expect(h.request.mock.calls.some(call => call[0] === "/x/link")).toBe(false);
+  expect(h.xError.mock.calls[0]?.[0].message).toContain("locked or changed");
+  expect(container.textContent).toContain("Unlock your account");
+});
+it("keeps a successful X link confirmed when the following list refresh fails", async () => {
+  h.request.mockImplementation((path: string) => path === "/links" ? Promise.reject(new Error("temporary outage")) : Promise.resolve({ ok: true }));
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Test X link")!.click());
+  expect(container.textContent).toContain("X linked to this wallet");
+  expect(container.textContent).toContain("You do not need to link X again");
+  expect(h.xError).not.toHaveBeenCalled();
+});
+it("labels X with its username and does not offer email discovery for an X-only account", async () => {
+  h.request.mockImplementation((path: string) => Promise.resolve(path === "/links"
+    ? { account: identity.account, links: [{ id: "x-login", provider: "x", email: "", username: "same_wallet" }], discoverable: false }
+    : { ok: true }));
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Refresh")!.click());
+  expect(container.textContent).toContain("@same_wallet");
+  expect(container.textContent).not.toContain("Receive tokens by email");
+  expect(container.querySelector('button[disabled]')?.textContent).toBeTruthy();
 });

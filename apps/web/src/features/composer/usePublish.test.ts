@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { AUDIENCE, ProtocolClient, RELATIONSHIP_STATUS, decode, identityFromSeed, encryptMedia, toBase64url } from "@osp/sdk";
 import { IndexerClient } from "../../api/indexer";
-import { fakeIndexerFetch, fakeProvider, fixtureDeployment, readResult } from "../../testing/fixtures";
+import { fakeIndexerFetch, fakeProvider, fakeReceipt, fixtureDeployment, readResult } from "../../testing/fixtures";
 import { bytesOf } from "../../util/bytes";
 import { unsupportedPasskey } from "../../vault/passkey";
 import { memoryStorage } from "../../vault/storage";
@@ -170,11 +170,19 @@ describe("background publication", () => {
       publication: { txId: "rejected-tx", postId: "saved", contentHash: "", epoch: 0, recipients: [] } };
     const next = { ...newDraft(session.identity.account, { text: "next", audience: 0, mediaUrls: [] }), scope: publicationScope(protocol), state: "queued" as const };
     await saveDraft(session, next); await saveDraft(session, first);
-    vi.spyOn(provider, "getBlocksById").mockResolvedValue({ block_items: [{ block_id: "block-for-rejected-tx", receipt: { transaction_receipts: [{ id: "rejected-tx", reverted: true }] } }] } as never);
+    const includedBlocks = provider.getBlocksById.bind(provider);
+    vi.spyOn(provider, "getBlocksById").mockImplementation(async (ids, options) => {
+      const result = await includedBlocks(ids, options);
+      return { ...result, block_items: [...(result.block_items ?? []), ...ids.filter(id => id === "block-for-rejected-tx").map(block_id => ({
+        block_id, block_height: "101", receipt: { transaction_receipts: [fakeReceipt({ id: "rejected-tx" }, { reverted: true })] },
+      }))] } as never;
+    });
     const deps: PublishDeps = { session, protocol, indexer, payment: "self-only", background: true };
     await checkPublications(deps); await waitForPublication(deps, next.id);
     expect((await listDrafts(session)).find(d => d.id === first.id)?.state).toBe("failed");
     expect((await listDrafts(session)).find(d => d.id === next.id)?.state).toBe("published");
+    expect(provider.sent).toHaveLength(1);
+    expect(provider.sent[0]!.transaction.id).not.toBe("rejected-tx");
   });
   it("returns after encrypted saving, keeps both rapid posts, and prepares the next sequence only after the first confirms", async () => {
     const session = await openSession();
