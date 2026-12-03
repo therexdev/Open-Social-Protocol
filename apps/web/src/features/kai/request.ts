@@ -21,7 +21,7 @@ export async function kaiRequest(service: string, path: string, init: RequestIni
     signal.throwIfAborted();
     let retryAfter = 0;
     try {
-      const response = await fetch(`${service}/open-social${path}`, { ...init, signal });
+      const response = await fetch(`${service}/open-social${path}`, { ...init, cache: "no-store", signal });
       const value = await response.json().catch(() => undefined);
       if (response.ok) {
         if (value === undefined) throw new Error("KAI returned an unreadable response. Please refresh.");

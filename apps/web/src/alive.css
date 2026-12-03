@@ -136,3 +136,27 @@
 .share-dialog-choices strong { font-size: .9375rem; }
 .share-dialog-choices small { margin-top: 3px; color: var(--muted); font-size: .8125rem; }
 @media (prefers-reduced-motion:reduce) { .share-dialog-choices > a, .share-dialog-choices > button { transition: none; } }
+
+/* Image posts: photo, familiar actions, then author. Overlays never change layout. */
+.images-page .post.image-post{display:flex;flex-direction:column;padding:0;overflow:hidden;border:1px solid #dae6df;border-radius:22px;background:#fff}
+.images-page .image-post>.post-content{order:0;margin:0;min-width:0}
+.images-page .image-post>.post-footer{order:1;flex:none;margin:0;padding:8px 12px 0;border:0}
+.images-page .image-post>.post-header{order:2;margin:0;padding:8px 16px 16px;flex-wrap:nowrap;gap:9px}
+.images-page .image-post>.post-header .avatar{display:inline-flex;width:28px;height:28px;flex:0 0 28px}
+.images-page .image-post .post-heading{min-width:0;flex:1}.images-page .image-post .post-author{font-size:13px}.images-page .image-post .post-meta{font-size:10px}
+.images-page .image-post .osat-earned{flex-basis:auto;margin-left:auto;padding-top:0}
+.images-page .image-post .engagement-row{gap:2px}.images-page .image-post .engagement-icon{min-width:40px;min-height:42px;padding:7px}
+.images-page .image-post-visual{position:relative;margin:0;isolation:isolate;overflow:hidden;border-radius:21px 21px 0 0}
+.images-page .image-post-visual .media-list,.images-page .image-post-visual .media-item,.images-page .image-post-visual .ipfs-photo{margin:0;padding:0;border:0;border-radius:0;background:transparent;max-height:none}
+.images-page .image-post-visual .media-list{display:block;list-style:none}
+.images-page .image-post-visual .post-visual-media{width:100%;margin-inline:0}
+.images-page .image-post-visual img{display:block;width:100%;height:auto;max-height:none;object-fit:contain}
+.image-post-caption{position:absolute;inset:auto 0 0;z-index:1;pointer-events:none;padding:14px 16px;color:#fff;background:linear-gradient(transparent,#101b16d9 24%);padding-top:28px;opacity:0;transform:translateY(8px);transition:opacity 160ms,transform 160ms;font-size:13px;line-height:1.55;text-align:left;text-shadow:0 1px 2px #0005}
+.image-post-caption>span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.image-post-visual:hover .image-post-caption,.image-post:focus-visible .image-post-caption{opacity:1;transform:none}
+.image-post-count{position:absolute;right:12px;top:12px;display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:999px;background:#102b24b3;color:#fff;font-size:11px;pointer-events:none}
+.images-page .image-post>.post-kai-panel{order:0;padding:16px}
+.images-page .image-post.is-assistant>.post-header{order:-1;padding-bottom:8px;padding-top:16px}
+@media(hover:none){.image-post-caption{opacity:1;transform:none}}
+@media(max-width:600px){.images-page>.masonry-feed{grid-template-columns:minmax(0,1fr)}.images-page .image-post .engagement-icon{min-width:44px}.images-page .post.image-post{border-radius:18px}.images-page .image-post-visual{border-radius:17px 17px 0 0}}
+@media(prefers-reduced-motion:reduce){.image-post-caption{transition:none}}

@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "2026-12-03-live-chat-experience-0.9.4",
+  "release": "2026-12-03-kai-image-cards-0.9.5",
   "mainnetAccountsDefault": 1,
   "accountsConfigSmoke": 1,
   "imageGenerationVersion": 1,
@@ -155,5 +155,10 @@
   "liveGroupUpdates": 1,
   "compactChatBubbles": 1,
   "floatingChatActions": 1,
-  "chatDeliveryVersion": 2
+  "chatDeliveryVersion": 2,
+  "kaiWorkspaceModes": 1,
+  "kaiConnectionRecovery": 1,
+  "imagePostCards": 1,
+  "imageCaptionOverlay": 1,
+  "containedPageHeader": 1
 }

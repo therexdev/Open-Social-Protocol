@@ -31,6 +31,7 @@ import { usePostContent } from "./usePostContent";
 import { useLivePostStats } from "./useLivePostStats";
 import type { OpenedContent, PostContent } from "../../api/decrypt";
 import { PostText } from "./PostText";
+import { imageCaption } from "../media/imageCaption";
 
 export function audienceLabel(audience: number): string {
   if (audience === AUDIENCE.EVERYONE) return "Everyone";
@@ -38,7 +39,7 @@ export function audienceLabel(audience: number): string {
   return "Selected people";
 }
 
-function MediaList({ content, reel }: { content: OpenedContent; reel?: { active: boolean; mediaIndex: number } }) {
+function MediaList({ content, reel, imagePost = false }: { content: OpenedContent; reel?: { active: boolean; mediaIndex: number }; imagePost?: boolean }) {
   const [shown, setShown] = useState<Record<number, boolean>>({});
   if (!content.media || content.media.length === 0) return null;
   return (
@@ -52,7 +53,7 @@ function MediaList({ content, reel }: { content: OpenedContent; reel?: { active:
           ...(item.mediaKey && { encryption: { key: toBase64url(item.mediaKey), nonce: toBase64url(item.nonce) } }),
         }} playbackActive={reel?.active}/></li>;
         const isImage = (item.mime ?? "").startsWith("image/");
-        if ((url?.startsWith("ipfs://") || url?.startsWith("osp-photo://")) && isImage) return <li key={url} className="media-item post-visual-media"><MediaPhoto location={url} hash={toBase64url(item.content_hash)} mime={item.mime} size={Number(item.size) || undefined} thumbnail={posterReference(item)} alt={item.alt_text} encryption={item.mediaKey ? { key: toBase64url(item.mediaKey), nonce: toBase64url(item.nonce) } : undefined}/></li>;
+        if ((url?.startsWith("ipfs://") || url?.startsWith("osp-photo://")) && isImage) return <li key={url} className="media-item post-visual-media"><MediaPhoto preview={!imagePost} location={url} hash={toBase64url(item.content_hash)} mime={item.mime} size={Number(item.size) || undefined} thumbnail={posterReference(item)} alt={item.alt_text} encryption={item.mediaKey ? { key: toBase64url(item.mediaKey), nonce: toBase64url(item.nonce) } : undefined}/></li>;
         return (
           <li key={index} className={`media-item${isImage ? " post-visual-media" : ""}`}>
             {url ? (
@@ -113,6 +114,17 @@ export function PostBody({ content, expanded = false, reel }: { content: PostCon
   }
 }
 
+/** The Images feed opens the complete post; the image itself is not a lightbox control. */
+function ImagePostBody({ content }: { content: OpenedContent }) {
+  const images = content.media.filter(item => item.mime.startsWith("image/") && item.locations.length);
+  const caption = imageCaption(content.text);
+  return <figure className="image-post-visual">
+    <MediaList content={{ ...content, media: images.slice(0, 1) }} imagePost/>
+    {images.length > 1 && <span className="image-post-count"><Icon name="layers" size={14}/>{images.length} photos</span>}
+    {caption && <figcaption className="image-post-caption"><span>{caption}</span></figcaption>}
+  </figure>;
+}
+
 export interface PostCardProps {
   post: PostView;
   /** Re-fetch after a reaction. */
@@ -120,6 +132,7 @@ export interface PostCardProps {
   /** On the post page the body is not a link. */
   expanded?: boolean;
   reel?: { active: boolean; mediaIndex: number };
+  presentation?: "image";
 }
 
 export function PostCard(props: PostCardProps) {
@@ -128,7 +141,7 @@ export function PostCard(props: PostCardProps) {
 }
 
 /** Reuse verified, locally opened content when a tag result has already read it. */
-export function OpenedPostCard({ post: original, onChanged, expanded = false, content, reel }: PostCardProps & { content: PostContent | undefined }) {
+export function OpenedPostCard({ post: original, onChanged, expanded = false, content, reel, presentation }: PostCardProps & { content: PostContent | undefined }) {
   const navigate = useNavigate(), article = useRef<HTMLElement>(null);
   const post = useLivePostStats(original, article);
   const name = useProfileName(post.author);
@@ -183,7 +196,7 @@ export function OpenedPostCard({ post: original, onChanged, expanded = false, co
         navigate(`/post/${post.postId}`);
       }}
       onKeyDown={event => { if (!expanded && !showKai && !turn && event.target === event.currentTarget && event.key === "Enter") { event.preventDefault(); navigate(`/post/${post.postId}`); } }}
-      className={`post post-${audience === AUDIENCE.EVERYONE ? "public" : "friends"}${showKai ? " is-assistant" : ""}${turn ? ` post-turn-${turn}` : ""}${reel ? " reel-post" : ""}`} aria-label={`Post by ${name}`}>
+      className={`post post-${audience === AUDIENCE.EVERYONE ? "public" : "friends"}${showKai ? " is-assistant" : ""}${turn ? ` post-turn-${turn}` : ""}${reel ? " reel-post" : ""}${presentation === "image" ? " image-post" : ""}`} aria-label={`Post by ${name}`}>
       {experience && <PostActionMenu host={article} disabled={showKai || !!turn} actions={[
               { id: "appreciate", label: "Appreciate", icon: "heart", disabled: !can.ok || deleted, run: () => reaction.current?.open() },
               { id: "reply", label: "Reply", icon: "message", run: () => experience.openConversation(post, onChanged) },
@@ -210,7 +223,7 @@ export function OpenedPostCard({ post: original, onChanged, expanded = false, co
           Reply to <Link to={`/post/${post.replyTo}`}>a post</Link>
         </p>
       )}
-      {post.poll && post.state === LIFECYCLE.ACTIVE && !reel ? <><PollCard post={post} onChanged={onChanged}/>{(content?.status === "plain" || content?.status === "decrypted") && <MediaList content={content.content}/>}</> : <PostBody content={content} expanded={expanded} reel={reel && { ...reel, active: reel.active && !kaiOpen && !experience?.conversationOpen }}/>}
+      {presentation === "image" && readable ? <ImagePostBody content={content.content}/> : post.poll && post.state === LIFECYCLE.ACTIVE && !reel ? <><PollCard post={post} onChanged={onChanged}/>{(content?.status === "plain" || content?.status === "decrypted") && <MediaList content={content.content}/>}</> : <PostBody content={content} expanded={expanded} reel={reel && { ...reel, active: reel.active && !kaiOpen && !experience?.conversationOpen }}/>}
       {post.quotePostId && post.quoteVersion && (content?.status === "plain" || content?.status === "decrypted") && <QuotePreview quote={{ postId: post.quotePostId, version: post.quoteVersion }}/>}
       {post.promoted && <p className="promotion-label"><Icon name="spark" size={14}/> Promoted · paid for by the author</p>}
       </div>

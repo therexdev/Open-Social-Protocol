@@ -51,3 +51,29 @@ it("keeps ordinary feed browsing offline from KAI until requested, then retains 
   await act(async () => render(false)); expect(client.close).not.toHaveBeenCalled();
   expect(box.textContent).toContain("22");
 });
+
+it("recovers a failed first connection when the browser comes back online", async () => {
+  const client = { session: h.session, protocol: h.protocol, overview: vi.fn().mockRejectedValueOnce(new Error("Could not connect")).mockResolvedValue({ credits: { available: "17.5" } }), close: vi.fn(), syncChats: vi.fn().mockResolvedValue(undefined) };
+  h.create.mockResolvedValue(client);
+  await act(async () => root.render(app()));
+  expect(box.textContent).toContain("Could not connect");
+  expect(client.overview).toHaveBeenCalledTimes(1);
+  await act(async () => window.dispatchEvent(new Event("online")));
+  expect(box.textContent).toContain("17.5");
+  expect(box.textContent).not.toContain("Could not connect");
+});
+
+it("refreshes model availability while KAI is visible, without reloading or overlapping reads", async () => {
+  vi.useFakeTimers();
+  try {
+    let finish!: (value: unknown) => void;
+    const client = { session: h.session, protocol: h.protocol, overview: vi.fn().mockResolvedValueOnce({ credits: { available: "0" } }).mockImplementation(() => new Promise(resolve => { finish = resolve; })), close: vi.fn(), syncChats: vi.fn().mockResolvedValue(undefined) };
+    h.create.mockResolvedValue(client); await act(async () => root.render(app()));
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(client.overview).toHaveBeenCalledTimes(2);
+    await act(async () => { vi.advanceTimersByTime(60_000); window.dispatchEvent(new Event("focus")); });
+    expect(client.overview).toHaveBeenCalledTimes(2);
+    await act(async () => finish({ credits: { available: "35" } }));
+    expect(box.textContent).toContain("35");
+  } finally { vi.useRealTimers(); }
+});

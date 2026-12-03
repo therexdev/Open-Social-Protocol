@@ -48,7 +48,9 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
   background: var(--glass); border: 1px solid #fff; box-shadow: var(--shadow);
   -webkit-backdrop-filter: blur(24px) saturate(125%); backdrop-filter: blur(24px) saturate(125%);
 }
-.app { max-width: none; }
+/* Contain the header margin so it cannot move body below the viewport and
+   expose a differently colored strip of the root background. */
+.app { max-width: none; display: flow-root; }
 .sidebar {
   width: 264px; top: 0; bottom: 0; left: 0;
   padding: 16px 12px; gap: 12px; border: 0; border-right: 1px solid var(--border);

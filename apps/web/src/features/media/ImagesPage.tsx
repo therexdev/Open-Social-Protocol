@@ -21,7 +21,7 @@ function ImagePost({ post, report, refresh }: { post: PostView; report: (id: str
   useEffect(() => { if (content) report(version(post), found); }, [post, content, found, report]);
   if (!found || !(content?.status === "plain" || content?.status === "decrypted")) return null;
   // Show the original accessible post, with only its images in this visual feed.
-  return <OpenedPostCard post={post} content={{ ...content, content: { ...content.content, media: content.content.media.filter(isImageMedia) } }} onChanged={refresh}/>;
+  return <OpenedPostCard presentation="image" post={post} content={{ ...content, content: { ...content.content, media: content.content.media.filter(isImageMedia) } }} onChanged={refresh}/>;
 }
 function ImageFeed({ scope, viewer }: { scope: "public" | "friends"; viewer?: string }) {
   const { indexer } = useServices(), muted = useSettings(state => state.muted);
