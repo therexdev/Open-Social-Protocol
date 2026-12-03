@@ -7,6 +7,8 @@ import { useEconomy } from "./EconomyContext";
 import { MusicFeedCard } from "../music/MusicFeedCard";
 import { PostCard } from "../feed/PostCard";
 import { DeferredFeedItem } from "../feed/DeferredFeedItem";
+import { MasonryFeed } from "../feed/MasonryFeed";
+import { useEffectiveFeedView } from "../feed/FeedViewControl";
 
 function loadSeen(key: string): Set<string> {
   try { return new Set(JSON.parse(sessionStorage.getItem(key) ?? "[]") as string[]); } catch { return new Set(); }
@@ -27,6 +29,7 @@ function Placement({ post, seen, storageKey, onChanged }: { post: PostView; seen
   return <div ref={ref}><PostCard post={post} onChanged={onChanged}/></div>;
 }
 export function PromotedFeed({ items, viewer, scope, active, onChanged }: { items: TimelineItem[]; viewer?: string; scope: string; active: boolean; onChanged: () => void }) {
+  const masonry = useEffectiveFeedView() === "gallery";
   const { policy } = useEconomy(), { indexer, protocol, resolved } = useServices(), muted = useSettings(s => s.muted);
   const [promotions, setPromotions] = useState<PostView[]>([]);
   const storageKey = `osp.promotions:${resolved.chainId}:${viewer ?? "guest"}`;
@@ -56,7 +59,7 @@ export function PromotedFeed({ items, viewer, scope, active, onChanged }: { item
     });
   }, [promotions, muted, seen]);
   const rendered = insertPromotions<TimelineItem>(items, placements, new Set());
-  return <div className="post-list">{rendered.filter(post => !muted.includes(post.author)).map((post, index) => <DeferredFeedItem key={`${post.postId}:${post.contentHash}`} active={active} eager={index < 2}>
+  return <MasonryFeed enabled={masonry}>{rendered.filter(post => !muted.includes(post.author)).map((post, index) => <DeferredFeedItem key={`${post.postId}:${post.contentHash}`} active={active} eager={index < 2}>
     {isMusicFeedItem(post) ? <MusicFeedCard item={post}/> : <Placement post={post} seen={seen} storageKey={storageKey} onChanged={onChanged}/>}
-  </DeferredFeedItem>)}</div>;
+  </DeferredFeedItem>)}</MasonryFeed>;
 }

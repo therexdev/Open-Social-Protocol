@@ -5,7 +5,7 @@ import {
 } from "@osp/sdk";
 import { fetchStoredMedia } from "../../api/mediaStorage";
 import type { Services } from "../../api/services";
-import { cachedMediaBytes, rememberMediaBytes } from "../../api/mediaCache";
+import { loadVerifiedMedia } from "../../api/verifiedMedia";
 import { archivePhoto } from "../composer/archivePhoto";
 import { submitAction, type SubmitContext } from "../../tx/submit";
 import type { Session } from "../../vault/store";
@@ -64,15 +64,11 @@ export async function loadMusicArtwork(services: Services, id: string, record: M
     const archive = (await client.reads.publications.get_photo({ id: cover.photo_id }))?.value;
     if (!archive || archive.owner !== record.owner || archive.size !== cover.size || archive.received !== archive.chunk_hashes.length || !bytesEqual(archive.digest, cover.digest)) throw Error("Artwork archive could not be verified.");
     const location = photoLocation(client.deployment.contracts.publications.address, cover.photo_id), hash = toBase64url(cover.digest);
-    let bytes = cachedMediaBytes(location, hash);
-    if (!bytes) {
-      if (archive.external_uri) bytes = await fetchStoredMedia(archive.external_uri, cover.digest, archive.size, signal);
-      else {
-        const response = await services.indexer.photoChunks(toBase64url(cover.photo_id));
-        bytes = verifyPhotoChunks(archive, response.chunks.map(fromBase64url), cover.digest);
-      }
-      rememberMediaBytes(location, hash, bytes);
-    }
+    const bytes = await loadVerifiedMedia(location, hash, signal ?? new AbortController().signal, async sharedSignal => {
+      if (archive.external_uri) return fetchStoredMedia(archive.external_uri, cover.digest, archive.size, sharedSignal);
+      const response = await services.indexer.photoChunks(toBase64url(cover.photo_id), sharedSignal);
+      return verifyPhotoChunks(archive, response.chunks.map(fromBase64url), cover.digest);
+    });
     if (bytes.length !== cover.size || !bytesEqual(contentHash(bytes), cover.digest)) throw Error("Artwork failed verification.");
     check();
     return key ? musicCoverCipher(musicKeyContext(client.chainId, client.deployment.contracts.publications.address, fromBase64url(id), record.owner), key, cover.nonce!).decrypt(bytes) : bytes;

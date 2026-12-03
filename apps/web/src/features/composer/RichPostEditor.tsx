@@ -15,10 +15,10 @@ import { findMentionQuery } from "./mentionText";
 import { emptyRichDocument, richEditorExtensions, safeEditorLink } from "./richEditorSchema";
 import { cleanPastedHtml } from "./richPaste";
 
-interface Props { id: string; account?: string; value: string; onValueChange: (value: string) => void; maxLength: number; label: string; placeholder: string; disabled?: boolean; required?: boolean; invalid?: boolean; compact?: boolean; formattingVisible?: boolean; formattingId?: string }
+export interface RichPostEditorProps { id: string; account?: string; value: string; onValueChange: (value: string) => void; maxLength: number; label: string; placeholder: string; disabled?: boolean; required?: boolean; invalid?: boolean; compact?: boolean; formattingVisible?: boolean; formattingId?: string }
 interface Person { account: string; name: string }
 type Query = { from: number; to: number; text: string };
-export function RichPostEditor(props: Props) {
+export function RichPostEditor(props: RichPostEditorProps) {
   const { indexer } = useServices(), host = useRef<HTMLDivElement>(null);
   const latest = useRef(props); latest.current = props;
   const emitted = useRef(props.value), external = useRef(false);

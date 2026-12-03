@@ -1,18 +1,59 @@
 import workerSource from "../../scripts/service-worker.js?raw";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
-const source = workerSource.replace("__VERSION__", '"test"').replace("__FILES__", JSON.stringify(["/index.html", "/assets/app.js", "/manifest.webmanifest"]));
+const source = workerSource.replace("__VERSION__", '"test"').replace("__FILES__", JSON.stringify(["/index.html", "/assets/app.js", "/assets/editor.js", "/manifest.webmanifest"])).replace("__PRECACHE__", JSON.stringify(["/index.html", "/assets/app.js", "/manifest.webmanifest"]));
 function worker(online = true, tabs = 1) {
   const handlers: Record<string, (event: any) => void> = {};
   const shell = { html: "offline app shell" };
-  const cache = { addAll: vi.fn(async () => {}), match: vi.fn(async (url: string) => url === "/index.html" ? shell : undefined) };
+  const saved = new Map<string, unknown>([["/index.html", shell]]);
+  const cache = { addAll: vi.fn(async (_requests: Request[]) => {}), match: vi.fn(async (url: string) => saved.get(url)), put: vi.fn(async (url: string, response: unknown) => { saved.set(url, response); }) };
   const caches = { open: vi.fn(async () => cache), keys: vi.fn(async () => ["osp-shell-old", "osp-shell-test", "unrelated"]), delete: vi.fn(async () => true) };
   const self = { location: { origin: "https://opensocial.online" }, addEventListener: (name: string, fn: any) => { handlers[name] = fn; }, skipWaiting: vi.fn(), clients: { matchAll: vi.fn(async () => Array.from({ length: tabs }, () => ({}))), claim: vi.fn(async () => {}) } };
-  const fetch = vi.fn(async () => { if (!online) throw new Error("offline"); return { ok: true }; });
+  const fetch = vi.fn(async () => { if (!online) throw new Error("offline"); return { ok: true, redirected: false, clone() { return this; } }; });
   runInNewContext(source, { self, caches, fetch, URL, Request });
   return { handlers, self, caches, cache, fetch, shell };
 }
 describe("PWA privacy and update lifecycle", () => {
+  it("installs only the initial shell and reuses HTTP-cached fingerprinted scripts", async () => {
+    const w = worker();
+    let done: Promise<unknown> | undefined;
+    w.handlers.install!({ waitUntil: (p: Promise<unknown>) => { done = p; } });
+    await done;
+    const requests = w.cache.addAll.mock.calls[0]![0];
+    expect(requests.map(request => new URL(request.url).pathname)).toEqual(["/index.html", "/assets/app.js", "/manifest.webmanifest"]);
+    expect(requests.find(request => request.url.endsWith("app.js"))!.cache).toBe("default");
+    expect(requests.find(request => request.url.endsWith("index.html"))!.cache).toBe("no-cache");
+    expect(requests.every(request => request.credentials === "omit")).toBe(true);
+  });
+  it("downloads a deferred static chunk only when used, then reuses it offline", async () => {
+    const w = worker();
+    let result: Promise<unknown> | undefined;
+    const fetchEditor = () => w.handlers.fetch!({ request: { url: "https://opensocial.online/assets/editor.js", method: "GET", mode: "cors" }, respondWith: (p: Promise<unknown>) => { result = p; } });
+    expect(w.fetch).not.toHaveBeenCalled();
+    fetchEditor();
+    const response = await result;
+    expect(w.cache.put).toHaveBeenCalledWith("/assets/editor.js", response);
+    w.fetch.mockRejectedValue(new Error("offline"));
+    fetchEditor();
+    expect(await result).toBe(response);
+    expect(w.fetch).toHaveBeenCalledOnce();
+  });
+  it("keeps successful static loading usable when browser storage fails", async () => {
+    const w = worker();
+    w.caches.open.mockRejectedValue(new Error("storage disabled"));
+    let result: Promise<unknown> | undefined;
+    w.handlers.fetch!({ request: { url: "https://opensocial.online/assets/editor.js", method: "GET", mode: "cors" }, respondWith: (p: Promise<unknown>) => { result = p; } });
+    expect(await result).toMatchObject({ ok: true });
+    expect(w.cache.put).not.toHaveBeenCalled();
+  });
+  it.each([{ ok: false, redirected: false }, { ok: true, redirected: true }])("does not save failed or redirected asset responses: %o", async flags => {
+    const w = worker();
+    w.fetch.mockResolvedValue({ ...flags, clone() { return this; } });
+    let result: Promise<unknown> | undefined;
+    w.handlers.fetch!({ request: { url: "https://opensocial.online/assets/editor.js", method: "GET", mode: "cors" }, respondWith: (p: Promise<unknown>) => { result = p; } });
+    await result;
+    expect(w.cache.put).not.toHaveBeenCalled();
+  });
   it("never intercepts private APIs, writes, external content or unlisted assets", () => {
     const w = worker();
     for (const [path, method, mode] of [["/v1/feed", "GET", "cors"], ["/api/content", "GET", "navigate"], ["/rpc/read", "GET", "cors"], ["/assets/app.js", "POST", "cors"], ["https://storage.test/private", "GET", "cors"], ["/private-post.json", "GET", "cors"], ["/assets/app.js?key=secret", "GET", "cors"]]) {

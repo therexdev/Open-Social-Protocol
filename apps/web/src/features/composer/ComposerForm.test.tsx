@@ -1,11 +1,12 @@
 import type { Editor } from "@tiptap/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AUDIENCE, encryptContent, newEpochKey, toBase64url } from "@osp/sdk";
 import type { DraftRecord } from "../../vault/store";
 import type { PublishRequest } from "./usePublish";
 import { ComposerForm } from "./ComposerForm";
+import { loadRichPostEditor } from "./LazyRichPostEditor";
 import { MemoryRouter } from "react-router-dom";
 import { Signer } from "@osp/sdk";
 import { encodeMention } from "../../util/mentions";
@@ -27,6 +28,8 @@ vi.mock("../../api/services", () => {
 
 let root: Root;
 let container: HTMLDivElement;
+// These cases exercise composing and publishing once the deferred editor is ready.
+beforeAll(async () => { await loadRichPostEditor(); });
 const dialogMethods = {
   showModal: Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal"),
   close: Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close"),

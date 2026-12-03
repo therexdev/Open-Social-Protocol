@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button, ConfirmDialog } from "../components/ui";
 import { Icon } from "../components/Icon";
+import { dismissInstallPrompt } from "./MobileInstallPrompt";
 import { applyUpdate, usePwa } from "./state";
 export function InstallButton() {
   const { prompt, installed } = usePwa();
@@ -10,7 +11,7 @@ export function InstallButton() {
   return <><Button variant="ghost" className="install-button" busy={busy} onClick={async () => {
     if (!prompt) { setHelp(true); return; }
     setBusy(true);
-    try { await prompt.prompt(); await prompt.userChoice; } catch { setHelp(true); }
+    try { await prompt.prompt(); const choice = await prompt.userChoice; if (choice.outcome === "dismissed") dismissInstallPrompt(); } catch { setHelp(true); }
     finally { usePwa.setState({ prompt: undefined }); setBusy(false); }
   }}><Icon name="download" /> Install app</Button><ConfirmDialog open={help} title="Open Social, one tap away" confirmLabel="Got it" cancelLabel="Close" onConfirm={() => setHelp(false)} onCancel={() => setHelp(false)}><p>Install Open Social to open it from your home screen in its own window.</p><p><strong>iPhone or iPad:</strong> open this site in Safari, tap Share, then Add to Home Screen.</p><p><strong>Android or desktop:</strong> look for Install app or Add to Home Screen in your browser’s menu or address bar.</p><p className="muted">If your browser doesn’t offer installation, you can still use the website normally.</p></ConfirmDialog></>;
 }

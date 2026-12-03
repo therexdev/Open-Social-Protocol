@@ -283,7 +283,7 @@ it("wrong delivered keys never enable private comments", async () => {
 });
 
 
-it("submits emoji and paid votes against the voice comment and its confirmed body version", async () => {
+it("submits heart appreciation and paid votes against the voice comment and its confirmed body version", async () => {
   record = { ...record, audience: 0, encrypted: false, unlock_price: "0" };
   const cid = new Uint8Array(32).fill(54);
   const target = musicEngagementId(id, cid);
@@ -295,7 +295,7 @@ it("submits emoji and paid votes against the voice comment and its confirmed bod
   await mount();
   const row = box.querySelector(".music-comment")!;
   const click = async (label: string, scope: ParentNode) => act(async () => { scope.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click(); });
-  await click("React", row); await click("Happy", document);
+  await click("Appreciate", row);
   let op = client.contracts.decodeOperation(vi.mocked(submitAction).mock.lastCall![1][0]!)!;
   expect(op.method).toBe("react"); expect(op.args.post_id).toEqual(target);
   await click("Downvote", row);

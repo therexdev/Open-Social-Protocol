@@ -133,6 +133,35 @@ export function registerSocialPreviews(app: FastifyInstance, db: IndexerDb, conf
     reply.header("Cache-Control", "no-store");
     return (await get(request.params.postId)).preview;
   });
+  // Cache only verified, transformed bytes, never a post's visibility decision.
+  // Each image response still checks the live record through get() above.
+  const thumbnails = new Map<string, Buffer>();
+  const imageWork = new Map<string, Promise<Buffer>>();
+  let thumbnailBytes = 0;
+  async function thumbnailFor(image: ImageSource): Promise<Buffer> {
+    const key = `${toBase64url(image.digest)}:${image.size}:${image.type}`;
+    const cached = thumbnails.get(key);
+    if (cached) { thumbnails.delete(key); thumbnails.set(key, cached); return cached; }
+    const existing = imageWork.get(key); if (existing) return existing;
+    const task = (async () => {
+      const signal = AbortSignal.timeout(5_000);
+      const response = await fetchFn(image.url, { signal, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!response.ok) throw Error("Image unavailable");
+      const bytes = await readMediaResponse(response, image.size, signal);
+      if (bytes.length !== image.size || !bytesEqual(contentHash(bytes), image.digest) || imageMime(bytes) !== image.type) throw Error("Image mismatch");
+      const thumbnail = await sharp(bytes, { limitInputPixels: 50_000_000 }).rotate()
+        .resize({ width: 1200, height: 630, fit: "contain", background: "#051724" })
+        .flatten({ background: "#051724" }).jpeg({ quality: 82 }).timeout({ seconds: 3 }).toBuffer();
+      while (thumbnails.size && (thumbnails.size >= 64 || thumbnailBytes + thumbnail.length > 12 * 1024 * 1024)) {
+        const oldest = thumbnails.keys().next().value!;
+        thumbnailBytes -= thumbnails.get(oldest)!.length; thumbnails.delete(oldest);
+      }
+      if (thumbnail.length <= 12 * 1024 * 1024) { thumbnails.set(key, thumbnail); thumbnailBytes += thumbnail.length; }
+      return thumbnail;
+    })();
+    imageWork.set(key, task);
+    try { return await task; } finally { imageWork.delete(key); }
+  }
   let activeImages = 0;
   app.get<{ Params: { postId: string }; Querystring: { version?: string } }>("/v1/posts/:postId/preview/image", async (request, reply) => {
     reply.header("Cache-Control", "no-store").header("X-Content-Type-Options", "nosniff");
@@ -141,16 +170,8 @@ export function registerSocialPreviews(app: FastifyInstance, db: IndexerDb, conf
     try {
       const { image, preview } = await get(request.params.postId);
       if (!image || !preview.public || !preview.image?.path.endsWith(`version=${request.query.version ?? ""}`)) return reply.code(404).send();
-      const signal = AbortSignal.timeout(5_000);
-      const response = await fetchFn(image.url, { signal, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
-      if (!response.ok) throw Error("Image unavailable");
-      const bytes = await readMediaResponse(response, image.size, signal);
-      if (bytes.length !== image.size || !bytesEqual(contentHash(bytes), image.digest) || imageMime(bytes) !== image.type) throw Error("Image mismatch");
       // A real thumbnail, with EXIF stripped, rather than a multi-megabyte R2 download.
-      const thumbnail = await sharp(bytes, { limitInputPixels: 50_000_000 }).rotate()
-        .resize({ width: 1200, height: 630, fit: "contain", background: "#051724" })
-        .flatten({ background: "#051724" }).jpeg({ quality: 82 }).timeout({ seconds: 3 }).toBuffer();
-      return reply.type("image/jpeg").send(thumbnail);
+      return reply.type("image/jpeg").send(await thumbnailFor(image));
     } catch { return reply.code(404).send(); }
     finally { activeImages--; }
   });

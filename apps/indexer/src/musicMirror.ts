@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, readdir, lstat, readFile, writeFile, rename, unlink, utimes } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 import type { FastifyInstance } from "fastify";
 import {
   ProtocolClient, Provider, fromBase64url, toBase64url, contentHash, bytesEqual,
@@ -192,24 +193,32 @@ export function registerMusicMirror(app: FastifyInstance, config: IndexerConfig,
   app.get<{ Params: { id: string }; Querystring: { digest?: string } }>("/v1/music/:id/bytes", async (request, reply) => {
     const { id } = request.params, digest = request.query.digest ?? "";
     if (!validId(id) || !validId(digest)) return reply.code(400).send({ error: "invalid music id or digest" });
-    const range = request.headers.range;
-    if (range && !/^bytes=\d+-\d*$/.test(range)) return reply.code(416).send({ error: "use one byte range" });
+    const etag = `"${digest}"`;
+    // If-Range requires a strong match. A stale/weak validator means send the
+    // complete current representation, never splice mismatched cached ranges.
+    const range = request.method === "GET" && (!request.headers["if-range"] || request.headers["if-range"] === etag) ? request.headers.range : undefined;
+    if (range && !request.headers["if-none-match"] && !/^bytes=\d+-\d*$/.test(range)) return reply.code(416).header("Cache-Control", "no-store").send({ error: "use one byte range" });
     let entry: Entry | undefined;
     try { entry = await mirror.get(id, digest); }
     catch { return reply.code(503).header("Cache-Control", "no-store").send({ error: "music cache unavailable; use chain" }); }
     if (!entry) return reply.code(202).header("Retry-After", "5").header("Cache-Control", "no-store").send({ status: "warming", fallback: "chain" });
+    reply.header("Accept-Ranges", "bytes").header("ETag", etag).header("Cache-Control", "public, max-age=31536000, immutable");
+    // Weak comparison is correct for If-None-Match on GET/HEAD. Check before
+    // range processing, and avoid opening a file stream for a 304 or HEAD.
+    if (request.headers["if-none-match"]?.split(",").some(value => value.trim() === "*" || value.trim().replace(/^W\//, "") === etag)) return reply.code(304).send();
+    if (range && !/^bytes=\d+-\d*$/.test(range)) return reply.code(416).header("Cache-Control", "no-store").send({ error: "use one byte range" });
     let start = 0, end = entry.size - 1;
     if (range) {
       const parts = range.slice(6).split("-");
       start = Number(parts[0]); end = parts[1] ? Math.min(Number(parts[1]), end) : end;
       if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start > end) {
-        return reply.code(416).header("Content-Range", `bytes */${entry.size}`).send();
+        return reply.code(416).header("Content-Range", `bytes */${entry.size}`).header("Cache-Control", "no-store").send();
       }
       reply.code(206).header("Content-Range", `bytes ${start}-${end}/${entry.size}`);
     }
-    return reply.header("Content-Type", "application/octet-stream").header("Content-Length", end - start + 1)
-      .header("Accept-Ranges", "bytes").header("ETag", `"${digest}"`)
-      .header("Cache-Control", "public, max-age=3600, immutable")
-      .send(createReadStream(entry.path, { start, end }));
+    reply.header("Content-Type", "application/octet-stream").header("Content-Length", end - start + 1);
+    // An empty stream preserves Fastify's explicit Content-Length for HEAD;
+    // send(undefined) would replace it with zero.
+    return reply.send(request.method === "HEAD" ? Readable.from([]) : createReadStream(entry.path, { start, end }));
   });
 }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ImgHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 
-/** The viewer shares its owner's URL and lifetime; it never fetches or retains a copy. */
-export function ZoomableImage({ src, alt = "Photo", ...props }: ImgHTMLAttributes<HTMLImageElement>) {
+type OriginalLoader = (signal: AbortSignal) => Promise<{ src: string; release: () => void }>;
+/** The small verified preview remains visible while a requested original loads. */
+export function ZoomableImage({ src, alt = "Photo", loadOriginal, ...props }: ImgHTMLAttributes<HTMLImageElement> & { loadOriginal?: OriginalLoader }) {
   const [expanded, setExpanded] = useState<string>();
   useEffect(() => setExpanded(undefined), [src]);
   return <>
@@ -10,12 +11,24 @@ export function ZoomableImage({ src, alt = "Photo", ...props }: ImgHTMLAttribute
       onClick={event => { event.preventDefault(); event.stopPropagation(); setExpanded(src); }}>
       <img {...props} src={src} alt={alt}/>
     </button>
-    {src && expanded === src && <ImageDialog src={src} alt={alt} onClose={() => setExpanded(undefined)}/>}
+    {src && expanded === src && <ImageDialog src={src} alt={alt} loadOriginal={loadOriginal} onClose={() => setExpanded(undefined)}/>}
   </>;
 }
 
-function ImageDialog({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+function ImageDialog({ src, alt, onClose, loadOriginal }: { src: string; alt: string; onClose: () => void; loadOriginal?: OriginalLoader }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [original, setOriginal] = useState<string>(), [error, setError] = useState(false), [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!loadOriginal) return;
+    const controller = new AbortController();
+    let release: (() => void) | undefined;
+    setError(false); setOriginal(undefined);
+    void loadOriginal(controller.signal).then(value => {
+      if (controller.signal.aborted) { value.release(); return; }
+      release = value.release; setOriginal(value.src);
+    }).catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => { controller.abort(); release?.(); };
+  }, [loadOriginal, retry]);
   useEffect(() => {
     const dialog = ref.current!;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
@@ -38,7 +51,8 @@ function ImageDialog({ src, alt, onClose }: { src: string; alt: string; onClose:
       <button type="button" className="image-lightbox-close" aria-label="Close image viewer" onClick={onClose}>
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
       </button>
-      <img src={src} alt={alt || "Full image"} decoding="async"/>
+      <img src={original ?? src} alt={alt || "Full image"} decoding="async" onError={() => { if (original) { setOriginal(undefined); setError(true); } }}/>
+      {loadOriginal && !original && <p className="image-lightbox-status" role="status">{error ? <>Original unavailable. <button type="button" onClick={() => setRetry(n => n + 1)}>Retry original</button></> : "Loading full image…"}</p>}
     </div>
   </dialog>, document.body);
 }

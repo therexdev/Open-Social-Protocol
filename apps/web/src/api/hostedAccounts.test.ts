@@ -1,0 +1,41 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { identityFromSeed } from "@osp/sdk";
+import { accountsBase, accountsRequest, identityExport, signedAccountRequest, validateHostedSession } from "./hostedAccounts";
+
+afterEach(() => vi.unstubAllGlobals());
+describe("hosted account API", () => {
+  it("accepts a fixed HTTPS subdomain and retains the API prefix", () => {
+    expect(accountsBase("https://accounts.example.com/")).toBe("https://accounts.example.com/api/accounts");
+    expect(accountsBase("https://accounts.example.com/api/accounts")).toBe("https://accounts.example.com/api/accounts");
+    expect(accountsBase("")).toBe("/api/accounts");
+    expect(() => accountsBase("http://accounts.example.com")).toThrow(/HTTPS/);
+  });
+  it("uses credentialed noncached requests and handles undeployed static fallback", async () => {
+    const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => { throw new Error("html"); } });
+    vi.stubGlobal("fetch", fetcher);
+    await expect(accountsRequest("/config")).rejects.toThrow(/not enabled/);
+    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ credentials: "include", cache: "no-store", method: "GET" });
+  });
+  it("binds a wallet signature to the exact operation payload", async () => {
+    const identity = identityFromSeed(new Uint8Array(32).fill(30));
+    const fetcher = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ id: "challenge", message: "approve bound payload", expiresAt: Date.now() + 10000 }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true }) });
+    vi.stubGlobal("fetch", fetcher);
+    const payload = { account: identity.account, identityId: "all", backupConfirmed: true };
+    await signedAccountRequest("/unlink", "unlink", payload, identity);
+    expect(JSON.parse(fetcher.mock.calls[0]?.[1].body)).toEqual({ account: identity.account, action: "unlink", payload });
+    expect(JSON.parse(fetcher.mock.calls[1]?.[1].body)).toMatchObject({ ...payload, proof: { id: "challenge", signature: expect.any(String) } });
+  });
+  it("does not send a signed operation after the current session is lost", async () => {
+    const identity = identityFromSeed(new Uint8Array(32).fill(30));
+    const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: "challenge", message: "message", expiresAt: Date.now() + 10000 }) });
+    vi.stubGlobal("fetch", fetcher);
+    let calls = 0;
+    await expect(signedAccountRequest("/unlink", "unlink", {}, identity, () => { if (++calls > 1) throw new Error("locked"); })).rejects.toThrow("locked");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it("refuses session/account mismatches before vault import", () => {
+    const identity = identityExport(identityFromSeed(new Uint8Array(32).fill(30)));
+    expect(() => validateHostedSession({ identity, account: "another-account", links: [] })).toThrow(/mismatched/);
+  });
+});

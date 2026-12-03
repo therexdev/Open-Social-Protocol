@@ -92,27 +92,24 @@ try {
  assert.equal(await photo.locator('body').evaluate(()=>window.__calls.filter(c=>c.type==='embed.share').length),0,'Synthetic share clicks cannot open trusted controls');
  await photo.getByRole('button',{name:'Share to Open Social',exact:true}).click();
  assert.equal(await photo.locator('body').evaluate(()=>window.__calls.filter(c=>c.type==='embed.share').length),1);
- await photo.getByRole('button',{name:'React',exact:true}).click();
- await photo.getByRole('button',{name:'Happy',exact:true}).evaluate(b=>b.click());
+ await photo.getByRole('button',{name:'Appreciate',exact:true}).evaluate(b=>b.click());
  assert.equal(await photo.locator('body').evaluate(()=>window.__calls.filter(c=>c.type==='embed.react').length),0,'Synthetic clicks cannot submit reactions');
- await photo.getByRole('button',{name:'Happy',exact:true}).click();
- await photo.getByRole('button',{name:'Change reaction, Happy',exact:true}).waitFor();
- await photo.getByRole('button',{name:'Change reaction, Happy',exact:true}).click();await photo.getByRole('button',{name:'Surprised',exact:true}).click();
- await photo.getByRole('button',{name:'Change reaction, Surprised',exact:true}).waitFor();
- await photo.getByRole('button',{name:'Upvote',exact:true}).click();await photo.getByRole('spinbutton').fill('3');
- await photo.getByRole('button',{name:'Confirm upvote',exact:true}).click();await photo.getByText('Vote confirmed.',{exact:true}).waitFor();
- assert.equal(await photo.locator('body').evaluate(()=>window.__calls.find(c=>c.type==='embed.vote').payload.weight),'3');
+ await photo.getByRole('button',{name:'Appreciate',exact:true}).click();
+ await photo.getByRole('button',{name:'Remove appreciation',exact:true}).waitFor();
+ assert.equal(await photo.locator('body').evaluate(()=>window.__calls.find(c=>c.type==='embed.react').payload.reaction),1);
+ await photo.getByRole('button',{name:'Remove appreciation',exact:true}).click();
+ await photo.getByRole('button',{name:'Appreciate',exact:true}).waitFor();
+ assert.equal(await photo.getByRole('button',{name:/^(Upvote|Downvote)$/}).count(),0,'Legacy vote controls are absent');
+ assert.equal(await photo.locator('.reaction-bubble').count(),0,'No legacy emoji chooser');
  await photo.getByRole('button',{name:'Comment',exact:true}).click();await photo.getByRole('textbox',{name:'Write a comment'}).fill('Replying right here in the feed.');
  await photo.getByRole('button',{name:'Post comment',exact:true}).click();await photo.getByText('Replying right here in the feed.',{exact:true}).waitFor();
  await photo.locator('.comment-card .card-avatar img').waitFor();await photo.locator('.comment-card .card-avatar img').evaluate(i=>i.decode());
  await photo.locator('body').evaluate(()=>window.__touch());
  await photo.getByText('Replying right here in the feed.',{exact:true}).waitFor();
- await poll.getByRole('radio').nth(1).check();await poll.getByRole('button',{name:'Vote in poll',exact:true}).click();await poll.getByRole('button',{name:'Change answer',exact:true}).waitFor();
+ await poll.getByRole('radio').nth(1).check();await poll.getByRole('button',{name:'Submit answer',exact:true}).click();await poll.getByRole('button',{name:'Change answer',exact:true}).waitFor();
  await poll.getByRole('radio').nth(2).check();await poll.getByRole('button',{name:'Change answer',exact:true}).click();
  assert.equal(await poll.locator('body').evaluate(()=>window.__calls.filter(c=>c.type==='embed.poll').length),2);
- // Independent vote in another card checks downvoting, without violating one final vote per post.
- await poll.getByRole('button',{name:'Downvote',exact:true}).click();await poll.getByRole('button',{name:'Confirm downvote',exact:true}).click();
- await poll.getByText('Vote confirmed.',{exact:true}).waitFor();
+ assert.equal(await poll.getByRole('button',{name:/^(Upvote|Downvote)$/}).count(),0);
  const voice=page.frameLocator('iframe[title=voice]');await voice.getByRole('button',{name:'Play audio',exact:true}).click();
  await voice.locator('audio').waitFor();await voice.locator('audio').evaluate(e=>new Promise((resolve,reject)=>{if(e.readyState>=2)return resolve();e.addEventListener('loadeddata',resolve,{once:true});e.addEventListener('error',()=>reject(Error('Audio decode failed')),{once:true});}));
  if(video){
@@ -128,10 +125,10 @@ try {
  assert.equal(context.pages().length,1,'Actions and playback never open another tab');
  await page.setViewportSize({width:390,height:900});await page.locator('iframe[title=photo]').scrollIntoViewIfNeeded();
  assert.ok(await photo.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Narrow card has no horizontal overflow');
- await photo.getByRole('button',{name:'Change reaction, Surprised',exact:true}).click();
- assert.ok(await photo.locator('.reaction-bubble').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0;}),'Reaction choices fit inside narrow iframe');
+ await photo.getByRole('button',{name:'Share post',exact:true}).click();
+ assert.ok(await photo.locator('.card-share-menu').evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;}),'Share choices fit inside a narrow iframe');
+ await photo.getByRole('button',{name:'Close share options',exact:true}).click();
  await page.screenshot({path:'/tmp/open-social-feed-mobile.png',fullPage:true});
- await photo.getByRole('button',{name:'Change reaction, Surprised',exact:true}).click();
  await page.setViewportSize({width:1100,height:1000});await page.locator('iframe[title=photo]').scrollIntoViewIfNeeded();
  await page.screenshot({path:'/tmp/open-social-feed-desktop.png',fullPage:true});
  await page.evaluate(()=>{for(const frame of document.querySelectorAll('iframe'))frame.contentWindow.postMessage({type:'osp.card.theme',theme:'dark'},'https://extension.test');});
@@ -145,6 +142,6 @@ try {
  await photo.locator('html[data-theme=light]').waitFor();
  assert.equal(await photo.locator('.social-card').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');
  assert.deepEqual(errors,[]);
- console.log('Embedded browser checks passed: live light/dark theme and source validation, profile photos/replacement/fallback and comment avatars, image auto-load, trusted quote controls and copy link, trusted reactions, up/down votes, poll changes, inline comments, activity preserves UI, audio, '+(video?'real MP4/poster and lock cleanup, ':'')+'no navigation, narrow layout; shipped CSP, fixture network only');
+ console.log('Embedded browser checks passed: live light/dark theme and source validation, profile photos/replacement/fallback and comment avatars, image auto-load, trusted quote controls and copy link, heart add/remove, no legacy voting or emoji chooser, poll changes, inline comments, activity preserves UI, audio, '+(video?'real MP4/poster and lock cleanup, ':'')+'no navigation, narrow layout; shipped CSP, fixture network only');
  await context.close();
 }finally{await browser.close();}

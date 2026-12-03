@@ -31,7 +31,21 @@ it("expands over the existing feed and restores its focus and scroll lock when c
     expect(document.querySelector(".conversation-original")?.textContent).toContain("The original post");
     await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Expand conversation"]')!.click());
     expect(document.querySelector(".conversation-sheet")?.classList.contains("is-expanded")).toBe(true);
-    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close conversation"]')!.click());
+    expect(document.querySelector('[aria-label="Close conversation"]')).toBeNull();
+    expect(document.querySelector(".conversation-heading")?.textContent).not.toContain("Open post");
+    // A downward drag from anywhere in the header dismisses even an expanded sheet.
+    const top = document.querySelector(".conversation-top")!;
+    const pointer = (type: string, y: number) => {
+      const event = new Event(type, { bubbles: true });
+      Object.assign(event, { button: 0, pointerId: 1, clientX: 100, clientY: y });
+      top.dispatchEvent(event);
+    };
+    await act(async () => { pointer("pointerdown", 100); pointer("pointermove", 125); });
+    expect(document.querySelector<HTMLElement>(".conversation-sheet")?.style.transform).toBe("translateY(25px)");
+    await act(async () => pointer("pointerup", 125));
+    expect(document.querySelector(".conversation-sheet")).not.toBeNull();
+    expect(document.querySelector<HTMLElement>(".conversation-sheet")?.style.transform).toBe("");
+    await act(async () => { pointer("pointerdown", 100); pointer("pointermove", 200); pointer("pointerup", 200); });
     expect(document.querySelector(".conversation-sheet")).toBeNull(); expect(box.querySelector("input")).toBe(feed);
     expect(feed?.value).toBe("Kept draft"); expect(document.documentElement.style.overflow).toBe(""); expect(document.activeElement).toBe(trigger);
   } finally { await act(async () => root.unmount()); box.remove(); Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal"); Reflect.deleteProperty(HTMLDialogElement.prototype, "close"); }

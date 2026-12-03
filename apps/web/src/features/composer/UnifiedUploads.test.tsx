@@ -1,8 +1,9 @@
 import { StrictMode, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { beforeEach, afterEach, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, afterEach, expect, it, vi } from "vitest";
 import { AUDIENCE } from "@osp/sdk";
 import { ComposerForm } from "./ComposerForm";
+import { loadRichPostEditor } from "./LazyRichPostEditor";
 
 const h = vi.hoisted(() => ({ session: { identity: { account: "uploader", signer: {} } },
   read: vi.fn(), upload: vi.fn(), photo: vi.fn(), poster: vi.fn(), start: vi.fn(), preview: 0 }));
@@ -15,12 +16,13 @@ vi.mock("../session", () => ({ useCanAct: () => ({ ok: true }) }));
 vi.mock("./usePublish", () => ({ usePublish: () => ({ ready: true, start: h.start }) }));
 vi.mock("../../api/mediaStorage", () => ({ usesExternalMedia: () => true }));
 vi.mock("@osp/sdk", async original => ({ ...await original<typeof import("@osp/sdk")>(), requirePhotoLibrary: vi.fn() }));
-vi.mock("./preparePhoto", async original => ({ ...await original<typeof import("./preparePhoto")>(), preparePhoto: h.photo }));
+vi.mock("./preparePhoto", async original => ({ ...await original<typeof import("./preparePhoto")>(), preparePhotoWithPreview: async (...args: any[]) => ({ bytes: await h.photo(...args) }) }));
 vi.mock("./archivePhoto", () => ({ prepareArchivedPhoto: (_bytes: unknown, _protocol: unknown, encrypted: boolean) => ({ url: `osp-photo://photo/${++h.preview}`, mime: "image/jpeg", size: 2, contentHash: new Uint8Array(32), ...(encrypted && { encryption: { key: "secret", nonce: "nonce" } }) }) }));
 vi.mock("../media/MediaCapture", async original => ({ ...await original<typeof import("../media/MediaCapture")>(), readRecording: h.read }));
 vi.mock("../media/hostedRecording", () => ({ uploadHostedRecording: h.upload }));
 vi.mock("../media/videoPoster", () => ({ createVideoPoster: h.poster }));
 let root: Root, box: HTMLDivElement;
+beforeAll(async () => { await loadRichPostEditor(); });
 beforeEach(() => {
   h.read.mockReset().mockImplementation(async (file: File) => ({ file, mime: file.type || "audio/mpeg", durationMs: 4000 }));
   h.upload.mockReset().mockImplementation(async (value: { file: File; mime: string }, _ctx: unknown, _owner: string, encrypted: boolean) => ({ url: `osp-file:https://media.test/${value.file.name}`, mime: value.mime, durationMs: 4000, size: 2, contentHash: new Uint8Array(32), ...(encrypted && { encryption: { key: "secret", nonce: "nonce" } }) }));

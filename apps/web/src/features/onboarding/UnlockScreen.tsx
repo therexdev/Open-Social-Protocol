@@ -47,9 +47,10 @@ export function UnlockScreen() {
           reopened: "This page opened without an active remembered sign-in.",
         })[vault.lockReason]}</Notice>}
         <p>
-          Account <span className="mono">{shortAddress(vault.account, 8)}</span> is saved on this device. Enter the passphrase you chose when creating or importing it.
+          Account <span className="mono">{shortAddress(vault.account, 8)}</span> is saved on this device. {vault.hostedUnlock ? "Sign in with its linked Google or email account to open the same wallet." : "Enter the passphrase you chose when creating or importing it."}
         </p>
-        <p className="hint">Without remembered sign-in, reloading or reopening this page locks your account even when auto-lock is set to 0. Paid uploads are saved; select the original audio file after unlocking to resume.</p>
+        <p><Link className="btn btn-primary" to="/account-access">Sign in with linked Google or email</Link></p>
+        {!vault.hostedUnlock && <><p className="hint">Without remembered sign-in, reloading or reopening this page locks your account even when auto-lock is set to 0. Paid uploads are saved; select the original audio file after unlocking to resume.</p>
         <form
           className="stack"
           onSubmit={(e) => {
@@ -78,9 +79,9 @@ export function UnlockScreen() {
               </Button>
             )}
           </div>
-        </form>
+        </form></>}
         <p className="hint">
-          Forgot the passphrase? It cannot be reset. Restore the account from your identity file on the <Link to="/recover">recovery page</Link>.
+          {vault.hostedUnlock ? "Lost access to your email?" : "Forgot your local passphrase?"} Restore the account from your identity file on the <Link to="/recover">recovery page</Link>. A local passphrase can be replaced by restoring that file.
         </p>
       </Card>
     </div>

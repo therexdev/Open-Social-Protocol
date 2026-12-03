@@ -33,7 +33,7 @@ RewriteRule . /index.html [L]
 
 # Always check for app updates; hashed assets retain their immutable cache policy.
 <IfModule mod_headers.c>
-  <FilesMatch "^(sw\.js|manifest\.webmanifest|favicon\.svg|.*\.png)$">
+  <FilesMatch "^(sw\.js|manifest\.webmanifest|release\.json|favicon\.svg|.*\.png)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>

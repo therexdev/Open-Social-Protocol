@@ -98,8 +98,13 @@ export function MessagesPage() {
   const settingsButton = <Button variant="ghost" aria-label="Message settings" title="Message settings" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}><Icon name="settings" size={19}/></Button>;
   return (
     <div className={`page private-messages${chat || composing ? " has-conversation" : ""}`}>
-      <div className="page-header">
-        <h1>Messages</h1>
+      <h1 className="message-mobile-title">Messages</h1>
+      <div className="message-toolbar">
+      {snapshot.enabled && !chat && !composing && (snapshot.devices?.length ?? 0) > 1 && !snapshot.links?.some(link => link.status === "ready") && <div className="message-history-hint" role="status">
+        {snapshot.links?.some(link => link.status === "incoming") ? "A browser has requested access to message history." : "You can link your browsers to share message history."}{" "}
+        <Button variant="ghost" onClick={() => setSettingsOpen(true)}>Manage browsers</Button>
+      </div>}
+
         <div className="message-page-actions">{settingsButton}
         {snapshot.enabled && <Button aria-label="New message" title="New message" onClick={() => { setComposing(true); setSelected(""); setInput(""); setConversationView("open"); }}><Icon name="edit" /></Button>}</div>
       </div>
@@ -113,10 +118,6 @@ export function MessagesPage() {
           </Button>
         </Notice>
       )}
-      {snapshot.enabled && !chat && !composing && (snapshot.devices?.length ?? 0) > 1 && !snapshot.links?.some(link => link.status === "ready") && <Notice>
-        {snapshot.links?.some(link => link.status === "incoming") ? "A browser has requested access to message history." : "You can link your browsers to share message history."}{" "}
-        <Button variant="ghost" onClick={() => setSettingsOpen(true)}>Manage browsers</Button>
-      </Notice>}
       {!snapshot.enabled ? (
         <Card title="Private messages on this browser">
           <p>

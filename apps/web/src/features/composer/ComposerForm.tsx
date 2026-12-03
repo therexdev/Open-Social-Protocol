@@ -28,11 +28,11 @@ import { audienceLabel } from "../feed/PostCard";
 import { Avatar, Icon } from "../../components/Icon";
 import { useServices } from "../../api/services";
 import { useVaultStore } from "../../vault/context";
-import { preparePhoto } from "./preparePhoto";
+import { preparePhotoWithPreview } from "./preparePhoto";
 import { PhotoReadError } from "./preparePhoto";
 import { MediaPhoto } from "../../components/MediaPhoto";
 import { toBase64url } from "../../util/bytes";
-import { RichPostEditor } from "./RichPostEditor";
+import { RichPostEditor } from "./LazyRichPostEditor";
 import { PostMarkdown } from "../../components/PostMarkdown";
 
 export interface ComposerFormProps {
@@ -137,9 +137,13 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
         let item: MediaAttachment, preview: Blob;
         if (kind === "image") {
           await requirePhotoLibrary(protocol); check();
-          const bytes = await preparePhoto(file, controller.signal, (hosted ? HOSTED_MEDIA_DEFAULT_MAX_BYTES : PHOTO_MAX_BYTES) - (encrypted ? 16 : 0));
+          const { bytes, thumbnail } = await preparePhotoWithPreview(file, controller.signal, (hosted ? HOSTED_MEDIA_DEFAULT_MAX_BYTES : PHOTO_MAX_BYTES) - (encrypted ? 16 : 0));
           check();
           item = prepareArchivedPhoto(bytes, protocol, encrypted);
+          if (thumbnail) {
+            const photo = prepareArchivedPhoto(thumbnail, protocol, encrypted);
+            item.videoPoster = { ...photo, contentHash: toBase64url(photo.contentHash) };
+          }
           preview = new Blob([new Uint8Array(bytes)], { type: "image/jpeg" });
         } else {
           const value = recording ?? await readRecording(file, controller.signal, kind, hosted ? HOSTED_FILE_MAX_BYTES : kind === "video" ? MUSIC_MAX_BYTES : VOICE_MAX_BYTES, hosted);

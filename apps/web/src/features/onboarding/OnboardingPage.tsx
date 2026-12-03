@@ -154,8 +154,9 @@ export function OnboardingPage() {
           {from !== "/" && <p className="muted">After setting up your account you will return to the page you opened.</p>}
           <p>Make yourself at home. Share with everyone or just your friends, and keep the same account and connections across compatible apps.</p>
           <div className="row">
+            <Link className="btn btn-primary" to="/account-access">Continue with Google or email</Link>
             <Button variant="primary" onClick={() => setMode("create")}>
-              <Icon name="plus"/> Create an account
+              <Icon name="plus"/> Create a local account
             </Button>
             <Button onClick={() => setMode("import")}>Sign in with an identity file</Button>
             <Link className="btn btn-ghost" to="/about">How Open Social works <Icon name="arrow" size={17}/></Link>

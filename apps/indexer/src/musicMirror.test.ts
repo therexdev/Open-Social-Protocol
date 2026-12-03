@@ -57,6 +57,26 @@ it("rejects malformed identifiers and invalid ranges", async () => {
   await warm(f);
   expect((await f.app.inject({ url: f.url, headers: { range: "bytes=999999-" } })).statusCode).toBe(416);
 });
+it("revalidates immutable bytes without sending a body and honors strong If-Range validators", async () => {
+  const f = await fixture(); await warm(f);
+  const first = await f.app.inject(f.url), etag = first.headers.etag!;
+  expect(first.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+  for (const value of [etag, `W/${etag}`, `"older", W/${etag}`, "*"]) {
+    const unchanged = await f.app.inject({ url: f.url, headers: { "if-none-match": value } });
+    expect(unchanged.statusCode).toBe(304); expect(unchanged.rawPayload.length).toBe(0);
+    expect(unchanged.headers.etag).toBe(etag);
+  }
+  const head = await f.app.inject({ method: "HEAD", url: f.url, headers: { range: "bytes=1-2" } });
+  expect(head.statusCode).toBe(200); expect(head.headers["content-length"]).toBe(String(f.bytes.length));
+  expect(head.rawPayload.length).toBe(0);
+  const partial = await f.app.inject({ url: f.url, headers: { range: "bytes=1-2", "if-range": etag } });
+  expect(partial.statusCode).toBe(206); expect(partial.rawPayload).toEqual(Buffer.from(f.bytes.slice(1, 3)));
+  for (const value of ["\"older\"", `W/${etag}`, "Wed, 01 Jan 2020 00:00:00 GMT"]) {
+    const full = await f.app.inject({ url: f.url, headers: { range: "bytes=1-2", "if-range": value } });
+    expect(full.statusCode).toBe(200); expect(full.rawPayload).toEqual(Buffer.from(f.bytes));
+  }
+  expect((await f.app.inject({ url: f.url, headers: { "if-none-match": "\"older\"" } })).statusCode).toBe(200);
+});
 it("rejects wrong-chain and corrupt fills, then negatively caches the failure", async () => {
   const f = await fixture();
   vi.mocked(f.client.reads.publications.get_music_chunks).mockResolvedValue({ chunks: [new Uint8Array(16384)] });

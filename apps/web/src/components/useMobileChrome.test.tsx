@@ -38,7 +38,7 @@ it("hides on a deliberate downward scroll, ignores jitter, and reveals on upward
   await scroll(89); await scroll(88); expect(state()).toBe("hidden");
   await scroll(72); expect(state()).toBe("visible");
   await scroll(82); expect(state()).toBe("visible");
-  await scroll(105); expect(state()).toBe("hidden");
+  await scroll(135); expect(state()).toBe("hidden");
 });
 it("keeps controls visible at the top and ignores rubber-band movement beyond the bottom", async () => {
   await scroll(-20); expect(state()).toBe("visible");

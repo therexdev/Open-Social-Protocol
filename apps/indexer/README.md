@@ -240,3 +240,27 @@ API. `OSP_MUSIC_CACHE_DIR` defaults to `data/music-cache` and
 verified before caching, bounded by LRU eviction, and served as binary ranges.
 A cold request returns 202 while warming; clients retain direct RPC fallback.
 See [deployment and validation](../../docs/music-transfer-complete.md).
+
+## Content delivery and diagnostics
+
+`features.deferredContent: 1` advertises `content=deferred` on `/v1/feed`,
+`/v2/feed`, `/v1/accounts/:account/posts`, `/v1/posts/:postId/replies`,
+`/v1/collections/:id/posts`, and `/v1/profiles`. These requests return the same
+ledger references without waiting for hosted bodies. Clients can load visible
+items concurrently and must still verify content hashes and current permissions.
+Requests without the flag retain hydrated responses. An empty People search
+hydrates only its selected page; nickname search still checks hosted profiles.
+
+Mutable API responses use `Cache-Control: no-store`, including viewer-specific
+feeds, inboxes and keys. Verified music byte URLs include their digest and use
+immutable caching, ETags, conditional GET/HEAD and strong `If-Range` validation.
+Social-preview JPEGs have a process-local 64-entry/12 MiB LRU cache of verified
+transforms, with two image requests in flight at most. Each response rechecks
+current public visibility; HTTP responses stay `no-store`. These link-card
+derivatives do not replace the original media fingerprint in the web client.
+
+`Server-Timing` reports `app` (request handling through response serialization)
+and, when applicable, `content` (hosted body hydration) in milliseconds. The
+header is exposed through CORS and contains no account identifiers or secrets.
+It excludes network transit and client-side verification/rendering. No new
+environment variables, database migration, or reindex are needed for these changes.

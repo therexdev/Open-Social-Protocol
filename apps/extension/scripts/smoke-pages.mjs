@@ -103,7 +103,7 @@ await smoke("src/embed/index.html", async ({ dom, calls, settle, lock, resizeMes
   assert.ok(doc.querySelector(".card-copy")?.textContent.includes("Private friend text"));
   assert.equal(doc.querySelector('a[href^="javascript:"]'), null);
   assert.equal(doc.querySelector("img"), null, "Unsafe media must never load");
-  assert.ok(doc.querySelector('button[aria-label="React"]'));
+  assert.ok(doc.querySelector('button[aria-label="Appreciate"]'));
   assert.ok(doc.querySelector('button[aria-label="Comment"]'));
   assert.equal(doc.querySelector('a[href*="social/index.html"]'), null, "Actions stay in the card");
   assert.equal(calls.every((call) => call.type === "embed.post"), true, "An idle card never submits an action");

@@ -140,6 +140,9 @@ describe("discovery", () => {
     const first = await app.inject({ method: "GET", url: "/.well-known/osp-sponsor.json" });
     expect(first.statusCode).toBe(200);
     expect(first.headers["access-control-allow-origin"]).toBe("*");
+    expect(first.headers["cache-control"]).toBe("public, max-age=300");
+    expect(first.headers["server-timing"]).toMatch(/^app;dur=\d+\.\d$/);
+    expect(first.headers.etag).toMatch(/^"[A-Za-z0-9_-]+"$/);
     const doc = first.json() as SponsorDiscovery;
     expect(verifySponsorDiscovery(doc)).toEqual({ valid: true, signer: sponsor });
     expect(doc.version).toBe(1);
@@ -164,6 +167,12 @@ describe("discovery", () => {
     // cached: the same signature is served again
     const second = (await app.inject({ method: "GET", url: "/.well-known/osp-sponsor.json" })).json() as SponsorDiscovery;
     expect(second.signature).toBe(doc.signature);
+    for (const value of [first.headers.etag!, `"older", W/${first.headers.etag}`, "*"]) {
+      const conditional = await app.inject({ url: "/.well-known/osp-sponsor.json", headers: { "if-none-match": value } });
+      expect(conditional.statusCode).toBe(304); expect(conditional.body).toBe("");
+      expect(conditional.headers.etag).toBe(first.headers.etag);
+    }
+    expect((await app.inject({ url: "/healthz" })).headers["cache-control"]).toBe("no-store");
     // a tampered copy no longer verifies
     expect(verifySponsorDiscovery({ ...doc, policy: { ...doc.policy, maxRcPerOp: "1" } }).valid).toBe(false);
     // the document is exactly what @osp/sdk signSponsorDiscovery produces over these fields

@@ -22,10 +22,12 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); box.remove(); });
 async function render(audience = 0) {
   await act(async () => root.render(<MemoryRouter><PostKaiPanel post={{ postId: "one", contentHash: "version", author: "bob", audience } as PostView}
-    content={{ text: "The source text", media: [] } as unknown as OpenedContent} name="Bob" onClose={vi.fn()}/></MemoryRouter>));
+    content={{ text: "The source text", media: [] } as unknown as OpenedContent} name="Bob"/></MemoryRouter>));
 }
 it("waits for an explicit send and starts a separate saved chat for the post", async () => {
   await render();
+  expect(box.textContent).not.toContain("Back to post");
+  expect(box.textContent).not.toContain("Saved chats");
   expect(h.client.newChat).not.toHaveBeenCalled(); expect(h.client.chat).not.toHaveBeenCalled();
   await act(async () => [...box.querySelectorAll("button")].find(button => button.textContent === "Explain")!.click());
   expect(h.client.chat).not.toHaveBeenCalled();
@@ -42,4 +44,9 @@ it("does not send a private post to KAI until the reader explicitly opts in", as
   await act(async () => box.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   expect(send.disabled).toBe(false);
   await act(async () => send.click()); expect(h.client.chat).toHaveBeenCalledTimes(1);
+});
+it("keeps the mobile keyboard closed when the back of the post appears", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  try { await render(); expect(document.activeElement).not.toBe(box.querySelector("textarea")); }
+  finally { vi.unstubAllGlobals(); }
 });

@@ -396,7 +396,7 @@ export class IndexerClient {
     catch (error) { if (error instanceof IndexerError && error.notFound) return this.feed(query); throw error; }
   }
 
-  photoChunks(id: string): Promise<{chunks: string[]}> { return this.get(`/v1/photos/${encodeURIComponent(id)}/chunks`); }
+  photoChunks(id: string, signal?: AbortSignal): Promise<{chunks: string[]}> { return this.get(`/v1/photos/${encodeURIComponent(id)}/chunks`, true, signal); }
   collections(query: { owner?: string; viewer?: string; kind: number; after?: string }): Promise<{items: Array<{id: string}>; next?: string}> { return this.get(`/v1/collections${qs(query)}`); }
   albumItems(id: string, after?: string): Promise<{items: Array<{id: string}>; next?: string}> { return this.get(`/v1/collections/${encodeURIComponent(id)}/items${qs({after})}`); }
   collectionPosts(id: string, query: PageQuery = {}): Promise<Page<PostView>> { return this.get(`/v1/collections/${encodeURIComponent(id)}/posts${qs({...query})}`); }
@@ -466,12 +466,13 @@ export class IndexerClient {
     }
   }
 
-  private async get<T>(path: string, hydrate = true): Promise<T> {
+  private async get<T>(path: string, hydrate = true, signal?: AbortSignal): Promise<T> {
     if (!this.configured) throw new IndexerError(0, "not_configured", "No indexer is configured. Add one in Settings.");
     if (!this.fetchFn) throw new IndexerError(0, "no_fetch", "fetch is not available");
     const init: RequestInit = { method: "GET", headers: { accept: "application/json" } };
     if (path.startsWith("/v2/private/")) { init.cache = "no-store"; init.referrerPolicy = "no-referrer"; }
     if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") init.signal = AbortSignal.timeout(this.timeoutMs);
+    if (signal) init.signal = init.signal ? AbortSignal.any([init.signal, signal]) : signal;
     let response: Response;
     try {
       response = await this.fetchFn(`${this.baseUrl}${path}`, init);

@@ -17,6 +17,9 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 async function render() { await act(async () => root.render(<PollCard post={post}/>)); }
 it("submits option zero without an automatic upvote", async () => {
   await render();
+  expect(container.querySelector(".hint")?.textContent).toBe(`Closes ${new Date(Number(poll.definition.closes_at)).toLocaleString()}`);
+  expect(container.textContent).not.toContain("engagement");
+  expect(container.textContent).not.toContain("Answers are public");
   await act(async () => container.querySelector<HTMLInputElement>("input")!.click());
   await act(async () => container.querySelector<HTMLButtonElement>("button")!.click());
   expect(h.answer).toHaveBeenCalledWith({ actor: "alice", post_id: id, option: 0 });
@@ -37,6 +40,7 @@ it("disables voting when chain verification fails", async () => {
 it("shows closed polls without a submit action", async () => {
   h.read.mockResolvedValue({ value: { ...poll, definition: { ...poll.definition, closes_at: "1" } }, now: String(Date.now()) }); await render();
   expect(container.textContent).toContain("Closed"); expect(container.querySelector("button")).toBeNull();
+  expect(container.querySelector("time")?.getAttribute("datetime")).toBe(new Date(1).toISOString());
 });
 
 it("renders formatted questions and answers while submitting the same answer index", async () => {

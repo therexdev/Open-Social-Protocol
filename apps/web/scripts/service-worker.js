@@ -1,9 +1,12 @@
 /* Generated with an exact static asset list. No API responses, posts, media, or keys are cached. */
 const CACHE = 'osp-shell-' + __VERSION__;
 const FILES = __FILES__;
+const PRECACHE = __PRECACHE__;
 const PATHS = new Set(FILES);
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES.map(path => new Request(new URL(path, self.location.origin), { cache: 'reload', credentials: 'omit' })))));
+  // Only the reading shell is required for installation. Reuse the browser's
+  // HTTP cache for fingerprinted assets instead of downloading them twice.
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(PRECACHE.map(path => new Request(new URL(path, self.location.origin), { cache: path.startsWith('/assets/') ? 'default' : 'no-cache', credentials: 'omit' })))));
 });
 self.addEventListener('message', event => {
   if (event.data?.type === 'ACTIVATE_UPDATE') self.skipWaiting();
@@ -28,9 +31,38 @@ self.addEventListener('fetch', event => {
     event.respondWith(fetch(request).catch(async () => (await caches.open(CACHE)).match('/index.html')));
     return;
   }
+  // Install metadata must refresh even while an older app shell is open.
+  if (url.pathname === '/manifest.webmanifest') {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      try {
+        const response = await fetch(request, { cache: 'no-cache' });
+        if (response.ok) {
+          // A storage failure must not hide a successful network response.
+          try { await cache.put('/manifest.webmanifest', response.clone()); } catch {}
+          return response;
+        }
+        return (await cache.match('/manifest.webmanifest')) || response;
+      } catch (error) {
+        const saved = await cache.match('/manifest.webmanifest');
+        if (saved) return saved;
+        throw error;
+      }
+    })());
+    return;
+  }
   if (url.search || !PATHS.has(url.pathname)) return;
   event.respondWith((async () => {
-    const cache = await caches.open(CACHE);
-    return (await cache.match(url.pathname)) || fetch(request);
+    // Storage may be unavailable or full. Static assets should still load.
+    const cache = await caches.open(CACHE).catch(() => undefined);
+    const saved = await cache?.match(url.pathname).catch(() => undefined);
+    if (saved) return saved;
+    const response = await fetch(request);
+    // Save only exact build-listed assets, and only after they are requested.
+    // Failed/redirected responses must never poison the offline shell.
+    if (cache && response.ok && !response.redirected) {
+      try { await cache.put(url.pathname, response.clone()); } catch {}
+    }
+    return response;
   })());
 });

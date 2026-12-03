@@ -32,6 +32,11 @@ import { RecoveryPage } from "../../../web/src/features/recovery/RecoveryPage";
 import { HashtagPage } from "../../../web/src/features/feed/HashtagPage";
 import { BrowserPluginPage } from "../../../web/src/features/plugin/BrowserPluginPage";
 import { AboutPage } from "../../../web/src/features/about/AboutPage";
+import { PostExperienceProvider } from "../../../web/src/features/feed/PostExperience";
+import { VideosPage } from "../../../web/src/features/media/VideosPage";
+import { ImagesPage } from "../../../web/src/features/media/ImagesPage";
+import { KaiPage } from "../../../web/src/features/kai/KaiPage";
+import { AccountPage } from "../../../web/src/features/kai/AccountPage";
 
 function AccountGate({ children }: { children: ReactNode }) {
   const status=useVault(s=>s.status), location=useLocation();
@@ -44,6 +49,10 @@ function OwnProfile() { const account=useVault(s=>s.account); return <Navigate t
 export function ExtensionRoutes() {
   return <Routes>
     <Route path="/" element={<FeedPage/>}/>
+    <Route path="/videos" element={<VideosPage/>}/>
+    <Route path="/images" element={<ImagesPage/>}/>
+    <Route path="/kai" element={<KaiPage/>}/>
+    <Route path="/account" element={<AccountGate><AccountPage/></AccountGate>}/>
     <Route path="/compose" element={<AccountGate><ComposerPage/><FacebookDrafts/></AccountGate>}/>
     <Route path="/post/:postId" element={<PostPage/>}/>
     <Route path="/u/:account" element={<ProfilePage/>}/>
@@ -75,7 +84,7 @@ export function App({vault=defaultVault,settings,services}:ExtensionAppProps) {
   useEffect(()=>{if(vault.getState().status==="loading")void vault.getState().init();},[vault]);
   return <VaultProvider store={vault}><ServicesProvider {...(settings&&{store:settings})} {...(services&&{factory:services})}>
     <PublishingProvider><PrivateMessagingProvider><AccountEffects/><MusicDeliverySync/>
-      <ExtensionLayout><ExtensionRoutes/></ExtensionLayout>
+      <PostExperienceProvider><ExtensionLayout><ExtensionRoutes/></ExtensionLayout></PostExperienceProvider>
     </PrivateMessagingProvider></PublishingProvider>
   </ServicesProvider></VaultProvider>;
 }

@@ -106,6 +106,8 @@ export interface FeedItem {
   externalRef?: string;
   message?: string;
   reactions: number;
+  hearts?: number;
+  appreciationEarned?: string;
   replyCount: number;
   labels: Array<{ communityId: string; label: string; reason: string }>;
 }

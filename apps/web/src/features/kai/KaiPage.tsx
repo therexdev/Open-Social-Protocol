@@ -55,7 +55,7 @@ export function KaiPage() {
   return <section className="kai-page" aria-label="KAI chat">
     <header className="kai-heading">
       <div className="kai-title"><span className="kai-orb" aria-hidden="true"><Icon name="kai" size={30}/></span><div><h1>KAI</h1><p>Your Open Social assistant</p></div></div>
-      <div className="kai-heading-actions"><Link className="btn kai-desktop-membership" to="/account">Credits & membership</Link><Button variant="ghost" onClick={()=>setSavedOpen(true)} disabled={busy||!client}><Icon name="list"/><span>Saved chats</span></Button><Button variant="ghost" onClick={()=>void reset()} disabled={busy||!client||(!client.state.messages.length&&!pending&&!text)} aria-label="New chat" title="New chat"><Icon name="edit"/><span className="kai-new-label">New chat</span></Button></div>
+      <div className="kai-heading-actions"><Link className="btn kai-desktop-membership" to="/account">Members & Credits</Link><Button variant="ghost" onClick={()=>setSavedOpen(true)} disabled={busy||!client}><Icon name="list"/><span>Saved chats</span></Button><Button variant="ghost" onClick={()=>void reset()} disabled={busy||!client||(!client.state.messages.length&&!pending&&!text)} aria-label="New chat" title="New chat"><Icon name="edit"/><span className="kai-new-label">New chat</span></Button></div>
     </header>
     {loading && <Spinner label="Opening KAI"/>}
     {error && <Notice kind="error">{error} <Button variant="ghost" onClick={()=>void refresh()}>Refresh</Button></Notice>}

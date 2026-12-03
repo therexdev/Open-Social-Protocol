@@ -65,7 +65,7 @@ try {
   // Inspect the effective sponsor through the real Settings UI, not a replacement resolver.
   assert.equal(doc.querySelector("iframe"), null, "No website iframe in the standalone client");
   assert.equal([...doc.querySelectorAll('button')].some(b=>/^(Social|Open in tab)/.test(b.textContent.trim())), false);
-  assert.equal(doc.querySelectorAll('.client-nav a').length, 6, "Standalone feature navigation");
+  assert.equal(doc.querySelectorAll('.client-nav a').length, 5, "Standalone feature navigation");
   doc.querySelector('button[aria-label="More menu"]').click(); await settle();
   doc.querySelector('.client-menu a[href="#/settings"]').click();
   for (let i = 0; i < 20 && !doc.body.textContent.includes("Network and endpoints"); i++) await settle();

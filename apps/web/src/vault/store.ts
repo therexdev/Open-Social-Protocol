@@ -37,6 +37,10 @@ export interface VaultRecord {
   version: 1;
   account: string;
   blob: VaultBlob;
+  /** Public metadata prevents a restored hosted copy from lowering the known key version. */
+  keyVersion?: number;
+  /** This device was opened through a hosted provider and has no user-chosen local passphrase yet. */
+  hostedUnlock?: boolean;
   /** Passkey unlock: a second copy of the vault locked under a random secret wrapped by the PRF output. */
   passkey?: PasskeyRecord & { blob: VaultBlob };
   createdAt: number;
@@ -86,6 +90,7 @@ export interface VaultState {
   status: VaultStatus;
   lockReason?: LockReason;
   account?: string;
+  hostedUnlock: boolean;
   session?: Session;
   passkeyEnrolled: boolean;
   passkeyAvailable: boolean;
@@ -101,6 +106,8 @@ export interface VaultState {
   init(): Promise<void>;
   create(passphrase: string): Promise<Identity>;
   importFromFile(json: string, passphrase: string): Promise<Identity>;
+  openHosted(json: string, remember?: boolean, assertCurrent?: () => void): Promise<Identity>;
+  setLocalPassphrase(passphrase: string): Promise<void>;
   unlock(passphrase: string, remember?: boolean): Promise<Identity>;
   unlockWithPasskey(remember?: boolean): Promise<Identity>;
   enrollPasskey(passphrase: string): Promise<void>;
@@ -176,10 +183,21 @@ export function createVaultStore(options: VaultStoreOptions = {}): VaultStore {
     };
 
     // Every asynchronous unlock is invalidated by an explicit lock/removal.
-    const enter = async (identity: Identity, ticket = generation, remember = false): Promise<Identity> => {
+    const enter = async (identity: Identity, ticket = generation, remember = false, assertCurrent?: () => void): Promise<Identity> => {
+      assertCurrent?.();
+      const record = await readRecord();
+      assertCurrent?.();
+      if (record?.account === identity.account) {
+        const latest = Math.max(identity.keyVersion, record.keyVersion ?? 1, get().session?.identity.account === identity.account ? get().session!.identity.keyVersion : 1);
+        if (latest > identity.keyVersion) identity = identityFromSeed(identity.seed, latest);
+        if (ticket !== generation) throw new VaultError("Unlock was cancelled. Please unlock again.");
+        if (record.keyVersion !== latest) await storage.set(VAULT_KEY, { ...record, keyVersion: latest });
+      }
       const session = await openSession(identity);
+      assertCurrent?.();
       if (ticket !== generation) throw new VaultError("Unlock was cancelled. Please unlock again.");
       const rememberedUntil = remember ? await saveRemembered(identity, ticket) : undefined;
+      assertCurrent?.();
       if (ticket !== generation) throw new VaultError("Unlock was cancelled. Please unlock again.");
       set({ rememberedUntil, lockReason: undefined, status: "unlocked", account: identity.account, session, lastActivity: now(), error: undefined });
       return identity;
@@ -187,6 +205,7 @@ export function createVaultStore(options: VaultStoreOptions = {}): VaultStore {
 
     return {
       status: "loading",
+      hostedUnlock: false,
       passkeyEnrolled: false,
       passkeyAvailable: false,
       rememberAvailable: !!pointer,
@@ -200,7 +219,7 @@ export function createVaultStore(options: VaultStoreOptions = {}): VaultStore {
           const passkeyAvailable = await passkey.supported();
           if (ticket !== generation) return;
           if (record && record.version === 1) {
-            set({ status: "locked", lockReason: "reopened", account: record.account, passkeyEnrolled: record.passkey !== undefined, passkeyAvailable, session: undefined });
+            set({ status: "locked", lockReason: "reopened", account: record.account, hostedUnlock: !!record.hostedUnlock, passkeyEnrolled: record.passkey !== undefined, passkeyAvailable, session: undefined });
             let id: string | undefined;
             try {
               id = pointer?.get();
@@ -238,7 +257,7 @@ export function createVaultStore(options: VaultStoreOptions = {}): VaultStore {
         const blob = await lockVault({ seed, keyVersion: 1, account: identity.account }, passphrase, lockOptions);
         const record: VaultRecord = { version: 1, account: identity.account, blob, createdAt: now() };
         await storage.set(VAULT_KEY, record);
-        set({ passkeyEnrolled: false });
+        set({ passkeyEnrolled: false, hostedUnlock: false });
         return enter(identity, ticket);
       },
 
@@ -252,8 +271,58 @@ export function createVaultStore(options: VaultStoreOptions = {}): VaultStore {
         const blob = await lockVault({ seed: imported.seed, keyVersion: imported.keyVersion, account: identity.account }, passphrase, lockOptions);
         const record: VaultRecord = { version: 1, account: identity.account, blob, createdAt: now() };
         await storage.set(VAULT_KEY, record);
-        set({ passkeyEnrolled: false });
+        set({ passkeyEnrolled: false, hostedUnlock: false });
         return enter(identity, ticket);
+      },
+
+      async openHosted(json, remember = false, assertCurrent) {
+        assertCurrent?.();
+        // A provider login must never replace a different recovery-file wallet.
+        const imported = importIdentity(json);
+        const record = await readRecord();
+        assertCurrent?.();
+        if ((record && record.account !== imported.account) || (get().account && get().account !== imported.account)) {
+          throw new VaultError("This sign-in belongs to a different account. Your saved wallet has not changed. Use its linked email or Google account, or back it up and remove it from this device in Settings before switching accounts.");
+        }
+        get().forgetRememberedDevice();
+        const ticket = ++generation;
+        holds.clear();
+        const identity = identityFromSeed(imported.seed, imported.keyVersion);
+        if (!record) {
+          // The temporary wrapping secret is discarded. Later unlock uses the
+          // provider, a passkey/local passphrase, or the independent recovery file.
+          const temporary = toHex(crypto.getRandomValues(new Uint8Array(32)));
+          const blob = await lockVault(imported, temporary, lockOptions);
+          assertCurrent?.();
+          if (ticket !== generation) throw new VaultError("Sign-in was cancelled. Please try again.");
+          await storage.set(VAULT_KEY, { version: 1, account: identity.account, blob, hostedUnlock: true, createdAt: now() } satisfies VaultRecord);
+        }
+        set({ hostedUnlock: record ? !!record.hostedUnlock : true, passkeyEnrolled: !!record?.passkey });
+        try {
+          return await enter(identity, ticket, remember, assertCurrent);
+        } catch (error) {
+          if (ticket === generation) {
+            if (remember) get().forgetRememberedDevice();
+            if (!record) {
+              await storage.del(VAULT_KEY);
+              set({ status: "empty", account: undefined, hostedUnlock: false, session: undefined });
+            }
+          }
+          throw error;
+        }
+      },
+
+      async setLocalPassphrase(passphrase) {
+        if (passphrase.length < 8) throw new VaultError("Choose a passphrase of at least 8 characters.");
+        const session = get().session;
+        const record = await readRecord();
+        if (!session || !record || record.account !== session.identity.account) throw new VaultError("Unlock your account first.");
+        const { seed, keyVersion, account } = session.identity;
+        const blob = await lockVault({ seed, keyVersion, account }, passphrase, lockOptions);
+        if (get().session !== session) throw new VaultError("Your session changed. Unlock again.");
+        get().forgetRememberedDevice();
+        await storage.set(VAULT_KEY, { ...record, blob, hostedUnlock: false });
+        set({ hostedUnlock: false });
       },
 
       async unlock(passphrase, remember = false) {
@@ -400,7 +469,7 @@ export function createVaultStore(options: VaultStoreOptions = {}): VaultStore {
           }
           await storage.del(registry);
         }
-        set({ status: "empty", session: undefined, account: undefined, passkeyEnrolled: false });
+        set({ status: "empty", session: undefined, account: undefined, passkeyEnrolled: false, hostedUnlock: false });
       },
     };
   });

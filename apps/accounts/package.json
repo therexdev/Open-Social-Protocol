@@ -1,0 +1,19 @@
+{
+  "name": "@osp/accounts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenSocial optional hosted account access with portable identity recovery",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node src/main.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "google-auth-library": "^10.0.0",
+    "koilib": "^9.4.0",
+    "nodemailer": "^7.0.0"
+  }
+}

@@ -13,7 +13,7 @@ import { unsupportedPasskey } from "./vault/passkey";
 
 let root: Root, host: HTMLDivElement;
 afterEach(async () => { await act(async () => root?.unmount()); host?.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-it("lets a fresh visitor read R2 posts, public comments and media, follow timestamps, and keeps private content locked", async () => {
+it("lets a fresh visitor read R2 posts, public comments and media, open a post by tapping its body, and keeps private content locked", async () => {
   const deployment = { ...fixtureDeployment("mainnet"), economy: "token-free" as const }, provider = fakeProvider();
   const protocol = new ProtocolClient({ deployment, rpc: provider }), author = Signer.fromSeed("public-story-author").getAddress();
   const objects = new Map<string, Uint8Array>(), calls: string[] = [];
@@ -63,8 +63,8 @@ it("lets a fresh visitor read R2 posts, public comments and media, follow timest
   expect(calls.some(c => c.startsWith("/v2/feed?") && c.includes("scope=public"))).toBe(true);
   expect(calls.some(c => c.includes("viewer="))).toBe(false);
   expect(host.querySelector(".welcome-page")).toBeNull();
-  expect(host.querySelector<HTMLButtonElement>('button[aria-label="React"]')?.disabled).toBe(true);
-  await act(async () => host.querySelector<HTMLAnchorElement>(".post-permalink")!.click());
+  expect(host.querySelector<HTMLButtonElement>('button[aria-label="Appreciate"]')?.disabled).toBe(true);
+  await act(async () => host.querySelector<HTMLElement>(".post-markdown h2")!.click());
   await vi.waitFor(() => expect(host.textContent).toContain("public comment"));
   expect(host.querySelector(".replies-card strong")?.textContent).toBe("public comment");
   expect(host.querySelector(".post-text-preview")).not.toBeNull(); // Comment previews stay compact.

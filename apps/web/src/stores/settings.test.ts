@@ -111,3 +111,17 @@ it('upgrades the old mainnet RPC default to Koinos AI with public backups and pr
   store.getState().update({rpcUrls:['https://custom-node.test','https://backup.test']});
   expect(resolveSettings(store.getState(),{env}).rpcUrls).toEqual(['https://custom-node.test','https://backup.test']);
 });
+
+it("defaults older devices to the right hand and preserves a left-hand choice across reloads and endpoint edits", () => {
+  const storage = memoryStringStorage();
+  storage.setItem(SETTINGS_KEY, JSON.stringify({ network: "mainnet" }));
+  const store = createSettingsStore({ storage, env });
+  expect(store.getState().postActionHand).toBe("right");
+  store.getState().update({ postActionHand: "left" });
+  const restored = createSettingsStore({ storage, env });
+  expect(restored.getState().postActionHand).toBe("left");
+  restored.getState().update({ indexerUrl: "https://indexer.example.org" });
+  expect(createSettingsStore({ storage, env }).getState().postActionHand).toBe("left");
+  restored.getState().reset();
+  expect(createSettingsStore({ storage, env }).getState().postActionHand).toBe("right");
+});

@@ -1,16 +1,46 @@
 {
-  "id": "/", "name": "Open Social", "short_name": "Open Social",
+  "id": "/",
+  "name": "Open Social",
+  "short_name": "Open Social",
   "description": "Your people. Your posts. Yours. A social network built on an open protocol.",
-  "lang": "en", "start_url": "/", "scope": "/", "display": "standalone",
-  "background_color": "#051724", "theme_color": "#051724",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#eef4f4",
+  "theme_color": "#eef4f4",
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/icons/os-icon-192-1e8b1cd9058a.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/os-icon-512-1e8b1cd9058a.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/os-maskable-512-1e8b1cd9058a.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    { "name": "Find people", "url": "/people" },
-    { "name": "Your profile", "url": "/me" },
-    { "name": "New post", "url": "/compose" }
+    {
+      "name": "Find people",
+      "url": "/people"
+    },
+    {
+      "name": "Your profile",
+      "url": "/me"
+    },
+    {
+      "name": "New post",
+      "url": "/compose"
+    }
   ]
 }

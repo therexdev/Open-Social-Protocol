@@ -245,3 +245,37 @@ it("verifies quote metadata against the ledger before opening an otherwise valid
   expect((await openPost({...post,quotePostId:toBase64url(new Uint8Array(32).fill(84))},{chainId,chain})).status).toBe('error');
   expect((await openPost({...post,quoteVersion:''},{chainId,chain})).status).toBe('error');
 });
+
+describe("verified post work scheduling", () => {
+  function publicFixture() {
+    const sealed = encryptContent({ content: { version: 1, text: "parallel verified text" } });
+    const post = makePost({ audience: 0, epoch: 0, envelope: toBase64url(sealed.bytes), contentHash: toBase64url(sealed.contentHash), postId: toBase64url(new Uint8Array(32).fill(73)) });
+    const record = { author: post.author, audience: 0, version_count: 1, latest_version: sealed.contentHash, state: LIFECYCLE.ACTIVE as number, reply_to: new Uint8Array(), collection_id: new Uint8Array() };
+    return { sealed, post, record };
+  }
+  it("overlaps immutable envelope fetching with chain verification, but never displays unverified content", async () => {
+    const { contentReference, encodeContentReference } = await import("@osp/sdk");
+    const { sealed, post, record } = publicFixture();
+    let completeRead!: (value: { value: typeof record }) => void;
+    const get_post = vi.fn(() => new Promise<{ value: typeof record }>(resolve => { completeRead = resolve; }));
+    const load = vi.fn(async () => sealed.bytes);
+    const chain = { reads: { publications: { get_post } }, contracts: { contentLoader: load } } as unknown as ProtocolClient;
+    const finished = vi.fn();
+    const opened = openPost({ ...post, envelope: toBase64url(encodeContentReference(contentReference(sealed.bytes))) }, { chainId, chain }).then(value => { finished(); return value; });
+    await Promise.resolve(); await Promise.resolve();
+    expect(load).toHaveBeenCalledOnce(); expect(get_post).toHaveBeenCalledOnce(); expect(finished).not.toHaveBeenCalled();
+    completeRead({ value: { ...record, state: LIFECYCLE.AUTHOR_HIDDEN } });
+    expect((await opened).status).toBe("hidden");
+  });
+  it("shares concurrent chain reads but checks mutable visibility again on a later open", async () => {
+    const { post, record } = publicFixture();
+    let completeRead!: (value: { value: typeof record }) => void;
+    const get_post = vi.fn(() => new Promise<{ value: typeof record }>(resolve => { completeRead = resolve; }));
+    const chain = { reads: { publications: { get_post } } } as unknown as ProtocolClient;
+    const first = openPost(post, { chainId, chain }), second = openPost(post, { chainId, chain });
+    await Promise.resolve(); expect(get_post).toHaveBeenCalledOnce();
+    completeRead({ value: record }); expect((await Promise.all([first, second])).map(value => value.status)).toEqual(["plain", "plain"]);
+    const later = openPost(post, { chainId, chain }); await Promise.resolve(); expect(get_post).toHaveBeenCalledTimes(2);
+    completeRead({ value: { ...record, state: LIFECYCLE.DELETED } }); expect((await later).status).toBe("tombstone");
+  });
+});

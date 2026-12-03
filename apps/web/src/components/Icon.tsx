@@ -38,7 +38,7 @@ const paths = {
   arrow: "M4 12h16m-6-6 6 6-6 6",
   lock: "M5 10h14v11H5zm3 0V6a4 4 0 0 1 8 0v4m-4 5v2",
   globe: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2a19 19 0 0 1 0 20 19 19 0 0 1 0-20",
-  heart: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z",
+  heart: "M12 21C9.5 19 3 15 2.6 9.4C2.2 5.6 4.8 3 8.2 3.8C10 4.2 11.2 5.7 12 7.2C13.1 4.5 15 3 17.6 3.8C21.4 4.5 22.5 7.9 21 11.6C19.5 15.4 14.6 19.1 12 21Z",
   refresh: "M20 7v5h-5M4 17v-5h5m10.2-5A8 8 0 0 0 5 6m-.2 11A8 8 0 0 0 19 18",
   download: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
   close: "m6 6 12 12M6 18 18 6",
@@ -56,7 +56,7 @@ export function Icon({ name, size = 20, className = "" }: { name: IconName; size
   return <svg className={`icon ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 export function BrandMark() {
-  return <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M23 9a10 10 0 1 0 0 14" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/><path d="M16 11v10m-5-5h10" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/></svg></span>;
+  return <span className="brand-mark" aria-hidden="true"><img src="/icons/os-icon-192.png" width="32" height="32" alt=""/></span>;
 }
 export function Avatar({ account, name, large = false, preview = true }: { account: string; name?: string; large?: boolean; preview?: boolean }) {
   const uri = useProfiles(state => state.profiles[account]?.profileUri);

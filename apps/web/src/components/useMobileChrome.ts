@@ -22,7 +22,7 @@ export function useMobileChrome({ enabled, resetKey, blocked = false }: { enable
       const next = Math.sign(delta);
       distance = next === direction ? distance + Math.abs(delta) : Math.abs(delta);
       direction = next;
-      if (direction > 0 && current > 64 && distance >= 24) setHidden(true);
+      if (direction > 0 && current > 64 && distance >= 48) setHidden(true);
       else if (direction < 0 && distance >= 12) setHidden(false);
     };
     const scroll = () => { if (mobile.matches && !frame) frame = window.requestAnimationFrame(update); };

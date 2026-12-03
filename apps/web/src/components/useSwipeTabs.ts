@@ -17,7 +17,7 @@ export function useSwipeTabs(onSwipe: (direction: 1 | -1) => void) {
     onTouchEnd(event: TouchEvent) {
       const began = start.current;
       start.current = undefined;
-      if (!began || event.changedTouches.length !== 1) return;
+      if (!began || event.defaultPrevented || event.changedTouches.length !== 1) return;
       event.stopPropagation();
       const touch = event.changedTouches[0]!;
       const dx = touch.clientX - began.x;

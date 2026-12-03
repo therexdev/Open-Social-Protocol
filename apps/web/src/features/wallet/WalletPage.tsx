@@ -4,6 +4,7 @@ import { appreciationAvailable, formatWalletAmount, parseWalletAmount, walletBal
 import { useServices } from "../../api/services";
 import { Button, Card, CopyButton, Field, Notice } from "../../components/ui";
 import { humanizeError } from "../../tx/submit";
+import { resolveWalletRecipient } from "./resolveRecipient";
 import { useMe, useSession, useSubmitContext } from "../session";
 import { checkWalletTransfer, sendAppreciationExchange, sendWalletTransfer, useWalletActivity, walletActivityBusy, walletActivityKey, walletTransferStore, type PendingWalletTransfer, type TransferStore, type WalletReview } from "./walletService";
 
@@ -63,10 +64,11 @@ function WalletPanel() {
       if (saved) { if (alive.current) setPending(saved); throw new Error("A wallet transfer is pending. Check its status first."); }
       const fresh = await walletBalance(protocol, token, me.account, me.signer.getAddress());
       const value = all ? fresh.available : parseWalletAmount(amount, fresh.decimals);
-      await walletTransferOperation(protocol, fresh, to.trim(), value);
+      const recipient = await resolveWalletRecipient(to, me, protocol);
+      await walletTransferOperation(protocol, fresh, recipient, value);
       if (!alive.current) return;
       setBalance(fresh); setAmount(formatWalletAmount(value, fresh.decimals));
-      setReview({ balance: fresh, to: to.trim(), amount: value, all, account: me.account });
+      setReview({ balance: fresh, to: recipient, amount: value, all, account: me.account });
     } catch (e) { if (alive.current) setError(humanizeError(e)); }
     finally { running.current = false; if (alive.current) { setBusy(false); setPreparing(undefined); } }
   };
@@ -169,9 +171,10 @@ function WalletPanel() {
       {review && !review.exchange ? <div className="form-stack">
         <p className="token-number">{formatWalletAmount(review.amount, review.balance.decimals)} <small>{review.balance.symbol}</small></p>
         <dl className="wallet-review"><dt>To</dt><dd>{review.to}</dd><dt>From</dt><dd>{review.balance.address}</dd><dt>Network</dt><dd>{resolved.network}</dd><dt>Mana</dt><dd>Covered by Open Social · no transfer fee</dd></dl>
+        {to.trim() !== review.to && <p className="hint">Resolved from {to.trim()}. Confirm the wallet address above before sending. No tokens are sent by email.</p>}
         <div className="button-row"><Button onClick={() => setReview(undefined)} disabled={busy}>Edit</Button><Button variant="primary" onClick={() => void confirm()} busy={busy} disabled={Boolean(pending)}>Confirm send</Button></div>
       </div> : <form className="form-stack" onSubmit={e => { e.preventDefault(); void prepare(); }}>
-        <Field label="Recipient address" hint={token === "osat" ? "The recipient must have an Open Social account." : "Enter the recipient’s Koinos wallet address."}>{id => <input id={id} value={to} onChange={e => setTo(e.target.value)} autoComplete="off" spellCheck={false} disabled={blocked}/>}</Field>
+        <Field label="Recipient address" hint="Wallet address, @nickname, or a verified email whose owner enabled email lookup. Review the resolved address before sending.">{id => <input id={id} value={to} onChange={e => setTo(e.target.value)} autoComplete="off" spellCheck={false} disabled={blocked}/>}</Field>
         <Field label={`Amount (${symbol})`} hint={token === "osat" && !appreciation ? "Whole OSAT tokens." : "Up to 8 decimal places."}>{id => <div className="wallet-amount"><input id={id} inputMode={token === "osat" && !appreciation ? "numeric" : "decimal"} value={amount} onChange={e => { setAmount(e.target.value); setAll(false); }} disabled={blocked}/><Button disabled={blocked || !balance || loading || balance.available === "0"} onClick={() => { if (balance) { setAmount(formatWalletAmount(balance.available, balance.decimals)); setAll(true); } }}>Send all</Button></div>}</Field>
         <p className="hint">Send all uses the available balance when you review. Mana is provided by the platform. If sponsorship is unavailable, you can try again later; your account will not pay Mana.</p>
         <Button type="submit" variant="primary" busy={preparing === "transfer"} disabled={blocked || loading || !balance || balance.available === "0" || !to.trim() || !amount}>Review transfer</Button>

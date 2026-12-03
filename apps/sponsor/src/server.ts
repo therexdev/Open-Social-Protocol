@@ -9,6 +9,7 @@ import { musicAllowance } from "./music.js";
  * fake provider and a synthetic deployment.
  */
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from "fastify";
+import { createHash } from "node:crypto";
 import cors from "@fastify/cors";
 import { registerMediaRoutes } from "./media.js";
 import {
@@ -605,7 +606,12 @@ export async function createServer(options: ServerOptions): Promise<FastifyInsta
   const service = new SponsorService(options);
   const app = Fastify({ logger: options.logger ?? false, bodyLimit: options.bodyLimit ?? 512 * 1024 });
   app.decorate("sponsorService", service);
-  await app.register(cors, { origin: "*", methods: ["GET", "POST", "OPTIONS"] });
+  app.addHook("onSend", async (_request, reply, payload) => {
+    if (!reply.hasHeader("Cache-Control")) reply.header("Cache-Control", "no-store");
+    reply.header("Server-Timing", `app;dur=${reply.elapsedTime.toFixed(1)}`);
+    return payload;
+  });
+  await app.register(cors, { origin: "*", methods: ["GET", "HEAD", "POST", "OPTIONS"], exposedHeaders: ["ETag", "Server-Timing"] });
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof SponsorRefusal) {
@@ -634,9 +640,17 @@ export async function createServer(options: ServerOptions): Promise<FastifyInsta
     return reply.status(status.ok ? 200 : 503).send(status);
   });
 
-  app.get("/.well-known/osp-sponsor.json", async (_request, reply) => {
+  let discoveryResponse: { document: SponsorDiscovery; body: string; etag: string } | undefined;
+  app.get("/.well-known/osp-sponsor.json", async (request, reply) => {
     const doc = await service.discovery();
-    return reply.header("cache-control", "public, max-age=300").send(doc);
+    if (discoveryResponse?.document !== doc) {
+      const body = JSON.stringify(doc);
+      discoveryResponse = { document: doc, body, etag: `"${createHash("sha256").update(body).digest("base64url")}"` };
+    }
+    const { etag, body } = discoveryResponse;
+    reply.header("Cache-Control", "public, max-age=300").header("ETag", etag);
+    if (request.headers["if-none-match"]?.split(",").some(value => value.trim() === "*" || value.trim().replace(/^W\//, "") === etag)) return reply.code(304).send();
+    return reply.type("application/json").send(body);
   });
 
   app.post("/v1/prepare", async (request) => {

@@ -61,3 +61,70 @@ it("replaces a stalled download with Retry photo and loads successfully after re
   await act(async () => { container.querySelector("button")!.click(); });
   expect(container.querySelector("img")?.getAttribute("src")).toBe("blob:retry-photo");
 });
+
+it("loads a signed small preview first and downloads the original only when opened", async () => {
+  const { contentHash } = await import("@osp/sdk");
+  const thumb = utf8("small authenticated preview"), original = utf8("large authenticated original");
+  const fetchFn = vi.fn().mockResolvedValueOnce(new Response(new Uint8Array(thumb))).mockResolvedValueOnce(new Response(new Uint8Array(original)));
+  vi.stubGlobal("fetch", fetchFn);
+  const create = vi.fn().mockReturnValueOnce("blob:thumbnail").mockReturnValueOnce("blob:original"), revoke = vi.fn();
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: create });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revoke });
+  const location = "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqw4j4k2pm";
+  state.session = {}; container = document.createElement("div"); document.body.append(container); root = createRoot(container);
+  await act(async () => { root.render(<MediaPhoto location={location} hash={toBase64url(contentHash(original))} mime="image/jpeg" thumbnail={{ url: location, contentHash: toBase64url(contentHash(thumb)), mime: "image/jpeg" }}/>); });
+  expect(fetchFn).toHaveBeenCalledTimes(1); expect(container.querySelector("img")?.src).toBe("blob:thumbnail");
+  await act(async () => container.querySelector("button")!.click());
+  expect(fetchFn).toHaveBeenCalledTimes(2); expect(document.body.querySelector("dialog img")?.getAttribute("src")).toBe("blob:original");
+  await act(async () => document.body.querySelector<HTMLButtonElement>("dialog button")!.click());
+  expect(revoke).toHaveBeenCalledWith("blob:original"); expect(revoke).not.toHaveBeenCalledWith("blob:thumbnail");
+});
+
+it("falls back to the signed original if the preview fails fingerprint verification", async () => {
+  const { contentHash } = await import("@osp/sdk");
+  const thumb = utf8("missing preview"), original = utf8("fallback original");
+  const fetchFn = vi.fn().mockResolvedValueOnce(new Response(new Uint8Array(utf8("tampered preview")))).mockResolvedValueOnce(new Response(new Uint8Array(original)));
+  vi.stubGlobal("fetch", fetchFn);
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn().mockReturnValue("blob:fallback") });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+  const location = "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqw4j4k2pm";
+  state.session = {}; container = document.createElement("div"); root = createRoot(container);
+  await act(async () => { root.render(<MediaPhoto location={location} hash={toBase64url(contentHash(original))} mime="image/jpeg" thumbnail={{ url: location, contentHash: toBase64url(contentHash(thumb)), mime: "image/jpeg" }}/>); });
+  expect(fetchFn).toHaveBeenCalledTimes(2); expect(container.querySelector("img")?.src).toBe("blob:fallback");
+});
+
+it("reuses the rendered image when scrolling away and back", async () => {
+  const { contentHash } = await import("@osp/sdk");
+  const bytes = utf8("viewport reuse original"), fetchFn = vi.fn().mockResolvedValue(new Response(new Uint8Array(bytes)));
+  vi.stubGlobal("fetch", fetchFn);
+  let intersect!: (entries: { isIntersecting: boolean }[]) => void;
+  vi.stubGlobal("IntersectionObserver", class { constructor(callback: typeof intersect) { intersect = callback; } observe() {} disconnect() {} });
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn().mockReturnValue("blob:viewport") });
+  const revoke = vi.fn(); Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revoke });
+  state.session = {}; container = document.createElement("div"); root = createRoot(container);
+  await act(async () => root.render(<MediaPhoto location="ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqw4j4k2pm" hash={toBase64url(contentHash(bytes))} mime="image/jpeg"/>));
+  expect(fetchFn).not.toHaveBeenCalled();
+  await act(async () => intersect([{ isIntersecting: true }]));
+  expect(fetchFn).toHaveBeenCalledTimes(1);
+  await act(async () => intersect([{ isIntersecting: false }]));
+  expect(revoke).not.toHaveBeenCalled(); expect(container.querySelector("img")?.src).toBe("blob:viewport");
+  await act(async () => intersect([{ isIntersecting: true }]));
+  expect(fetchFn).toHaveBeenCalledTimes(1); expect(revoke).not.toHaveBeenCalled();
+});
+
+it("revokes both private preview and full-image URLs when the account locks", async () => {
+  const thumb = encryptMedia(utf8("private thumbnail lock")), original = encryptMedia(utf8("private original lock"));
+  const fetchFn = vi.fn().mockResolvedValueOnce(new Response(thumb.ciphertext)).mockResolvedValueOnce(new Response(original.ciphertext));
+  vi.stubGlobal("fetch", fetchFn);
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn().mockReturnValueOnce("blob:private-thumb").mockReturnValueOnce("blob:private-full") });
+  const revoke = vi.fn(); Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revoke });
+  const location = "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqw4j4k2pm";
+  const photo = <MediaPhoto location={location} hash={toBase64url(original.contentHash)} mime="image/jpeg" encryption={{ key: toBase64url(original.key), nonce: toBase64url(original.nonce) }} thumbnail={{ url: location, contentHash: toBase64url(thumb.contentHash), mime: "image/jpeg", encryption: { key: toBase64url(thumb.key), nonce: toBase64url(thumb.nonce) } }}/>;
+  state.session = {}; container = document.createElement("div"); document.body.append(container); root = createRoot(container);
+  await act(async () => root.render(photo));
+  await act(async () => container.querySelector("button")!.click());
+  expect(document.body.querySelector("dialog img")?.getAttribute("src")).toBe("blob:private-full");
+  state.session = undefined; await act(async () => root.render(<MediaPhoto {...photo.props}/>));
+  expect(document.body.querySelector("dialog")).toBeNull(); expect(container.querySelector("img")).toBeNull();
+  expect(revoke).toHaveBeenCalledWith("blob:private-thumb"); expect(revoke).toHaveBeenCalledWith("blob:private-full");
+});

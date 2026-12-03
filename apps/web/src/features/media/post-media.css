@@ -1,0 +1,31 @@
+/* Post attachments fill the card; their intrinsic dimensions determine height. */
+.post { --post-media-inset: 20px; }
+.feed-view-gallery .post { --post-media-inset: 14px; }
+.images-page .post { --post-media-inset: 12px; }
+.conversation-replies .post, .replies-card .post { --post-media-inset: 0px; }
+.post:not(.reel-post) > .post-content > .post-body > .media-list > .post-visual-media,
+.post:not(.reel-post) > .post-content > .media-list > .post-visual-media {
+  margin-inline: calc(-1 * var(--post-media-inset));
+  width: calc(100% + 2 * var(--post-media-inset));
+}
+.post:not(.reel-post) .post-visual-media :is(.ipfs-photo, .media-photo-frame, .image-zoom-trigger, .zoomable-image, .media-preview) {
+  width: 100%; height: auto; max-height: none; aspect-ratio: auto;
+  margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent;
+}
+.post:not(.reel-post) .post-visual-media :is(img, video) {
+  display: block; width: 100%; height: auto; max-height: none;
+  aspect-ratio: auto; object-fit: contain; border-radius: 0; background: transparent;
+}
+.post:not(.reel-post) .post-visual-media .ipfs-photo:not(:has(img)) { min-height: 160px; }
+.post:not(.reel-post) .post-visual-media .photo-placeholder { min-height: 160px; }
+.post:not(.reel-post) .post-visual-media .video-preview { border-radius: 0; background: transparent; }
+.post:not(.reel-post) .post-visual-media .video-preview:has(img) { aspect-ratio: auto; }
+.post:not(.reel-post) .post-visual-media .video-preview .ipfs-photo { position: static; inset: auto; }
+.post:not(.reel-post) .post-visual-media .video-preview-play { position: absolute; inset: 0; }
+.post:not(.reel-post) .post-visual-media .clip-video > .notice { margin-inline: var(--post-media-inset); }
+@media (max-width: 760px) {
+  .post { --post-media-inset: 16px; }
+  .feed-view-gallery .post { --post-media-inset: 10px; }
+  .images-page .post { --post-media-inset: 9px; }
+}
+@media (max-width: 370px) { .post { --post-media-inset: 12px; } }

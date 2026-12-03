@@ -10,7 +10,8 @@ export async function copyText(text: string): Promise<void> {
   const field = document.createElement("textarea");
   field.value = text; field.readOnly = true;
   field.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none";
-  document.body.append(field);
+  // A modal makes the rest of the document inert; keep the fallback field inside it.
+  (focused?.closest("dialog[open]") ?? document.body).append(field);
   try {
     field.focus({ preventScroll: true }); field.select();
     if (!document.execCommand?.("copy")) throw Error("The browser could not copy this link.");

@@ -16,3 +16,9 @@ it('reports failure without claiming success when neither copy path works',async
  vi.stubGlobal('navigator',{});Object.defineProperty(document,'execCommand',{configurable:true,value:()=>false});
  await expect(copyText('link')).rejects.toThrow('could not copy');expect(document.querySelector('textarea')).toBeNull();
 });
+
+it('keeps selection-copy inside the active modal so its textarea is not inert',async()=>{
+ const dialog=document.createElement('dialog');dialog.setAttribute('open','');const button=document.createElement('button');dialog.append(button);document.body.append(dialog);button.focus();
+ vi.stubGlobal('navigator',{});Object.defineProperty(document,'execCommand',{configurable:true,value:()=>{expect(dialog.contains(document.activeElement)).toBe(true);expect((document.activeElement as HTMLTextAreaElement).value).toBe('modal link');return true;}});
+ await copyText('modal link');expect(document.activeElement).toBe(button);expect(dialog.querySelector('textarea')).toBeNull();
+});

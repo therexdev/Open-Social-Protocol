@@ -119,6 +119,17 @@ async function decodePhoto(blob: Blob, signal?: AbortSignal): Promise<DecodedPho
 
 /** Read locally and re-encode: strips metadata and bounds dimensions/upload size. */
 export async function preparePhoto(file: File, signal?: AbortSignal, maxBytes = 900_000): Promise<Uint8Array> {
+  return (await preparePhotoVariants(file, signal, maxBytes, false)).bytes;
+}
+
+/** The small preview is committed alongside the full image in the signed envelope.
+ * It is encrypted by the upload pipeline for friends/private posts, just like the image.
+ * Decode once so generating a preview does not double mobile memory use. */
+export async function preparePhotoWithPreview(file: File, signal?: AbortSignal, maxBytes = 900_000): Promise<{ bytes: Uint8Array; thumbnail?: Uint8Array }> {
+  return preparePhotoVariants(file, signal, maxBytes, true);
+}
+
+async function preparePhotoVariants(file: File, signal: AbortSignal | undefined, maxBytes: number, includePreview: boolean): Promise<{ bytes: Uint8Array; thumbnail?: Uint8Array }> {
   if (signal?.aborted) throw cancelled();
   const bytes = await readPhotoSource(file, signal);
   const mime = photoMime(bytes);
@@ -128,16 +139,30 @@ export async function preparePhoto(file: File, signal?: AbortSignal, maxBytes = 
     if (!image.width || !image.height || image.width * image.height > 50_000_000) throw new Error("This photo's dimensions are too large. Resize it first.");
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Photo processing is unavailable in this browser.");
-    for (const [longest, quality] of [[2048,0.86],[2048,0.72],[1536,0.82],[1536,0.65],[1024,0.72],[960,0.6],[640,0.5]] as const) {
+    const encode = async (longest: number, quality: number, limit: number): Promise<Uint8Array | undefined> => {
       if (signal?.aborted) throw cancelled();
       const scale = Math.min(1, longest / Math.max(image.width, image.height));
       canvas.width = Math.max(1, Math.round(image.width * scale)); canvas.height = Math.max(1, Math.round(image.height * scale));
       context.fillStyle = "#ffffff"; context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(image.source, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
-      // Stay below common reverse proxies' 1 MiB request limit.
-      if (blob && blob.type === "image/jpeg" && blob.size <= maxBytes) return new Uint8Array(await readFile(blob, false, signal) as ArrayBuffer);
+      if (signal?.aborted) throw cancelled();
+      if (blob && blob.type === "image/jpeg" && blob.size > 0 && blob.size <= limit) return new Uint8Array(await readFile(blob, false, signal) as ArrayBuffer);
+    };
+    let result: Uint8Array | undefined;
+    for (const [longest, quality] of [[2048,0.86],[2048,0.72],[1536,0.82],[1536,0.65],[1024,0.72],[960,0.6],[640,0.5]] as const) {
+      result = await encode(longest, quality, maxBytes);
+      if (result) break;
     }
-    throw new Error("This photo is still too large after resizing. Choose a smaller image.");
+    if (!result) throw new Error("This photo is still too large after resizing. Choose a smaller image.");
+    // Reserve an authentication tag even for public posts, so later private use fits.
+    const previewLimit = 32768 - 16;
+    if (includePreview && result.length > previewLimit) {
+      for (const [longest, quality] of [[960,0.75],[800,0.68],[640,0.65],[480,0.6],[320,0.5]] as const) {
+        const thumbnail = await encode(longest, quality, previewLimit);
+        if (thumbnail) return { bytes: result, thumbnail };
+      }
+    }
+    return { bytes: result };
   } finally { image.dispose(); canvas.width = canvas.height = 0; }
 }

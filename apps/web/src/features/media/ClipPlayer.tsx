@@ -9,16 +9,16 @@ import type { MediaAttachment } from "../composer/publish";
 import { clipStreamUrl, loadClip, loadClipBlob } from "./clipArchive";
 import { queueVideoPreview } from "./videoPoster";
 
-type ClipPlayerProps = { media: MediaAttachment; verifyAccess?: () => Promise<void> };
+type ClipPlayerProps = { media: MediaAttachment; verifyAccess?: () => Promise<void>; playbackActive?: boolean };
 
-export function ClipPlayer({ media, verifyAccess }: ClipPlayerProps) {
+export function ClipPlayer({ media, verifyAccess, playbackActive }: ClipPlayerProps) {
   const session = useVault(s => s.session);
   const { protocol } = useServices();
   const scope = [protocol?.chainId, session?.identity.account, media.url, toBase64url(media.contentHash), media.encryption?.nonce, media.videoPoster?.contentHash].join("/");
-  return <VerifiedClipPlayer key={scope} media={media} verifyAccess={verifyAccess}/>;
+  return <VerifiedClipPlayer key={scope} media={media} verifyAccess={verifyAccess} playbackActive={playbackActive}/>;
 }
 
-function VerifiedClipPlayer({ media, verifyAccess }: ClipPlayerProps) {
+function VerifiedClipPlayer({ media, verifyAccess, playbackActive }: ClipPlayerProps) {
   const { protocol } = useServices(), session = useVault(s => s.session);
   const [url, setUrl] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [visible, setVisible] = useState(false);
@@ -28,6 +28,7 @@ function VerifiedClipPlayer({ media, verifyAccess }: ClipPlayerProps) {
   const input = useRef({ media, verifyAccess }); input.current = { media, verifyAccess };
   const isVideo = media.mime.startsWith("video/"), permitted = !media.encryption || !!session;
   const poster = media.videoPoster;
+  const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     alive.current = true;
     setUrl(""); setBusy(false); setError(""); playRequested.current = false;
@@ -42,7 +43,7 @@ function VerifiedClipPlayer({ media, verifyAccess }: ClipPlayerProps) {
     const observer = new IntersectionObserver(entries => setVisible(entries.some(e => e.isIntersecting)), { rootMargin: "150px" });
     observer.observe(host.current); return () => observer.disconnect();
   }, [isVideo]);
-  const load = useCallback(async (play = true) => {
+  const load = useCallback(async (play = true, streamOnly = false) => {
     if (!protocol || !alive.current || (input.current.media.encryption && !session)) return;
     previewController.current?.abort();
     if (play) playRequested.current = true;
@@ -55,6 +56,9 @@ function VerifiedClipPlayer({ media, verifyAccess }: ClipPlayerProps) {
       const stream = await clipStreamUrl(input.current.media, protocol, request.signal);
       if (request.signal.aborted) return;
       if (stream) { setUrl(stream); return; }
+      // Reels may autoplay public streams, but never download an entire private
+      // or legacy recording until the reader explicitly presses Play.
+      if (streamOnly) return;
       const recording = input.current.media.url.startsWith("osp-file:")
         ? await loadClipBlob(input.current.media, protocol, request.signal)
         : new Blob([toArrayBuffer(await loadClip(input.current.media, protocol, request.signal))], { type: input.current.media.mime });
@@ -69,9 +73,23 @@ function VerifiedClipPlayer({ media, verifyAccess }: ClipPlayerProps) {
     }
   }, [protocol, session]);
   useEffect(() => {
+    if (playbackActive && permitted && !url && !error) void load(false, true);
+  }, [playbackActive, permitted, url, error, load]);
+  useEffect(() => {
+    if (playbackActive === undefined || !video.current) return;
+    const element = video.current;
+    const update = () => {
+      if (!playbackActive || document.visibilityState === "hidden") element.pause();
+      else if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) void element.play()?.catch(() => { /* Native Play remains available. */ });
+    };
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => { element.pause(); document.removeEventListener("visibilitychange", update); };
+  }, [playbackActive, url]);
+  useEffect(() => {
     // Public hosted clips can request a small metadata range. Private or legacy
     // clips without a stream wait for Play instead of downloading a whole video.
-    if (!isVideo || !visible || poster || !permitted || url || error) return;
+    if (playbackActive !== undefined || !isVideo || !visible || poster || !permitted || url || error) return;
     let cancelled = false;
     void queueVideoPreview(async () => {
       if (cancelled || !protocol) return;
@@ -88,11 +106,11 @@ function VerifiedClipPlayer({ media, verifyAccess }: ClipPlayerProps) {
       cancelled = true;
       previewController.current?.abort();
     };
-  }, [isVideo, visible, !!poster, permitted, url, error, protocol]);
+  }, [isVideo, visible, !!poster, permitted, url, error, protocol, playbackActive]);
   const title = media.altText || (isVideo ? "Video" : "Audio recording");
   return <div className={`clip-player${isVideo ? " clip-video" : ""}`} ref={host}>
     {url && permitted ? (
-      isVideo ? <video src={url} controls autoPlay={playRequested.current} playsInline preload="metadata" crossOrigin="anonymous" aria-label={title}
+      isVideo ? <video ref={video} src={url} controls muted={playbackActive !== undefined} loop={playbackActive !== undefined} autoPlay={playRequested.current && playbackActive !== false} playsInline preload="metadata" crossOrigin="anonymous" aria-label={title}
         onLoadedData={event => { if (!playRequested.current && event.currentTarget.currentTime === 0) event.currentTarget.currentTime = 0.01; }}/>
         : <audio src={url} controls autoPlay preload="metadata" crossOrigin="anonymous" aria-label={title}/>
     ) : isVideo ? <div className="video-preview">

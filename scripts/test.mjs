@@ -14,6 +14,7 @@ const WORKSPACES = [
   "packages/contracts",
   "apps/indexer",
   "apps/sponsor",
+  "apps/accounts",
   "apps/web",
   "apps/extension",
 ];

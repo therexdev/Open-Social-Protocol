@@ -690,7 +690,7 @@ a { text-underline-offset: 3px; }
 .post-meta { font-size: .73rem; color: var(--muted); }
 .post-text { font-size: .95rem; line-height: 1.65; margin-bottom: .9rem; }
 .post-state { display: flex; align-items: flex-start; gap: .5rem; font-size: .85rem; padding: 1rem; background: var(--surface-2); border-radius: 12px; font-style: normal; }
-.post-footer { border-top: 1px solid var(--border); padding-top: .7rem; margin-top: 1rem; gap: .3rem 1rem; }
+.post-footer { border-top: 0; padding-top: .7rem; margin-top: 1rem; gap: .3rem 1rem; }
 .post-footer .btn { font-size: .76rem; color: var(--muted); min-height: 40px; padding: .3rem .4rem; }
 .post-footer .btn[aria-pressed="true"] { color: var(--accent); }
 .chip { display: inline-flex; align-items: center; gap: .25rem; padding: .2rem .5rem; font-size: .65rem; line-height: 1.5; flex-shrink: 0; }
@@ -1240,7 +1240,8 @@ select, .quick-composer select, .conversation-list select, .composer-identity se
 .post-body .media-list { padding: 0; list-style: none; }
 
 /* Protocol polls retain separate participation and reward voting. */
-.poll-card, .poll-editor { border: 1px solid var(--border); border-radius: 16px; padding: 1rem; margin: .75rem 0; }
+.poll-editor { border: 1px solid var(--border); border-radius: 16px; padding: 1rem; margin: .75rem 0; }
+.poll-card { border: 0; border-radius: 0; padding: 0; margin: .75rem 0; }
 .poll-card fieldset, .poll-editor { min-width: 0; }
 .poll-card fieldset { border: 0; padding: 0; }
 .poll-card h3 { margin: 0 0 .75rem; overflow-wrap: anywhere; }
@@ -1438,6 +1439,8 @@ select, .quick-composer select, .conversation-list select, .composer-identity se
 .image-lightbox-close { position: absolute; z-index: 1; top: 12px; right: 12px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #ffffff70; border-radius: 50%; background: #101418e8; color: #fff; cursor: pointer; }
 .image-lightbox-close:hover { background: #35424c; }
 .image-lightbox-close:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.image-lightbox-status { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); margin: 0; padding: 10px 16px; border-radius: 8px; background: #101418e8; color: #fff; text-align: center; }
+.image-lightbox-status button { color: inherit; text-decoration: underline; cursor: pointer; }
 @media (max-width: 600px) { .image-lightbox { width: 96vw; height: 90vh; height: 90dvh; border-radius: 10px; } }
 .profile-header .profile-contact-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .profile-contact-actions .actions { display: contents; }
@@ -1604,7 +1607,11 @@ select, .quick-composer select, .conversation-list select, .composer-identity se
 .revision-body .post-body > :last-child { margin-bottom: 0; }
 
 /* Post formatting stays readable in the feed, full post, and narrow composer. */
-.post-text-preview { max-height: 12.5rem; overflow: hidden; }
+.post-text-preview { --post-preview-lines: 7; }
+.post-preview-tail { white-space: nowrap; }
+.post-read-more { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 650; cursor: pointer; }
+.post-read-more:hover { text-decoration: underline; }
+.post-read-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .post-permalink { color: inherit; text-decoration: none; }
 .post-permalink:hover { text-decoration: underline; }
 .markdown-toolbar { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; margin-bottom: .5rem; }
@@ -1678,7 +1685,7 @@ select, .quick-composer select, .conversation-list select, .composer-identity se
 .quote-header { display:flex; align-items:center; gap:.6rem; margin-bottom:.65rem; }
 .quote-header .avatar { width:34px; height:34px; flex:0 0 34px; }
 .quote-header > div { display:flex; flex-direction:column; min-width:0; font-size:.85rem; }
-.quoted-post .post-text-preview { max-height:8rem; }
+.quoted-post .post-text-preview { --post-preview-lines: 4; }
 .quoted-post .media-preview, .quoted-post .ipfs-photo img, .quoted-post video { max-height:240px; object-fit:contain; }
 .quote-open { display:inline-flex; gap:.4rem; align-items:center; margin-top:.5rem; font-size:.8rem; }
 .composer-quote > .btn { margin-top:-.3rem; margin-bottom:.6rem; font-size:.8rem; }

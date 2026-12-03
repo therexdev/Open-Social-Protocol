@@ -185,7 +185,9 @@ it("encrypts album names and shares existing album keys only with newly selected
 it("rewraps an existing encrypted image for the album, avoids duplicate entries, and removes it", async () => {
   const collection = await create(),
     encrypted = encryptMedia(utf8("private image pixels"));
+  const preview = prepareArchivedPhoto(utf8("private album preview"), ctx.services.protocol!, true);
   const media = {
+    videoPoster: { ...preview, contentHash: toBase64url(preview.contentHash) },
     url: "osp-photo://archive/example",
     mime: "image/jpeg",
     size: encrypted.ciphertext.length,
@@ -198,6 +200,7 @@ it("rewraps an existing encrypted image for the album, avoids duplicate entries,
   await putAlbumPhoto(ctx, collection, media, itemId);
   const opened = await readAlbumPhoto(ctx, collection, itemId);
   expect(opened.content.media[0]!.mediaKey).toEqual(encrypted.key);
+  expect(opened.content.media[0]!.poster!.mediaKey).toEqual(fromBase64url(preview.encryption!.key));
   const calls = vi.mocked(submitAction).mock.calls.length;
   await putAlbumPhoto(ctx, collection, media, itemId);
   expect(vi.mocked(submitAction).mock.calls.length).toBe(calls);

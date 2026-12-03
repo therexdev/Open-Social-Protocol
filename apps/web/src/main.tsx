@@ -7,6 +7,7 @@ import { startAutoLock, useVault } from "./vault/store";
 import { startSettingsSync, useSettings } from "./stores/settings";
 import "./styles.css";
 import "./glass.css";
+import "./features/media/videos.css";
 
 startAutoLock(useVault);
 startSettingsSync(useSettings);
@@ -22,3 +23,6 @@ createRoot(root).render(
 );
 
 startPwa();
+
+import "./alive.css";
+import "./features/media/post-media.css";

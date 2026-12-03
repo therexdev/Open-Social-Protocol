@@ -360,6 +360,7 @@ function PhotoTile({
           location={media.url}
           hash={toBase64url(media.contentHash)}
           mime={media.mime}
+          thumbnail={media.videoPoster}
           alt={media.altText}
           encryption={media.encryption}
         />

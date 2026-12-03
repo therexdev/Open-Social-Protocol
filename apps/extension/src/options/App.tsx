@@ -99,7 +99,7 @@ export function OptionsApp({ adaptersOnly = false }: { adaptersOnly?: boolean } 
 
   return (
     <div className="options">
-      {!adaptersOnly && <h1>Open Social Protocol</h1>}
+      {!adaptersOnly && <h1>Open<span className="options-brand-accent">Social</span></h1>}
       <p className="muted">
         Version {APP_VERSION} · network <strong>{view.resolved.network}</strong> · {view.resolved.deployed ? "contracts deployed" : view.resolved.deploymentMessage}
       </p>
@@ -159,7 +159,7 @@ export function OptionsApp({ adaptersOnly = false }: { adaptersOnly?: boolean } 
 
       <section className="card">
         <h2>X integration</h2>
-        <p className="muted">Cross-post from the X composer and show Open Social posts in your Home timeline, with inline voting, polls, reactions, comments and media. Uses the same browser authorization as Facebook.</p>
+        <p className="muted">Cross-post from the X composer and show Open Social posts in your Home timeline, with heart appreciation, polls, comments and media. Uses the same browser authorization as Facebook.</p>
         <p>Status: {adapters.x?.registered ? "enabled" : adapters.x?.granted ? "permission granted, not active" : "off"}</p>
         {adapters.x?.attachmentWarning && <p className="notice">{adapters.x.attachmentWarning}</p>}
         <div className="row">{adapters.x?.registered ? <button className="danger" onClick={() => act("X disabled and site access removed.", () => rpc("adapter.disable", { adapter: "x" }))}>Disable X and remove site access</button>

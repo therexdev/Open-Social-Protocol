@@ -114,3 +114,22 @@ describe("envelope", () => {
     expect(() => encryptContent({ content: { media: [{ locations: ["h".repeat(257)] }] }, aad, epochKey, rng })).toThrow(EnvelopeError);
   });
 });
+
+
+describe("signed media previews", () => {
+  const poster = { content_hash: new Uint8Array(32).fill(1), mime: "image/jpeg", size: "32768", locations: ["osp-photo://archive/preview"] };
+  it.each(["image/jpeg", "video/mp4"])("carries a verified %s preview through the envelope", mime => {
+    const content = { version: 1, media: [{ mime, locations: ["osp-photo://archive/original"], poster }] };
+    const result = encryptContent({ content, aad: { ...aad, audience: AUDIENCE.EVERYONE } });
+    const opened = decryptContent({ envelope: result.bytes });
+    expect(opened.media?.[0]?.poster?.content_hash).toEqual(poster.content_hash);
+  });
+  it("rejects oversized, active-content and mismatched-privacy previews", () => {
+    const check = (preview: object, wrapped_key?: Uint8Array) => () => validateContent({ media: [{ mime: "image/jpeg", wrapped_key, poster: { ...poster, ...preview } }] });
+    expect(check({ size: "32769" })).toThrow(/preview/);
+    expect(check({ mime: "image/svg+xml" })).toThrow(/preview/);
+    expect(check({ locations: ["https://untrusted.example/preview"] })).toThrow(/preview/);
+    expect(check({}, new Uint8Array(73))).toThrow(/preview/);
+    expect(check({ wrapped_key: new Uint8Array(73) })).toThrow(/preview/);
+  });
+});

@@ -13,6 +13,7 @@
     "packages/contracts",
     "apps/indexer",
     "apps/sponsor",
+    "apps/accounts",
     "apps/web",
     "apps/extension"
   ],
@@ -38,7 +39,8 @@
     "verify:testnet": "node --import tsx scripts/verify-deployment.ts --network harbinger",
     "verify:private-messaging": "node --import tsx scripts/verify-private-messaging.ts --network harbinger",
     "test:private-messaging:testnet": "tsc -p scripts/tsconfig.web-tests.json && node --import tsx scripts/test-private-messaging-testnet.ts",
-    "package:plugin": "node scripts/package-browser-plugin.mjs"
+    "package:plugin": "node scripts/package-browser-plugin.mjs",
+    "accounts": "npm run start -w apps/accounts"
   },
   "devDependencies": {
     "@types/jsdom": "^30.0.0",

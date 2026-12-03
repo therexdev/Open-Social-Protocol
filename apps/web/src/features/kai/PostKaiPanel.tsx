@@ -5,6 +5,7 @@ import type { OpenedContent } from "../../api/decrypt";
 import { openPost } from "../../api/decrypt";
 import { chainKeyVerifier } from "../../api/keyProvenance";
 import { useServices } from "../../api/services";
+import { PostMarkdown } from "../../components/PostMarkdown";
 import { Icon } from "../../components/Icon";
 import { Button, Notice, Spinner } from "../../components/ui";
 import { useSession } from "../session";
@@ -13,7 +14,7 @@ import { useKai } from "./useKai";
 import { KaiMarkdown } from "./KaiMarkdown";
 import { postContextPrompt } from "./postContext";
 
-export default function PostKaiPanel({ post, content, name, onClose }: { post: PostView; content: OpenedContent; name: string; onClose: () => void }) {
+export default function PostKaiPanel({ post, content, name }: { post: PostView; content: OpenedContent; name: string }) {
   const { client, overview, loading, error, refresh, redraw } = useKai();
   const experience = usePostExperience()!, session = useSession(), services = useServices();
   const key = `${post.postId}:${post.contentHash}`;
@@ -22,7 +23,7 @@ export default function PostKaiPanel({ post, content, name, onClose }: { post: P
   const [chatId, setChatId] = useState(() => experience.chats.get(key));
   const [chosen, setChosen] = useState("");
   const panel = useRef<HTMLElement>(null), input = useRef<HTMLTextAreaElement>(null), mounted = useRef(true), sending = useRef(false), title = useId();
-  useEffect(() => { mounted.current = true; panel.current?.scrollIntoView?.({ block: "start", behavior: "instant" }); input.current?.focus({ preventScroll: true }); return () => { mounted.current = false; }; }, []);
+  useEffect(() => { mounted.current = true; if (window.matchMedia?.("(min-width: 761px) and (hover: hover) and (pointer: fine)").matches) input.current?.focus({ preventScroll: true }); return () => { mounted.current = false; }; }, []);
   const chat = client?.state.savedChats?.find(chat => chat.id === chatId && !chat.deleted);
   const models = overview?.models.filter(model => model.available) ?? [];
   const model = models.find(model => model.model === chosen)?.model || models.find(model => /gpt.*oss/i.test(model.model))?.model || models[0]?.model || "";
@@ -62,8 +63,7 @@ export default function PostKaiPanel({ post, content, name, onClose }: { post: P
     finally { sending.current = false; if (mounted.current) setBusy(false); redraw(); }
   }
   return <section ref={panel} className="post-kai-panel" aria-labelledby={title} data-no-swipe>
-    <header className="post-kai-heading"><Button variant="ghost" onClick={onClose}><Icon name="back" size={17}/>Back to post</Button><Link to="/kai">Saved chats</Link></header>
-    <div className="post-kai-source"><Icon name={privatePost ? "lock" : "message"}/><div><strong>About {name}’s post</strong><p>{content.text || "A media post"}</p></div></div>
+    <div className="post-kai-source"><Icon name={privatePost ? "lock" : "message"}/><div><strong>About {name}’s post</strong><p><PostMarkdown text={content.text || "A media post"} inline/></p></div></div>
     <h3 id={title}><Icon name="kai" size={26}/>Ask KAI</h3>
     {!session && <Notice><Link to="/welcome">Unlock your account</Link> to ask KAI about this post.</Notice>}
     {loading && <Spinner label="Opening KAI"/>}

@@ -1,3 +1,4 @@
+import { ImagesPage } from "./features/media/ImagesPage";
 import { MusicPage } from "./features/music/MusicPage";
 import { MusicDeliverySync } from "./features/music/MusicDeliverySync";
 import { GroupsPage, CollectionPage } from "./features/library/LibraryPages";
@@ -13,6 +14,7 @@ import { Spinner } from "./components/ui";
 import { ComposerPage } from "./features/composer/ComposerPage";
 import { PublishingProvider } from "./features/composer/PublishingProvider";
 import { FeedPage } from "./features/feed/FeedPage";
+import { VideosPage } from "./features/media/VideosPage";
 import { HashtagPage } from "./features/feed/HashtagPage";
 import { FriendsPage } from "./features/friends/FriendsPage";
 import { NotificationsPage } from "./features/notifications/NotificationsPage";
@@ -27,6 +29,9 @@ import { PrivateMessagingProvider } from "./features/messages/PrivateMessagingPr
 import { TokensPage } from "./features/tokens/TokensPage";
 import { WalletPage } from "./features/wallet/WalletPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
+import { AccountAccessPage } from "./features/accounts/AccountAccessPage";
+import { LinkedAccountsPage } from "./features/accounts/LinkedAccountsPage";
+import { HostedSessionEffects } from "./features/accounts/HostedSessionEffects";
 import { useAccount } from "./stores/account";
 import { useSettings } from "./stores/settings";
 import { VaultProvider, useVault } from "./vault/context";
@@ -96,6 +101,7 @@ function OwnProfile() {
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path="/images" element={<Optional><ImagesPage/></Optional>}/>
       <Route element={<RequireAccount><Outlet/></RequireAccount>}>
         <Route path="/kai" element={<KaiPage/>}/>
         <Route path="/account" element={<AccountPage/>}/>
@@ -127,6 +133,7 @@ export function AppRoutes() {
       <Route path="/browser-plugin" element={<BrowserPluginPage />} />
       <Route path="/about" element={<AboutPage />} />
       <Route path="/people" element={<PeoplePage />} />
+      <Route path="/videos" element={<Optional><VideosPage/></Optional>} />
       <Route
         path="/tags/:tag"
         element={
@@ -144,6 +151,8 @@ export function AppRoutes() {
         }
       />
       <Route path="/welcome" element={<OnboardingPage />} />
+      <Route path="/account-access" element={<AccountAccessPage />} />
+      <Route path="/linked-accounts" element={<RequireAccount><LinkedAccountsPage /></RequireAccount>} />
       <Route path="/recover" element={<RecoveryPage />} />
       <Route path="/settings" element={<SettingsPage />} />
       <Route
@@ -244,6 +253,7 @@ export function App({ vault = defaultVault, settings, services }: AppProps) {
         <PublishingProvider>
           <PrivateMessagingProvider>
             <AccountEffects />
+            <HostedSessionEffects />
             <MusicDeliverySync />
             <PostExperienceProvider>
               <Layout><AppRoutes /></Layout>

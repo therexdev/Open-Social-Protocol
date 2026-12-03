@@ -81,3 +81,25 @@ it("allows Play while a passive stream lookup is still pending", async () => {
   await act(async () => resolve("https://media.example/stale"));
   expect(box.querySelector("video")?.src).toBe("blob:clip");
 });
+
+it("autoplays only the active reel, starts muted, and pauses when scrolled away", async () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  vi.mocked(clipStreamUrl).mockResolvedValue("https://media.example/reel");
+  try {
+    await act(async () => root.render(<ClipPlayer media={media} playbackActive={false}/>));
+    expect(clipStreamUrl).not.toHaveBeenCalled();
+    await act(async () => root.render(<ClipPlayer media={media} playbackActive/>));
+    expect(box.querySelector("video")?.muted).toBe(true);
+    expect(play).toHaveBeenCalled();
+    play.mockClear(); pause.mockClear();
+    await act(async () => root.render(<ClipPlayer media={media} playbackActive={false}/>));
+    expect(pause).toHaveBeenCalled(); expect(play).not.toHaveBeenCalled();
+    expect(loadClip).not.toHaveBeenCalled();
+  } finally { await act(async () => root.render(null)); play.mockRestore(); pause.mockRestore(); }
+});
+it("keeps private and legacy reels on tap-to-play instead of auto-downloading them", async () => {
+  await act(async () => root.render(<ClipPlayer media={media} playbackActive/>));
+  expect(clipStreamUrl).toHaveBeenCalled();
+  expect(loadClip).not.toHaveBeenCalled(); expect(box.querySelector("video")).toBeNull();
+});

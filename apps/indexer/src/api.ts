@@ -125,7 +125,7 @@ export function statusView(options: ApiOptions): Record<string, unknown> {
     ? Object.fromEntries(Object.entries(deployment.contracts).map(([name, entry]) => [name, entry.address]))
     : null;
   return {
-    features: { tokenEconomy: deployment?.economy === "token-free" ? 0 : 1, rewardSettlementQueue: deployment?.economy === "token-free" ? 0 : 1, privateMessaging: 2, privateUpdates: 1, photoLibrary: 1, musicFeed: 1, socialLinkPreviews: 1,
+    features: { tokenEconomy: deployment?.economy === "token-free" ? 0 : 1, rewardSettlementQueue: deployment?.economy === "token-free" ? 0 : 1, privateMessaging: 2, privateUpdates: 1, photoLibrary: 1, musicFeed: 1, socialLinkPreviews: 1, deferredContent: 1,
       ...(config.musicCache && deployment && { musicGateway: 1 }) },
     network: config.network,
     chainId: deployment?.chainId ?? null,
@@ -156,19 +156,39 @@ export function statusView(options: ApiOptions): Record<string, unknown> {
 export function buildApi(options: ApiOptions): FastifyInstance {
   const { db, config } = options;
   const app = Fastify({ logger: options.logger ?? false });
+  const timings = new WeakMap<FastifyRequest, { started: number; hydration?: number }>();
+  app.addHook("onRequest", async request => { timings.set(request, { started: performance.now() }); });
+  app.addHook("onSend", async (request, reply, payload) => {
+    // Mutable projections include viewer-specific relationships and encrypted inbox
+    // metadata. Only explicitly content-addressed byte routes may opt into caching.
+    if (!reply.hasHeader("Cache-Control")) reply.header("Cache-Control", "no-store");
+    const timing = timings.get(request);
+    if (timing) reply.header("Server-Timing", [
+      `app;dur=${(performance.now() - timing.started).toFixed(1)}`,
+      ...(timing.hydration === undefined ? [] : [`content;dur=${timing.hydration.toFixed(1)}`]),
+    ].join(", "));
+    return payload;
+  });
   const loadContent = config.contentPublicUrl && config.deployment ? createContentLoader({ publicUrl: config.contentPublicUrl, chainId: config.deployment.chainId, identityContract: config.deployment.contracts.identity.address }) : undefined;
+  const hydrateResponse = async <T>(request: FastifyRequest, payload: T): Promise<T> => {
+    if (!loadContent) return payload;
+    const started = performance.now();
+    try { return await hydrateContent(payload, loadContent, true); }
+    finally { const timing = timings.get(request); if (timing) timing.hydration = (timing.hydration ?? 0) + performance.now() - started; }
+  };
   // Keep the chain log/projections independent of hosting availability. Hydrate
   // API responses on demand; outages must never stop ledger sync or fork replay.
+  const deferredRoutes = new Set(["/v1/feed", "/v2/feed", "/v1/accounts/:account/posts", "/v1/posts/:postId/replies", "/v1/collections/:id/posts", "/v1/profiles"]);
   if (loadContent) app.addHook("preSerialization", async (request, _reply, payload) => {
     // Modern feeds open one visible card at a time. Do not delay the entire page
     // behind hosted bodies; preserve hydrated responses for existing clients.
-    if (["/v1/feed", "/v2/feed"].includes(request.routeOptions.url ?? "") && query(request, "content") === "deferred") return payload;
-    return hydrateContent(payload, loadContent, true);
+    if (deferredRoutes.has(request.routeOptions.url ?? "") && query(request, "content") === "deferred") return payload;
+    return hydrateResponse(request, payload);
   });
   const privateUpdates = new PrivateUpdates(db);
   app.addHook("preClose", async () => privateUpdates.close());
 
-  app.register(cors, { origin: "*", methods: ["GET", "HEAD", "OPTIONS"], exposedHeaders: ["Content-Range", "Accept-Ranges", "ETag"] });
+  app.register(cors, { origin: "*", methods: ["GET", "HEAD", "OPTIONS"], exposedHeaders: ["Content-Range", "Accept-Ranges", "ETag", "Server-Timing"] });
   registerMusicMirror(app, config);
   registerSocialPreviews(app, db, config, options.previewDependencies);
 
@@ -298,8 +318,10 @@ export function buildApi(options: ApiOptions): FastifyInstance {
     const search = (query(request, "query") ?? "").trim();
     if (search.length > 64) throw new ApiError(400, "invalid_request", "query must be at most 64 characters");
     const limit = parseLimit(query(request, "limit"), 20, 100);
-    if (!loadContent) return { items: q.searchPeople(db, search, limit) };
-    const directory = await hydrateContent(q.profileDirectory(db), loadContent, true);
+    // With no nickname to match, choose the page before fetching profile bodies.
+    // Opening People must not download every hosted profile in the network.
+    if (!loadContent || !search) return { items: q.searchPeople(db, search, limit) };
+    const directory = await hydrateResponse(request, q.profileDirectory(db));
     return { items: searchPeople(directory, search, limit) };
   });
 

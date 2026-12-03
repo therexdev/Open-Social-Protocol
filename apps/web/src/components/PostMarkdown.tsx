@@ -8,6 +8,7 @@ import { splitPostText, tagHref } from "../util/postText";
 import type { Root, RootContent, PhrasingContent } from "mdast";
 import "./post-markdown.css";
 import { markdownSource } from "../util/markdownSource";
+import { trimPostPreview } from "../util/postPreview";
 
 /** Keep the existing social links, but never create nested links or format code. */
 function socialLinks() {
@@ -35,9 +36,10 @@ function safeUrl(url: string): string {
   return /^(?:https?:\/\/|mailto:)/i.test(url) || /^\/(?!\/)/.test(url) || url.startsWith("#") ? url : "";
 }
 
-export const PostMarkdown = memo(function PostMarkdown({ text, linkBase = "", inline = false }: { text: string; linkBase?: string; inline?: boolean }) {
+export const PostMarkdown = memo(function PostMarkdown({ text, linkBase = "", inline = false, preview }: { text: string; linkBase?: string; inline?: boolean; preview?: { limit: number; onExpand: () => void } }) {
   const router = useInRouterContext();
   const source = useMemo(() => markdownSource(text), [text]);
+  const previewPlugin = useMemo(() => () => (tree: Root) => { if (preview) trimPostPreview(tree, preview.limit); }, [preview?.limit]);
   const linkClass = (href: string) => `text-link${href.startsWith("/u/") ? " mention-link" : href.startsWith("/tags/") ? " hashtag-link" : ""}`;
   const components = useMemo<Components>(() => ({
     a: ({ href, children, title }) => !href ? <>{children}</> : router && href.startsWith("/") && !href.startsWith("//")
@@ -47,8 +49,11 @@ export const PostMarkdown = memo(function PostMarkdown({ text, linkBase = "", in
     // A post heading stays inside the surrounding page's heading hierarchy.
     h1: ({ children }) => <h2 className="markdown-h1">{children}</h2>,
     table: ({ children }) => <div className="markdown-table"><table>{children}</table></div>,
-  }), [router, linkBase]);
-  const body = <Markdown remarkPlugins={[remarkGfm, socialLinks]} components={components} urlTransform={safeUrl}
+    span: ({ className, children }) => className === "post-preview-tail" && preview
+      ? <span className={className}>… <button type="button" className="post-read-more" onClick={preview.onExpand}>read more</button></span>
+      : <span className={className}>{children}</span>,
+  }), [router, linkBase, preview?.onExpand]);
+  const body = <Markdown remarkPlugins={[remarkGfm, socialLinks, previewPlugin]} components={components} urlTransform={safeUrl}
     allowedElements={inline ? ["strong", "em", "del", "code", "a", "br"] : undefined} unwrapDisallowed={inline}>{source}</Markdown>;
   return inline ? <span className="post-markdown post-markdown-inline">{body}</span> : <div className="post-markdown">{body}</div>;
 });

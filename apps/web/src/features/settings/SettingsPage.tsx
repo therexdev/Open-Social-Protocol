@@ -13,6 +13,21 @@ import { Devices } from "./Devices";
 import { RecoveryContacts } from "./RecoveryContacts";
 import { Icon, type IconName } from "../../components/Icon";
 import { clearMusicCache } from "../music/musicCache";
+import { LocalPassphraseSetup } from "../accounts/LocalPassphraseSetup";
+
+function GestureSettings() {
+  const hand = useSettings(state => state.postActionHand ?? "right");
+  const update = useSettings(state => state.update);
+  return <Card title="Post action menu">
+    <p>Hold a post to bring its actions into reach, above and away from your thumb.</p>
+    <div className="post-hand-choice"><span className={hand === "right" ? "selected" : ""}>Right hand</span>
+      <button type="button" role="switch" className="post-hand-switch" aria-label="Left-hand post menu" aria-checked={hand === "left"}
+        onClick={() => update({ postActionHand: hand === "right" ? "left" : "right" })}><span/></button>
+      <span className={hand === "left" ? "selected" : ""}>Left hand</span>
+    </div>
+    <p className="hint">{hand === "left" ? "Actions open from the right up to the top." : "Actions open from the left up to the top."} This preference is saved on this device.</p>
+  </Card>;
+}
 
 function MusicCacheSection() {
   const [message, setMessage] = useState("");
@@ -140,9 +155,11 @@ function IdentitySection() {
       </p>
       <p>
         Your identity file contains the secret that controls this account and decrypts your friends-only posts. Store it somewhere safe and private; anyone
-        with it can act as you. It is the way to use the account on another device or in another client.
+        with it can act as you. It works independently of linked Google or email sign-in, on another device or in another client.
       </p>
       <p className="hint">Private message history and messaging keys stay on this browser. They are not included in your identity file.</p>
+      <p><Link className="btn" to="/linked-accounts">Linked accounts · Google, email & recovery</Link></p>
+      <LocalPassphraseSetup />
       <div className="row">
         <Button variant="primary" onClick={exportIdentity} disabled={vault.status !== "unlocked"}>
           Export identity file
@@ -189,7 +206,7 @@ function IdentitySection() {
         )}
       </Field>
       <p className="hint">Music uploads temporarily pause inactivity auto-lock while making progress. Normal auto-lock resumes when you pause, finish or leave the upload page. Lock now always stops signing.</p>
-      <Details summary="Passkey unlock">
+      {!vault.hostedUnlock && <Details summary="Passkey unlock">
         {vault.passkeyAvailable ? (
           vault.passkeyEnrolled ? (
             <div className="stack">
@@ -214,7 +231,7 @@ function IdentitySection() {
         ) : (
           <p className="muted">Passkeys with the PRF extension are not available in this browser; the passphrase is used.</p>
         )}
-      </Details>
+      </Details>}
       {error && <Notice kind="error">{error}</Notice>}
       <Details summary="Cached reading keys">
         <p>
@@ -287,6 +304,7 @@ export function SettingsPage() {
   useEffect(() => { if (new URLSearchParams(location.search).has("tipping")) setSection("tipping"); }, [location.search]);
   const sections: { value: string; label: string; icon: IconName; detail: string }[] = [
     { value: "account", label: "Account & security", icon: "profile", detail: "Your identity, backups, and account protection." },
+    { value: "appearance", label: "Appearance & gestures", icon: "spark", detail: "Make the controls comfortable for the way you use Open Social." },
     { value: "tipping", label: "Tipping", icon: "heart", detail: "Show your appreciation for others’ content with OSAT." },
     { value: "connections", label: "Privacy & connections", icon: "lock", detail: "Manage your friends, private conversations, and blocked accounts." },
     { value: "devices", label: "Devices & recovery", icon: "shield", detail: "Connected devices and people you trust." },
@@ -297,6 +315,7 @@ export function SettingsPage() {
     <div className="page settings-page">
       <div className="page-header"><div><h1>Settings</h1><p className="page-subtitle">Make this space your own.</p></div></div>
       <div className="settings-layout"><nav className="settings-nav" aria-label="Settings categories">{sections.map(item => <button key={item.value} className={`nav-item${section === item.value ? " active" : ""}`} aria-current={section === item.value ? "page" : undefined} onClick={() => setSection(item.value)}><Icon name={item.icon} size={20}/>{item.label}</button>)}</nav><div className="settings-content"><p className="settings-description">{sections.find(item => item.value === section)?.detail}</p>
+      <section hidden={section !== "appearance"} aria-label="Appearance and gesture settings"><GestureSettings/></section>
       <section hidden={section !== "tipping"} aria-label="Tipping settings"><TippingSettings/></section>
       <section hidden={section !== "network"} aria-label="Network settings">
       <Card title="Network and endpoints">

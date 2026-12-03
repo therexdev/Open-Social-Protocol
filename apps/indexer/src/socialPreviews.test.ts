@@ -100,12 +100,35 @@ it.each([{ video: false, portrait: false }, { video: true, portrait: false }, { 
   expect(response.statusCode).toBe(200); expect(response.headers["content-type"]).toBe("image/jpeg");
   const details = await sharp(response.rawPayload).metadata();
   expect(details.width).toBe(1200); expect(details.height).toBe(630); expect(details.exif).toBeUndefined();
+  expect(response.headers["cache-control"]).toBe("no-store");
+  const before = f.get_post.mock.calls.length;
+  const repeated = await Promise.all([f.api.inject(preview.image.path), f.api.inject(preview.image.path)]);
+  expect(repeated.every(result => result.rawPayload.equals(response.rawPayload))).toBe(true);
+  expect(f.fetchFn.mock.calls.filter(([input]) => String(input) === url)).toHaveLength(1);
+  expect(f.get_post.mock.calls.length).toBeGreaterThan(before);
   expect(f.fetchFn.mock.calls.every(([input]) => String(input).startsWith(f.root))).toBe(true);
   expect((await f.api.inject(`${f.path}/image?version=${toBase64url(new Uint8Array(32))}`)).statusCode).toBe(404);
   f.files.set(url, utf8("<svg>untrusted replacement</svg>"));
-  expect((await f.api.inject(preview.image.path)).statusCode).toBe(404);
+  // A cached, previously verified original is safe even if storage is later corrupt.
+  expect((await f.api.inject(preview.image.path)).rawPayload).toEqual(response.rawPayload);
   f.record.state = 2;
   expect((await f.api.inject(preview.image.path)).statusCode).toBe(404);
+});
+
+it("rejects a corrupt cold image and retries it without caching failure", async () => {
+  const image = new Uint8Array(await sharp({ create: { width: 64, height: 64, channels: 3, background: "#33cab7" } }).png().toBuffer());
+  const digest = contentHash(image), deployment = testDeployment();
+  const root = `https://media.example/osp/${toBase64url(utf8(deployment.chainId)).replace(/=+$/, "")}/${deployment.contracts.identity.address}/`;
+  const url = root + toBase64url(digest);
+  const f = await fixture({ media: [{ content_hash: digest, size: image.length, mime: "image/png", locations: [url] }] });
+  const preview = (await f.api.inject(f.path)).json();
+  f.files.set(url, new Uint8Array(image.length));
+  expect((await f.api.inject(preview.image.path)).statusCode).toBe(404);
+  f.files.set(url, image);
+  const repaired = await Promise.all([f.api.inject(preview.image.path), f.api.inject(preview.image.path)]);
+  expect(repaired.every(result => result.statusCode === 200)).toBe(true);
+  expect(repaired[0]!.rawPayload).toEqual(repaired[1]!.rawPayload);
+  expect(f.fetchFn.mock.calls.filter(([input]) => String(input) === url)).toHaveLength(2);
 });
 
 it("does not fetch an arbitrary image URL or query RPCs for unknown/malformed IDs", async () => {

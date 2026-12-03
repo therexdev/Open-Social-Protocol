@@ -10,10 +10,10 @@ import { defineManifest } from "@crxjs/vite-plugin";
  */
 export default defineManifest({
   manifest_version: 3,
-  name: "Open Social Protocol",
+  name: "OpenSocial",
   version,
   version_name: `${version} beta`,
-  description: "Open Social: posts, voice, video, music, groups and encrypted messages, with optional Facebook and X feed integration.",
+  description: "OpenSocial: your feed, heart appreciation, KAI, images, videos and private conversations, with optional Facebook and X integration.",
   minimum_chrome_version: "116",
   icons: {
     16: "public/icons/icon-16.png",
@@ -22,7 +22,7 @@ export default defineManifest({
     128: "public/icons/icon-128.png",
   },
   action: {
-    default_title: "Open Social Protocol",
+    default_title: "OpenSocial",
     default_icon: {
       16: "public/icons/icon-16.png",
       32: "public/icons/icon-32.png",

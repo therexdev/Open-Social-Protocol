@@ -119,6 +119,12 @@ All responses are JSON with CORS for every origin. Errors are
 `method_not_allowed` 403, `too_large` 413, `chain_mismatch` / `invalid_signature` /
 `invalid_transaction` 400, `temporarily_unavailable` 503.
 
+Responses default to `Cache-Control: no-store`. Signed discovery uses
+`public, max-age=300` and an ETag; `If-None-Match` returns a bodyless 304 when
+unchanged. `Server-Timing: app;dur=...` exposes request duration in milliseconds
+through CORS, without transaction or account data. R2 object uploads retain their
+content-addressed keys and `public, max-age=31536000, immutable` metadata.
+
 * `GET /healthz` - `{ ok, state: serving|not_deployed|invalid_deployment|no_key, message, sponsor, chainId, rpc, policy, allowed, ... }`; 200 when serving, 503 otherwise.
 * `GET /.well-known/osp-sponsor.json` - signed discovery document (`signSponsorDiscovery`, cached):
   `version`, `sponsor`, `network { name, chainId, rpc }`, `policy { version, allowed: [{ contract, entryPoints, methods }], maxBytesPerOp, maxRcPerOp, maxOpsPerTx, perUser { dailyOps, burstOps, burstWindowSec } }`, `endpoint`, `protocolVersion`, `contracts`, `signature`.

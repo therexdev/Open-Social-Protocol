@@ -12,3 +12,14 @@ it("bounds image downloads and removes cancelled offscreen work before starting 
   finish[0]!(); expect(await last).toBe("next image"); expect(cancelled).not.toHaveBeenCalled();
   finish.slice(1).forEach(resolve => resolve()); await Promise.all(first);
 });
+
+it("gives a newly visible image precedence over queued prefetches", async () => {
+  const finish: Array<() => void> = [], order: string[] = [];
+  const active = Array.from({ length: 4 }, () => queueMediaLoad(new AbortController().signal, () => new Promise<void>(resolve => finish.push(resolve))));
+  let priority = 0;
+  const far = queueMediaLoad(new AbortController().signal, async () => { order.push("prefetch"); }, () => 1);
+  const visible = queueMediaLoad(new AbortController().signal, async () => { order.push("visible"); }, () => priority);
+  await Promise.resolve(); priority = 10; finish[0]!();
+  await Promise.all([far, visible]); expect(order).toEqual(["visible", "prefetch"]);
+  finish.slice(1).forEach(resolve => resolve()); await Promise.all(active);
+});

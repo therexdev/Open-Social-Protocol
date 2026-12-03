@@ -41,7 +41,7 @@ export function PollCard({ post, onChanged }: { post: PostView; onChanged?: () =
     setBusy(true); setError(undefined);
     try {
       const op = await submit.client.ops.publications.answer_poll({ actor: submit.signer.getAddress(), post_id: bytesOf(post.postId), option: current });
-      await submitAction(submit, [op], { label: "Recording your poll answer", success: "Answer recorded. Your upvote or downvote is unchanged." });
+      await submitAction(submit, [op], { label: "Recording your poll answer", success: "Answer recorded." });
       setView(await submit.client.reads.publications.get_poll({ post_id: bytesOf(post.postId), viewer: submit.signer.getAddress() }));
       setSelected(undefined); onChanged?.();
     } catch (e) { setError(errorMessage(e)); }
@@ -55,8 +55,7 @@ export function PollCard({ post, onChanged }: { post: PostView; onChanged?: () =
         return <label className="poll-option" key={i}><span className="poll-option-label"><input type="radio" name={`poll-${post.postId}`} checked={current === i} onChange={() => setSelected(i)}/><span className="poll-option-text"><PostMarkdown text={option} inline/></span><span>{percent}% · {count}</span></span><progress value={count} max={Math.max(1, poll.participants)} aria-label={`${markdownText(option)}: ${count} answers`}/></label>;
       })}
     </fieldset>
-    <p className="hint">{poll.participants} answers · {closed ? "Closed" : `Closes ${new Date(Number(poll.definition.closes_at)).toLocaleString()}`} · {(Number(poll.engagement_milli) / 1000).toFixed(3)} engagement</p>
-    <p className="hint">Answers are public. Participation is separate from upvotes and downvotes; changing your answer adds no extra engagement.</p>
+    <p className="hint">{closed ? "Closed" : "Closes"} <time dateTime={new Date(Number(poll.definition.closes_at)).toISOString()}>{new Date(Number(poll.definition.closes_at)).toLocaleString()}</time></p>
     {!closed && <Button variant="primary" busy={busy} disabled={!can.ok || !view?.value || current === undefined || current === view?.ballot?.option} onClick={() => void answer()}>{view?.ballot ? "Change answer" : "Submit answer"}</Button>}
     {!can.ok && <p className="hint">{can.reason}</p>}
     {error && <Notice kind="error">{error}</Notice>}

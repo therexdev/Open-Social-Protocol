@@ -1,11 +1,11 @@
 :root {
-  --bg: #f7f8fc;
+  --bg: #eaf3ef;
   --panel: #ffffff;
-  --ink: #1b2340;
-  --muted: #5b6480;
-  --line: #e1e5f2;
-  --accent: #3b5bdb;
-  --accent-soft: #e8edff;
+  --ink: #223533;
+  --muted: #617772;
+  --line: #d7e6df;
+  --accent: #087c6c;
+  --accent-soft: #dcefe7;
   --warn: #b7791f;
   --warn-soft: #fff6e0;
   --bad: #c0392b;
@@ -65,3 +65,11 @@ label > span.lbl { display: block; font-size: 12px; color: var(--muted); margin-
 .options section { margin-bottom: 24px; }
 code { font-family: ui-monospace, monospace; font-size: 12px; background: var(--accent-soft); padding: 1px 4px; border-radius: 4px; word-break: break-all; }
 details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+
+.options { max-width: 820px; }
+.options h1 { font-size: 30px; letter-spacing: -.04em; margin-bottom: 20px; }
+.options-brand-accent { color: var(--accent); }
+.options section, .content { border-radius: 24px; }
+.options section { padding: 22px; background: #ffffffed; border: 1px solid #fff; box-shadow: 0 8px 30px #214b3b0a; }
+.options button, .content button { border-radius: 999px; min-height: 40px; }
+.options input, .options select, .options textarea { border-radius: 12px; }

@@ -7,6 +7,8 @@ import type { Deployment } from "@osp/sdk";
 import { DEPLOYMENTS, DEPLOYMENT_REGISTRY, ENV, parseList, presetRpc, type EnvDefaults } from "../config";
 import { safeLocalStorage, type StringStorage } from "../util/webStorage";
 
+export type PostActionHand = "right" | "left";
+
 export type PaymentPreference = "sponsor-then-self" | "self-only" | "sponsor-only";
 
 export interface Settings {
@@ -22,6 +24,8 @@ export interface Settings {
   ipfsGateways?: string[];
   payment: PaymentPreference;
   autoLockMinutes: number;
+  /** Hand used for post gestures on this device. */
+  postActionHand?: PostActionHand;
   /** Everyone-audience posts from accounts you muted (client only). */
   muted: string[];
   /** Preferences scoped to network + account; importing an identity never enables spending. */
@@ -46,6 +50,7 @@ export function defaultSettings(env: EnvDefaults = ENV): Settings {
     ipfsGateways: [],
     payment: "sponsor-then-self",
     autoLockMinutes: 15,
+    postActionHand: "right",
     muted: [],
   };
 }
@@ -66,6 +71,7 @@ function sanitize(raw: unknown, defaults: Settings): Settings {
     ipfsGateways: strings(r.ipfsGateways),
     payment: validPayment,
     autoLockMinutes: autoLock,
+    postActionHand: r.postActionHand === "left" ? "left" : "right",
     muted: strings(r.muted),
     tipping: r.tipping && typeof r.tipping === "object" && !Array.isArray(r.tipping) ? r.tipping as Record<string, import("@osp/sdk").TippingPreferences> : {},
   };
@@ -105,6 +111,7 @@ export function createSettingsStore(options: SettingsStoreOptions = {}): Setting
     ipfsGateways: state.ipfsGateways,
     payment: state.payment,
     autoLockMinutes: state.autoLockMinutes,
+    postActionHand: state.postActionHand ?? "right",
     muted: state.muted,
     tipping: state.tipping,
   });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { preparePhoto, readPhotoSource } from "./preparePhoto";
+import { preparePhoto, preparePhotoWithPreview, readPhotoSource } from "./preparePhoto";
 
 const jpeg = new Uint8Array([255, 216, 255, 224, 0, 16, 74, 70, 73, 70]);
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -133,4 +133,38 @@ it("enforces the source limit on a fallback snapshot even when the provider repo
     return read.call(this, blob);
   });
   await expect(readPhotoSource(file)).rejects.toThrow(/64 MiB/);
+});
+
+
+describe("verified feed preview preparation", () => {
+  it("decodes once, preserves the full image and bounds the smaller preview including encryption overhead", async () => {
+    const sizes: number[] = [];
+    vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation(function(this: HTMLCanvasElement, callback, type) {
+      sizes.push(this.width);
+      const length = this.width > 960 ? 100_000 : this.width > 800 ? 40_000 : 25_000;
+      callback(new Blob([new Uint8Array(length)], { type }));
+    });
+    const result = await preparePhotoWithPreview(new File([jpeg], "photo.jpg"));
+    expect(result.bytes.length).toBe(100_000);
+    expect(result.thumbnail?.length).toBe(25_000);
+    expect(result.thumbnail!.length + 16).toBeLessThanOrEqual(32768);
+    expect(sizes).toEqual([2048, 960, 800]);
+    expect(bitmap).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+  });
+  it("does not upload a redundant preview when the original is already small", async () => {
+    const result = await preparePhotoWithPreview(new File([jpeg], "small.jpg"));
+    expect(result.bytes).toEqual(jpeg);
+    expect(result.thumbnail).toBeUndefined();
+    expect(HTMLCanvasElement.prototype.toBlob).toHaveBeenCalledOnce();
+  });
+  it("keeps the full image if an unusual encoder cannot meet the preview budget", async () => {
+    vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation((_callback, type) => {
+      _callback(new Blob([new Uint8Array(40_000)], { type }));
+    });
+    const result = await preparePhotoWithPreview(new File([jpeg], "photo.jpg"));
+    expect(result.bytes.length).toBe(40_000);
+    expect(result.thumbnail).toBeUndefined();
+    expect(close).toHaveBeenCalledOnce();
+  });
 });

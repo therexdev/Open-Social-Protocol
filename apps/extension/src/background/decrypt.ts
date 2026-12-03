@@ -128,8 +128,10 @@ export function toFeedItem(post: PostView, opened: OpenedPost): FeedItem {
     ...(opened.content?.external_ref && { externalRef: opened.content.external_ref }),
     ...(opened.message && { message: opened.message }),
     reactions: post.reactions?.total ?? 0,
+    hearts: post.reactions?.byType?.["1"] ?? 0,
+    appreciationEarned: post.appreciationEarned ?? "0",
     liked: (post.reactions?.viewer ?? []).includes(1),
-    viewerReaction: post.reactions?.viewer?.[0] ?? 0,
+    viewerReaction: post.reactions?.viewer?.includes(1) ? 1 : 0,
     replyCount: post.replyCount ?? 0,
     labels: (post.labels ?? []).map((label) => ({ communityId: label.communityId, label: label.label, reason: label.reason })),
   };

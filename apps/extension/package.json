@@ -1,13 +1,13 @@
 {
   "name": "@osp/extension",
-  "version": "0.7.11",
+  "version": "0.8.0",
   "private": true,
   "description": "Open Social Protocol standalone Chrome client with optional Facebook and X feed integration and cross-posting",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p tsconfig.json --noEmit && vite build && node scripts/build-content.mjs && node scripts/build-release.mjs && node scripts/smoke-dist.mjs",
+    "build": "node scripts/icons.mjs && tsc -p tsconfig.json --noEmit && vite build && node scripts/build-content.mjs && node scripts/build-release.mjs && node scripts/smoke-dist.mjs",
     "smoke": "node scripts/smoke-dist.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",

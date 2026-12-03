@@ -30,6 +30,7 @@ import type { Session } from "../../vault/store";
 import { submitAction, type SubmitContext } from "../../tx/submit";
 import { buildContent, type MediaAttachment } from "../composer/publish";
 import { archivePhoto } from "../composer/archivePhoto";
+import { posterReference } from "../media/posterReference";
 
 export interface Collection {
   id: string;
@@ -124,6 +125,7 @@ async function open(
           ? {
               ...m,
               mediaKey: unwrapMediaKey(m.wrapped_key, ck, m.content_hash),
+              ...(m.poster?.wrapped_key?.length && { poster: { ...m.poster, mediaKey: unwrapMediaKey(m.poster.wrapped_key, ck, m.poster.content_hash!) } }),
             }
           : m
       );
@@ -473,6 +475,7 @@ export function attachmentFromContent(
     size: Number(m.size),
     contentHash: m.content_hash,
     altText: m.alt_text,
+    videoPoster: posterReference(m),
     ...(m.mediaKey && {
       encryption: { key: toBase64url(m.mediaKey), nonce: toBase64url(m.nonce) },
     }),

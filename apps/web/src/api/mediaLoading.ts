@@ -1,14 +1,20 @@
 // Reserve bandwidth for visible posts instead of starting every image at once.
-const pending: Array<() => void> = [];
+type Waiting = { start: () => void; priority: () => number };
+const pending: Waiting[] = [];
 let active = 0;
 const MAX_LOADS = 4;
 function drain() {
-  while (active < MAX_LOADS && pending.length) pending.shift()!();
+  while (active < MAX_LOADS && pending.length) {
+    // Re-evaluate the viewport when a slot opens, including after a fast scroll.
+    pending.sort((a, b) => b.priority() - a.priority());
+    pending.shift()!.start();
+  }
 }
-export function queueMediaLoad<T>(signal: AbortSignal, load: () => Promise<T>): Promise<T> {
+export function queueMediaLoad<T>(signal: AbortSignal, load: () => Promise<T>, priority: () => number = () => 0): Promise<T> {
   return new Promise<T>((resolve, reject) => {
+    const waiting: Waiting = { start: () => start(), priority };
     const cancel = () => {
-      const position = pending.indexOf(start);
+      const position = pending.indexOf(waiting);
       if (position >= 0) pending.splice(position, 1);
       reject(signal.reason ?? new DOMException("Media loading cancelled", "AbortError"));
     };
@@ -20,6 +26,6 @@ export function queueMediaLoad<T>(signal: AbortSignal, load: () => Promise<T>): 
     };
     if (signal.aborted) { cancel(); return; }
     signal.addEventListener("abort", cancel, { once: true });
-    pending.push(start); drain();
+    pending.push(waiting); drain();
   });
 }

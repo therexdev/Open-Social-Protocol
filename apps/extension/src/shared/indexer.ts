@@ -50,6 +50,7 @@ export interface LabelView {
 }
 
 export interface PostView {
+  appreciationEarned?: string;
   quotePostId?: string;
   quoteVersion?: string;
   collectionId?: string;

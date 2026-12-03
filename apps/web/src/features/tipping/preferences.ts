@@ -6,6 +6,7 @@ export function useTippingPreferences() {
   const me = useMe();
   const settings = useSettings();
   const scope = `${settings.network}:${me?.account ?? ""}`;
-  return { scope, preferences: sanitizeTipping(settings.tipping?.[scope] ?? DEFAULT_TIPPING),
-    update: (patch: Partial<typeof DEFAULT_TIPPING>) => settings.update({ tipping: { ...settings.tipping, [scope]: sanitizeTipping({ ...settings.tipping?.[scope], ...patch }) } }) };
+  const saved = sanitizeTipping(settings.tipping?.[scope] ?? DEFAULT_TIPPING);
+  return { scope, preferences: { ...saved, allReactions: false, reactions: [1] },
+    update: (patch: Partial<typeof DEFAULT_TIPPING>) => settings.update({ tipping: { ...settings.tipping, [scope]: sanitizeTipping({ ...settings.tipping?.[scope], ...patch, allReactions: false, reactions: [1] }) } }) };
 }

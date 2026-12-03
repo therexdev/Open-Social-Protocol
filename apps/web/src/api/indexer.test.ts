@@ -29,3 +29,15 @@ it.each(["feed", "timeline"] as const)("returns deferred %s references without w
   for (const [url] of fetch.mock.calls) expect(url).toContain("limit=5&content=deferred");
   await client.feed({ scope: "public", limit: 5 }); expect(contentLoader).toHaveBeenCalledOnce();
 });
+
+it("cancels a legacy photo-chunk request when its last visible reader leaves", async () => {
+  let requestSignal: AbortSignal | undefined;
+  const fetch = vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    requestSignal = init!.signal!;
+    requestSignal.addEventListener("abort", () => reject(requestSignal!.reason), { once: true });
+  }));
+  const client = new IndexerClient({ baseUrl: "https://indexer.test", fetch });
+  const controller = new AbortController(), waiting = client.photoChunks("photo", controller.signal);
+  controller.abort();
+  await expect(waiting).rejects.toThrow(); expect(requestSignal?.aborted).toBe(true); expect(fetch).toHaveBeenCalledOnce();
+});

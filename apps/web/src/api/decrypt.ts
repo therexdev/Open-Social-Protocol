@@ -2,7 +2,7 @@
  * Opening PostViews: plaintext (everyone) directly, friends-only through the key store.
  * Decryption happens on the device; a missing key is a normal state, not an error.
  */
-import { LIFECYCLE, SUITE, bytesEqual, contentHash, decodeEnvelope, decryptContent, resolvePostText, unwrapContentKey, unwrapMediaKey, type AadInput, type Envelope, type MediaItem, type ProtocolClient } from "@osp/sdk";
+import { LIFECYCLE, SUITE, bytesEqual, contentHash, decodeEnvelope, decryptContent, resolvePostText, toBase64url, unwrapContentKey, unwrapMediaKey, type AadInput, type Envelope, type MediaItem, type ProtocolClient } from "@osp/sdk";
 import { bytesOf } from "../util/bytes";
 import type { KeyResolverIdentity, KeySource, KeyStore, KeyVerifier } from "./keystore";
 import type { PostVersionView, PostView } from "./indexer";
@@ -58,16 +58,46 @@ function tryDecrypt(envelope: Envelope, epochKey: Uint8Array, aad: AadInput): Op
   }
 }
 
+// Coalesce only requests which are currently in flight. Visibility, revisions,
+// and group membership are mutable; a later open must read their current state.
+const verifying = new WeakMap<object, Map<string, Promise<unknown>>>();
+function verifyTogether<T>(scope: object, key: string, read: () => Promise<T>): Promise<T> {
+  let requests = verifying.get(scope);
+  if (!requests) { requests = new Map(); verifying.set(scope, requests); }
+  const existing = requests.get(key);
+  if (existing) return existing as Promise<T>;
+  const pending = Promise.resolve().then(read).finally(() => { if (requests!.get(key) === pending) requests!.delete(key); });
+  requests.set(key, pending);
+  return pending;
+}
+
+type EnvelopeBytes = { bytes: Uint8Array } | { error: PostContent };
+async function envelopeBytes(post: PostView, ctx: OpenContext): Promise<EnvelopeBytes> {
+  try {
+    const bytes = bytesOf(post.envelope), reference = parseContentReference(bytes);
+    if (!reference) return { bytes };
+    // A feed cannot use speculation to request an unrelated hosted object.
+    if (!bytesEqual(reference.digest, bytesOf(post.contentHash))) throw Error("Fingerprint mismatch");
+    const load = ctx.chain && "contracts" in ctx.chain ? (ctx.chain as ProtocolClient).contracts.contentLoader : undefined;
+    if (!load) return { error: { status: "error", message: "Connect to content hosting to load this post." } };
+    return { bytes: await load(reference) };
+  } catch { return { error: { status: "error", message: "This post's hosted content is unavailable or does not match its fingerprint. Try again later." } }; }
+}
+
 /** Decrypts or decodes a post for display. Never throws. */
 export async function openPost(post: PostView, ctx: OpenContext): Promise<PostContent> {
   if (post.audience === 2 && !ctx.chain) return {status:"error",message:"Connect to the network to verify private sharing."};
+  // Download immutable source bytes while RPC checks run. No decoding,
+  // decryption, text follow-up, or display happens until checks below succeed.
+  const body = post.state === LIFECYCLE.ACTIVE ? envelopeBytes(post, ctx) : undefined;
   if (ctx.chain) {
     try {
-      const record = (await ctx.chain.reads.publications.get_post({ post_id: bytesOf(post.postId) }))?.value;
+      const publications = ctx.chain.reads.publications;
+      const record = (await verifyTogether(publications, `post:${post.postId}`, () => publications.get_post({ post_id: bytesOf(post.postId) })))?.value;
       if (!record) return { status: "error", message: "This post is awaiting network confirmation. Checking again automatically." };
       const collectionId = record.collection_id?.length ? record.collection_id : undefined;
       if (collectionId) {
-        const collection = (await ctx.chain.reads.publications.get_collection({ id: collectionId }))?.value;
+        const collection = (await verifyTogether(publications, `group:${toBase64url(collectionId)}`, () => publications.get_collection({ id: collectionId })))?.value;
         if (!collection || collection.closed || !ctx.me || (collection.owner !== ctx.me.account && !collection.members.includes(ctx.me.account))) return {status:"no-key",message:"You no longer have access to this group."};
       }
       if (record.state === LIFECYCLE.DELETED) return { status: "tombstone" };
@@ -83,20 +113,14 @@ export async function openPost(post: PostView, ctx: OpenContext): Promise<PostCo
   if (post.state === LIFECYCLE.DELETED) return { status: "tombstone", ...(post.stateReason && { reason: post.stateReason }) };
   if (post.state === LIFECYCLE.AUTHOR_HIDDEN) return { status: "hidden", ...(post.stateReason && { reason: post.stateReason }) };
   if (post.state === LIFECYCLE.UNAVAILABLE) return { status: "unavailable", ...(post.stateReason && { reason: post.stateReason }) };
-  return openEnvelope(post, ctx);
+  return openEnvelope(post, ctx, body);
 }
 
 /** Only call after verifying the source post and checking its current visibility. */
-async function openEnvelope(post: PostView, ctx: OpenContext): Promise<PostContent> {
-  let bytes = bytesOf(post.envelope);
-  try {
-    const reference = parseContentReference(bytes);
-    if (reference) {
-      const load = ctx.chain && "contracts" in ctx.chain ? (ctx.chain as ProtocolClient).contracts.contentLoader : undefined;
-      if (!load) return { status: "error", message: "Connect to content hosting to load this post." };
-      bytes = await load(reference);
-    }
-  } catch { return { status: "error", message: "This post's hosted content is unavailable or does not match its fingerprint. Try again later." }; }
+async function openEnvelope(post: PostView, ctx: OpenContext, pending?: Promise<EnvelopeBytes>): Promise<PostContent> {
+  const loaded = await (pending ?? envelopeBytes(post, ctx));
+  if ("error" in loaded) return loaded.error;
+  const bytes = loaded.bytes;
   if (bytes.length === 0) return { status: "error", message: "The indexer did not provide this post's content." };
   if (!bytesEqual(contentHash(bytes), bytesOf(post.contentHash))) return { status: "error", message: "This post's content does not match its published fingerprint." };
   let envelope;

@@ -1,8 +1,8 @@
 /* Extension-owned navigation and panel layout. Feature surfaces share the protocol UI kit. */
 html,body,#root{min-width:300px;min-height:100%;margin:0}
 body{overflow-x:hidden}
-.extension-client{max-width:880px;margin:0 auto;min-height:100vh;background:var(--bg)}
-.client-header{display:flex;align-items:center;gap:10px;padding:15px 14px 12px;background:var(--surface);border-bottom:1px solid var(--border)}
+.extension-client{max-width:880px;margin:0 auto;min-height:100dvh;background:transparent}
+.client-header{display:flex;align-items:center;gap:8px;padding:14px 12px;background:var(--glass-strong);border-bottom:1px solid #ffffffa0;backdrop-filter:blur(24px);position:sticky;top:0;z-index:25}
 .client-brand{font-weight:800;font-size:23px;line-height:1.1;letter-spacing:-.7px;flex:1;white-space:nowrap;text-decoration:none;color:var(--text)}
 .client-brand>span{color:var(--accent)}
 .client-brand small{display:block;font-size:10px;line-height:1.5;text-transform:uppercase;letter-spacing:1.8px;color:var(--muted);margin-top:5px;font-weight:600}
@@ -10,17 +10,17 @@ body{overflow-x:hidden}
 .client-header .header-osat strong{font-size:14px}
 .client-header .header-osat small{font-size:11px}
 .client-header .icon-button{width:32px;height:36px;flex:none}
-.client-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border)}
-.client-nav a{display:flex;align-items:center;justify-content:center;gap:7px;padding:9px 4px;border-radius:9px;background:var(--bg);border:1px solid var(--border);color:var(--muted);font-size:12px;font-weight:650;text-decoration:none;min-height:38px}
-.client-nav a.active{background:var(--accent-soft,rgba(78,211,191,.12));color:var(--accent);border-color:var(--accent)}
+.client-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:8px;background:var(--glass-strong)}
+.client-nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:9px 2px;border-radius:18px;background:transparent;border:0;color:var(--muted);font-size:11px;font-weight:650;text-decoration:none;min-height:56px}
+.client-nav a.active{background:#dcefe7;color:var(--accent)}
 .client-nav a:hover{color:var(--text)}
 .client-account{display:flex;align-items:center;justify-content:space-between;padding:9px 15px;font-size:12px;border-bottom:1px solid var(--border);gap:12px}
 .client-account>a{display:flex;align-items:center;gap:5px;min-width:0;overflow-wrap:anywhere}
-.client-menu{padding:14px;border-bottom:1px solid var(--border);background:var(--surface);display:grid;gap:14px}
+.client-menu{padding:14px;background:var(--glass-strong);display:grid;gap:14px;border-radius:0 0 24px 24px;box-shadow:0 14px 28px #174b3914}
 .client-menu nav{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.client-menu nav a{padding:9px;border:1px solid var(--border);border-radius:8px;font-size:13px}
+.client-menu nav a{padding:11px;border:1px solid #d7e6df;border-radius:14px;font-size:13px;background:#f0f7f3;text-decoration:none}
 .client-menu>a{font-size:12px;color:var(--muted)}
-.client-main{padding:14px 10px 24px;min-width:0}
+.client-main{padding:12px 8px 24px;min-width:0}
 .client-main .page{width:100%;max-width:none;padding:0;margin:0}
 .client-main .page-header{gap:8px;margin-bottom:14px}
 .client-main h1{font-size:23px}
@@ -45,8 +45,34 @@ body{overflow-x:hidden}
 .legacy-tools button{font:inherit;border:1px solid var(--border);border-radius:8px;padding:8px 12px;background:var(--surface);color:var(--text);cursor:pointer}
 .legacy-tools button.primary{background:var(--accent);color:var(--on-accent,#062721)}
 .legacy-tools button:disabled{opacity:.55;cursor:default}
-.legacy-tools .error{color:#ffb9bf;white-space:pre-wrap}
+.legacy-tools .error{color:#982e36;white-space:pre-wrap}
 .legacy-tools .notice{padding:10px;background:var(--bg);border-radius:8px;margin:8px 0}
 .legacy-tools .text{white-space:pre-wrap;overflow-wrap:anywhere}
 .legacy-tools summary{cursor:pointer;font-weight:600}
-@media(min-width:620px){.client-nav{grid-template-columns:repeat(6,minmax(0,1fr))}.client-main{padding:20px}.client-header{padding:18px 20px}}
+.client-notifications{position:relative}
+.client-avatar{flex:none;border-radius:50%}
+.client-avatar .avatar{width:30px;height:30px}
+.client-avatar:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.client-feed-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px 10px;background:var(--glass-strong)}
+.client-feed-tools .feed-switch{flex:none;width:108px;min-width:108px;height:38px}
+.client-feed-tools .feed-switch-position{font-size:.8rem}
+.client-feed-tools .feed-view-control{flex:none;padding:3px}
+.client-feed-tools .feed-view-control button{padding:7px;font-size:.75rem;gap:4px}
+.client-feed-tools .icon-button{width:34px;height:34px;flex:none}
+.client-main .post{--post-media-inset:16px;padding:16px}
+.client-main .images-page .post{--post-media-inset:9px;padding:9px}
+.client-main .conversation-replies .post,.client-main .replies-card .post{--post-media-inset:0px;padding-inline:0}
+.client-main .feed-view-gallery .post{--post-media-inset:10px;padding:10px}
+.client-main .feed-mobile-tools{display:none}
+.client-main .reel-post{--post-media-inset:0px;padding:0}
+.client-videos{height:100dvh;display:flex;flex-direction:column}
+.client-videos>.client-header,.client-videos>.client-feed-tools,.client-videos>.client-nav{flex:none}
+.client-videos>.client-main{display:flex;flex:1;min-height:0;padding-bottom:4px}
+.client-videos .videos-page{min-height:0;flex:1}
+.client-main .kai-page{min-height:60dvh}
+.client-main .card,.client-main .welcome-card{border-radius:24px}
+.client-main .post-text{font-size:.9375rem}
+.client-main .engagement-row .engagement-icon{min-width:36px;padding:6px}
+.client-header .header-osat{display:none}
+@media(max-width:360px){.client-feed-tools>.icon-button{display:none}}
+@media(min-width:620px){.client-main{padding:20px}.client-header{padding:18px 20px}.client-nav a{flex-direction:row;font-size:13px}.client-header .header-osat{display:flex}}

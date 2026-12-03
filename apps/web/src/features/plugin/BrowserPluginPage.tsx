@@ -20,10 +20,11 @@ export function BrowserPluginPage() {
       </div>
     </section>
     <section className="plugin-features" aria-label="What the plugin does">
-      <article><Icon name="layers" size={25}/><h2>A home beside any tab</h2><p>Read and post, join groups, share photos, listen to music, and message friends from the Open Social side panel.</p></article>
+      <article><Icon name="layers" size={25}/><h2>A home beside any tab</h2><p>The new OpenSocial look, with KAI, Images, Videos, groups, private messages and your familiar post actions in one side panel.</p></article>
       <article><Icon name="globe" size={25}/><h2>Your feed in more places</h2><p>Choose to see Open Social posts inside supported Facebook and X feeds. Connect each site only when you want to.</p></article>
       <article><Icon name="send" size={25}/><h2>Share while you’re there</h2><p>Use the Open Social checkbox in a supported site’s composer to share your text and the published post link with your Open Social audience.</p></article>
     </section>
+    <section className="card"><h2>Appreciation, wherever you read.</h2><p>Facebook and X cards now use the OpenSocial heart, with inline comments, poll answers and earned OSAT totals. Images and videos keep their natural proportions, and the old upvote and downvote controls are gone.</p><p className="hint">The inline heart records appreciation. Use the OpenSocial side panel for OSAT tipping settings and token payments.</p></section>
     <section className="plugin-install card" id="install"><div className="plugin-section-heading"><span className="feature-icon"><Icon name="download" size={25}/></span><div><p className="eyebrow">GET SET UP</p><h2>Install the beta in a few minutes.</h2></div></div>
       <p>This beta is distributed as a ZIP. You’ll load its extracted folder into desktop Chrome.</p>
       <ol className="plugin-steps">

@@ -13,48 +13,62 @@ export function postPermalink(postId: string): string {
 /** Copying a link is available to guests and for private posts; access stays unchanged. */
 export interface ShareControl { open: () => void }
 export function ShareMenu({ ref, post, canQuote }: { ref?: Ref<ShareControl>; post: PostView; canQuote: boolean }) {
-  const [position, setPosition] = useState<{ left: number; top: number }>();
-  const [message, setMessage] = useState("");
-  const trigger = useRef<HTMLDivElement>(null), menu = useRef<HTMLDivElement>(null), id = useId();
-  const close = () => { setPosition(undefined); trigger.current?.querySelector("button")?.focus(); };
-  const place = () => {
-    const rect = trigger.current?.getBoundingClientRect();
-    if (rect) setPosition({ left: Math.max(8, Math.min(window.innerWidth - 248, rect.left)), top: rect.bottom + 138 < window.innerHeight ? rect.bottom + 6 : Math.max(8, rect.top - 132) });
+  const [open, setOpen] = useState(false), [message, setMessage] = useState("");
+  const trigger = useRef<HTMLDivElement>(null), menu = useRef<HTMLDialogElement>(null), id = useId();
+  const close = (restore = true) => {
+    const dialog = menu.current;
+    if (dialog?.open) {
+      if (typeof dialog.close === "function") dialog.close();
+      else dialog.removeAttribute("open");
+    }
+    setOpen(false);
+    if (restore) trigger.current?.querySelector("button")?.focus({ preventScroll: true });
   };
-  useImperativeHandle(ref, () => ({ open: () => { setMessage(""); place(); } }));
+  const show = () => { setMessage(""); setOpen(true); };
+  useImperativeHandle(ref, () => ({ open: show }));
   useEffect(() => {
-    if (!position) return;
-    menu.current?.querySelector<HTMLElement>('a, button')?.focus();
-    const outside = (event: Event) => { if (!menu.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) setPosition(undefined); };
+    const dialog = menu.current;
+    if (!open || !dialog) return;
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+    dialog.querySelector<HTMLElement>("[data-share-choice]")?.focus({ preventScroll: true });
     const keydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); close(); }
-      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-        const items = Array.from(menu.current?.querySelectorAll<HTMLElement>('a, button') ?? []);
-        if (!items.length) return;
-        event.preventDefault();
-        const current = items.indexOf(document.activeElement as HTMLElement);
-        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (current + (event.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
-        items[next]?.focus();
-      }
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); }
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const items = Array.from(dialog.querySelectorAll<HTMLElement>("[data-share-choice]"));
+      const current = items.indexOf(document.activeElement as HTMLElement);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (current + (event.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
+      items[next]?.focus({ preventScroll: true });
     };
-
-    document.addEventListener("pointerdown", outside); document.addEventListener("focusin", outside); document.addEventListener("keydown", keydown);
-    window.addEventListener("resize", place); window.addEventListener("scroll", place, true);
-    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("focusin", outside); document.removeEventListener("keydown", keydown); window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
-  }, [!!position]);
+    // Keep Escape scoped to this dialog when sharing a comment from a conversation.
+    dialog.addEventListener("keydown", keydown);
+    return () => {
+      dialog.removeEventListener("keydown", keydown);
+      if (dialog.open && typeof dialog.close === "function") dialog.close();
+    };
+  }, [open]);
   return <div className="share-control" ref={trigger}>
-    <Button variant="ghost" className="engagement-icon" aria-label="Share post" title="Share" aria-expanded={!!position} aria-controls={id}
-      onClick={() => {
-        if (position) { close(); return; }
-        setMessage(""); place();
-      }}><Icon name="share" size={18}/></Button>
-    {position && createPortal(<div className="share-menu" id={id} ref={menu} style={position} aria-label="Share this post">
-      {canQuote ? <Link to={`/compose?quote=${encodeURIComponent(post.postId)}&version=${encodeURIComponent(post.contentHash)}`} onClick={() => setPosition(undefined)}><Icon name="share" size={18}/>Share to Open Social</Link>
-        : <p className="hint">Only public posts can be quoted. A private link keeps its reading permissions.</p>}
-      <button type="button" onClick={() => {
-        void copyText(postPermalink(post.postId)).then(() => { setMessage("Link copied"); close(); }, () => { setMessage("Could not copy the link. Open the post and copy its address."); close(); });
-      }}><Icon name="link" size={18}/>Copy Link</button>
-    </div>, trigger.current?.closest("dialog[open]") ?? document.body)}
+    <Button variant="ghost" className="engagement-icon" aria-label="Share post" title="Share" aria-haspopup="dialog" aria-expanded={open} aria-controls={id}
+      onClick={() => open ? close() : show()}><Icon name="share" size={18}/></Button>
+    {open && createPortal(<dialog className="share-menu share-dialog" id={id} ref={menu} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
+      onCancel={event => { event.preventDefault(); event.stopPropagation(); close(); }}
+      onClose={event => { event.stopPropagation(); close(); }}
+      onClick={event => {
+        event.stopPropagation();
+        if (event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) close();
+      }}>
+      <header className="share-dialog-heading"><h2 id={`${id}-title`}>Share this post</h2><button type="button" className="icon-button" aria-label="Close share options" onClick={() => close()}><Icon name="close" size={18}/></button></header>
+      <div className="share-dialog-choices">
+        {canQuote ? <Link data-share-choice to={`/compose?quote=${encodeURIComponent(post.postId)}&version=${encodeURIComponent(post.contentHash)}`} onClick={() => close(false)}><Icon name="share" size={22}/><span><strong>Open Social</strong><small>Share with a post of your own</small></span></Link>
+          : <p className="hint">Only public posts can be quoted. A private link keeps its reading permissions.</p>}
+        <button type="button" data-share-choice aria-label="Copy Link" onClick={() => {
+          void copyText(postPermalink(post.postId)).then(() => { setMessage("Link copied"); close(); }, () => { setMessage("Could not copy the link. Open the post and copy its address."); close(); });
+        }}><Icon name="link" size={22}/><span><strong>Copy Link</strong><small>Share a link anywhere</small></span></button>
+      </div>
+    </dialog>, document.body)}
     <span className="share-status" role="status">{message}</span>
   </div>;
 }

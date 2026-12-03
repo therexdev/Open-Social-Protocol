@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { schedulePwaRegistration } from "./schedule";
 interface InstallPrompt extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
@@ -30,16 +31,18 @@ export function startPwa() {
     usePwa.setState({ updateAvailable: false });
     if (requestedUpdate) window.location.reload();
   });
-  void navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(registration => {
-    usePwa.setState({ registration, updateAvailable: Boolean(registration.waiting && navigator.serviceWorker.controller) });
-    registration.addEventListener("updatefound", () => {
-      const worker = registration.installing;
-      worker?.addEventListener("statechange", () => {
-        if (worker.state === "installed" && navigator.serviceWorker.controller) usePwa.setState({ updateAvailable: true });
+  schedulePwaRegistration(() => {
+    void navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(registration => {
+      usePwa.setState({ registration, updateAvailable: Boolean(registration.waiting && navigator.serviceWorker.controller) });
+      registration.addEventListener("updatefound", () => {
+        const worker = registration.installing;
+        worker?.addEventListener("statechange", () => {
+          if (worker.state === "installed" && navigator.serviceWorker.controller) usePwa.setState({ updateAvailable: true });
+        });
       });
-    });
-    window.addEventListener("focus", () => { if (navigator.onLine) void registration.update().catch(() => {}); });
-  }).catch(() => { /* The online app remains usable if storage or service workers are disabled. */ });
+      window.addEventListener("focus", () => { if (navigator.onLine) void registration.update().catch(() => {}); });
+    }).catch(() => { /* The online app remains usable if storage or service workers are disabled. */ });
+  });
 }
 export function applyUpdate() {
   const worker = usePwa.getState().registration?.waiting;

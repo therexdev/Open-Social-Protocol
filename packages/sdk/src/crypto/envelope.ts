@@ -124,11 +124,11 @@ export function validateContent(content: Content): void {
   media.forEach((item, index) => {
     if (item.poster) {
       const p = item.poster;
-      if (!item.mime?.startsWith("video/") || p.mime !== "image/jpeg" || !p.content_hash || p.content_hash.length !== 32 ||
+      if (!(item.mime?.startsWith("video/") || item.mime?.startsWith("image/")) || p.mime !== "image/jpeg" || !p.content_hash || p.content_hash.length !== 32 ||
           Number(p.size) < 1 || Number(p.size) > 32768 || !Number.isInteger(Number(p.size)) ||
           p.locations?.length !== 1 || !p.locations[0]?.startsWith("osp-photo://") || p.locations[0].length > LIMITS.maxLocationChars ||
           (!!p.wrapped_key?.length !== !!item.wrapped_key?.length))
-        throw new EnvelopeError(`media[${index}] has an invalid video poster`);
+        throw new EnvelopeError(`media[${index}] has an invalid media preview`);
     }
     const locations = item.locations ?? [];
     if (locations.length > LIMITS.maxLocationsPerRef) {

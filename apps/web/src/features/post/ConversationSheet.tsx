@@ -15,6 +15,7 @@ import type { ConversationTarget } from "../feed/PostExperience";
 import { usePublishing } from "../composer/PublishingProvider";
 import { PendingPosts } from "../composer/PendingPosts";
 import { PrivateReply } from "./PrivateReply";
+import { PostMarkdown } from "../../components/PostMarkdown";
 
 /** Read and reply without replacing or remounting the underlying feed. */
 export default function ConversationSheet({ target, onClose }: { target: ConversationTarget; onClose: () => void }) {
@@ -25,7 +26,8 @@ export default function ConversationSheet({ target, onClose }: { target: Convers
   const [post, setPost] = useState(target.post), [error, setError] = useState("");
   const [expanded, setExpanded] = useState(false), [replying, setReplying] = useState(false);
   const [checking, setChecking] = useState(true), [checkVersion, setCheckVersion] = useState(0);
-  const dialog = useRef<HTMLDialogElement>(null), drag = useRef<number>(undefined), dragged = useRef(false), title = useId();
+  const dialog = useRef<HTMLDialogElement>(null), dragged = useRef(false), title = useId();
+  const drag = useRef<{ x: number; y: number; at: number; pointerId: number } | undefined>(undefined);
   const opened = usePostContent(post);
   const snippet = opened ? "content" in opened ? opened.content.text : "message" in opened ? opened.message : "This post is unavailable." : "Opening the original post…";
   const pending = publishing.posts.filter(draft => draft.replyTo === post.postId && !draft.edit);
@@ -54,15 +56,39 @@ export default function ConversationSheet({ target, onClose }: { target: Convers
   }, [pending.length, replies.refresh, target.onChanged]);
   return createPortal(<dialog ref={dialog} className={`conversation-sheet${expanded ? " is-expanded" : ""}`} aria-labelledby={title} data-no-swipe
     onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientY < rect.top || event.clientX < rect.left || event.clientX > rect.right) onClose(); } }}>
-    <button type="button" className="conversation-grab" aria-label={expanded ? "Collapse conversation" : "Expand conversation"} aria-expanded={expanded}
-      onClick={() => { if (dragged.current) { dragged.current = false; return; } setExpanded(value => !value); }}
-      onPointerDown={event => { drag.current = event.clientY; dragged.current = false; event.currentTarget.setPointerCapture?.(event.pointerId); }}
-      onPointerUp={event => { if (drag.current !== undefined && Math.abs(event.clientY - drag.current) > 30) { dragged.current = true; setExpanded(event.clientY < drag.current); event.preventDefault(); } drag.current = undefined; }}
-      onPointerCancel={() => { drag.current = undefined; }}><span/></button>
-    <header className="conversation-heading"><div><h2 id={title}>Conversation</h2><span>{post.replyCount} {post.replyCount === 1 ? "reply" : "replies"}</span></div>
-      <div className="row"><Link className="btn btn-ghost" to={`/post/${post.postId}#post-comments`} onClick={onClose}>Open post</Link><Button variant="ghost" aria-label="Close conversation" onClick={onClose}><Icon name="close"/></Button></div>
-    </header>
-    <div className="conversation-original"><Icon name={post.audience === 0 ? "globe" : "lock"} size={16}/><p>{snippet}</p></div>
+    <div className="conversation-top"
+      onPointerDown={event => {
+        if (event.button !== 0 || event.isPrimary === false) return;
+        drag.current = { x: event.clientX, y: event.clientY, at: performance.now(), pointerId: event.pointerId };
+        dragged.current = false;
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      }}
+      onPointerMove={event => {
+        if (!drag.current || drag.current.pointerId !== event.pointerId || !dialog.current) return;
+        const distance = event.clientY - drag.current.y;
+        if (Math.abs(distance) > 8) dragged.current = true;
+        if (distance > 0 && distance > Math.abs(event.clientX - drag.current.x)) {
+          dialog.current.classList.add("is-dragging");
+          dialog.current.style.transform = `translateY(${distance}px)`;
+        }
+      }}
+      onPointerUp={event => {
+        const start = drag.current;
+        drag.current = undefined;
+        dialog.current?.classList.remove("is-dragging");
+        dialog.current?.style.removeProperty("transform");
+        if (!start || start.pointerId !== event.pointerId) return;
+        const distance = event.clientY - start.y, vertical = Math.abs(distance) > Math.abs(event.clientX - start.x);
+        if (vertical && Math.abs(distance) > 8) dragged.current = true;
+        if (vertical && (distance >= 70 || distance > 30 && distance / Math.max(1, performance.now() - start.at) > .5)) onClose();
+        else if (vertical && distance < -30) setExpanded(true);
+      }}
+      onPointerCancel={() => { drag.current = undefined; dialog.current?.classList.remove("is-dragging"); dialog.current?.style.removeProperty("transform"); }}>
+      <button type="button" className="conversation-grab" aria-label={expanded ? "Collapse conversation" : "Expand conversation"} aria-expanded={expanded} title="Drag down to close. Press Escape to close."
+        onClick={() => { if (dragged.current) { dragged.current = false; return; } setExpanded(value => !value); }}><span/></button>
+      <header className="conversation-heading"><div><h2 id={title}>Conversation</h2><span>{post.replyCount} {post.replyCount === 1 ? "reply" : "replies"}</span></div></header>
+    </div>
+    <div className="conversation-original"><Icon name={post.audience === 0 ? "globe" : "lock"} size={16}/><div className="conversation-snippet"><PostMarkdown text={snippet}/></div></div>
     <div className="conversation-scroll">
       {error && <Notice kind="error">{error} <Button onClick={() => setCheckVersion(value => value + 1)}>Retry</Button></Notice>}
       {replies.error && <Notice kind="error">{replies.error} <Button onClick={() => void replies.refresh()}>Retry</Button></Notice>}
