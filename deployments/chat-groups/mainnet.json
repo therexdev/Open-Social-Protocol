@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "network": "mainnet",
+  "chainId": "EiBZK_GGVP0H_fXVAM3j6EAuz3-B-l3ejxRSewi7qIBfSA==",
+  "contract": "1J7FY3j9vWRXBF4yUrtPNoDnJWAWdBXXci",
+  "identity": "14Cd94zpxDJdozDhRR6h7aoPyjmDSEbV7y",
+  "rpc": [
+    "https://api.koinosai.com/",
+    "https://api.koinos.io",
+    "https://api.koinosblocks.com"
+  ],
+  "upload": {
+    "address": "1J7FY3j9vWRXBF4yUrtPNoDnJWAWdBXXci",
+    "txId": "0x1220b0345856221580328e51d6d66f501880abab3cf9ec24e58133e46bda394c50f3",
+    "block": "41608839",
+    "wasmSha256": "164f914cb4f7f77bd435d23437bf0aacaa57c31c367a727eff563522dc363d03",
+    "abiSha256": "99e7a0b38e11980fbdcee7b3c740b5eb3ef8cf170d52b872f62093f6f2e6983a",
+    "rcUsed": "4402402952"
+  },
+  "deployedAt": "2026-12-03T20:02:46.974Z"
+}
