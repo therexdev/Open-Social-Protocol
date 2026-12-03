@@ -1,0 +1,60 @@
+syntax = "proto3";
+package chat_groups;
+import "koinos/options.proto";
+
+// Group administration only. No messages, reactions, content hashes or receipts.
+// Names, descriptions and pictures stay in the signed off-chain metadata.
+message access_rule { bool everyone = 1; repeated bytes people = 2 [(koinos.btype) = ADDRESS]; repeated bytes tags = 3; }
+message member { bytes account = 1 [(koinos.btype) = ADDRESS]; repeated bytes tags = 2; }
+message member_tag { bytes id = 1; bytes metadata_hash = 2; }
+message channel {
+  bytes id = 1;
+  bytes metadata_hash = 2;
+  access_rule view = 3;
+  access_rule send = 4;
+  access_rule upload = 5;
+  access_rule react = 6;
+  access_rule moderate = 7;
+  access_rule manage = 8;
+}
+message group_state {
+  bytes owner = 1 [(koinos.btype) = ADDRESS];
+  bytes metadata_hash = 2;
+  repeated member members = 3;
+  repeated member_tag tags = 4;
+  repeated channel channels = 5;
+  access_rule create_channels = 6;
+  bool closed = 7;
+}
+message command {
+  bytes chain_id = 1;
+  bytes contract_id = 2 [(koinos.btype) = ADDRESS];
+  bytes actor = 3 [(koinos.btype) = ADDRESS];
+  bytes group_id = 4;
+  uint32 previous_revision = 5;
+  uint64 expires_at = 6 [jstype = JS_STRING];
+  group_state state = 7;
+}
+message group_record {
+  uint32 revision = 1;
+  group_state state = 2;
+  bytes command_hash = 3;
+  uint64 block = 4 [jstype = JS_STRING];
+}
+// @description Configure the existing identity contract (contract account only)
+// @read-only false
+message set_identity_contract_arguments { bytes address = 1 [(koinos.btype) = ADDRESS]; }
+message set_identity_contract_result {}
+// @description Read the identity dependency and group protocol version
+// @read-only true
+message get_status_arguments {}
+message get_status_result { uint32 version = 1; bytes identity = 2 [(koinos.btype) = ADDRESS]; }
+// @description Apply an owner-authenticated group administration command through any payer
+// @read-only false
+message apply_arguments { bytes statement = 1; bytes signature = 2; }
+message apply_result { group_record value = 1; }
+// @description Read group ownership, members and channel permissions
+// @read-only true
+message get_group_arguments { bytes id = 1; }
+message get_group_result { group_record value = 1; }
+message changed_event { bytes id = 1; group_record value = 2; }

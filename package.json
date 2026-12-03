@@ -15,11 +15,12 @@
     "apps/sponsor",
     "apps/accounts",
     "apps/web",
-    "apps/extension"
+    "apps/extension",
+    "apps/chat"
   ],
   "scripts": {
     "build": "node scripts/build.mjs packages/proto packages/sdk apps/web apps/extension && node scripts/package-browser-plugin.mjs",
-    "build:all": "node scripts/build.mjs packages/proto packages/sdk packages/contracts apps/indexer apps/sponsor apps/web apps/extension && node scripts/package-browser-plugin.mjs",
+    "build:all": "node scripts/build.mjs packages/proto packages/sdk packages/contracts apps/indexer apps/sponsor apps/chat apps/web apps/extension && node scripts/package-browser-plugin.mjs",
     "build:contracts": "node scripts/build.mjs packages/contracts",
     "build:web": "node scripts/build.mjs packages/proto packages/sdk apps/web apps/extension && node scripts/package-browser-plugin.mjs",
     "build:extension": "node scripts/build.mjs packages/proto packages/sdk apps/extension",
@@ -40,7 +41,8 @@
     "verify:private-messaging": "node --import tsx scripts/verify-private-messaging.ts --network harbinger",
     "test:private-messaging:testnet": "tsc -p scripts/tsconfig.web-tests.json && node --import tsx scripts/test-private-messaging-testnet.ts",
     "package:plugin": "node scripts/package-browser-plugin.mjs",
-    "accounts": "npm run start -w apps/accounts"
+    "accounts": "npm run start -w apps/accounts",
+    "chat": "npm run start -w apps/chat"
   },
   "devDependencies": {
     "@types/jsdom": "^30.0.0",

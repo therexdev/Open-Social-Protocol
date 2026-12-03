@@ -124,6 +124,8 @@ The local suites cover these boundaries with disposable keys and chain fixtures;
 they do not constitute a mainnet economic or infrastructure rehearsal.
 # Image generation
 
+Frontend 0.9.1 combines image generation with the complete Messages 0.9.0 source at `757bea565c821f9189c19bb4fa31527945d81cba`. It preserves that release's encrypted instant messaging, independent chat groups, tags and permissions. Publish this combined build rather than the earlier image bundle based on 0.8.10; the Messages 0.9.0 relay and contract deployment requirements still apply.
+
 KAI's Create image button uses FLUX.2 klein 4B through the existing Open Social credit session. It generates one 1024×1024 PNG for 17.5 credits, using eligible free allowance first, then membership and purchased credits. The optional linked KAI account works through the same explicit account switch used for chat.
 
 Image intents and the most recent image are saved in the unlocked account's encrypted local state. A retry recovers the original request, prompt and credit account without another generation charge. Images are separate from text-model selection and saved text-chat sync. Save image downloads the PNG; generating an image never publishes a post. This UI requires the image-enabled KAI backend, whose authenticated overview supplies `imageModels` availability.

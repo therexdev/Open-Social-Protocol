@@ -34,6 +34,8 @@ export const CONTRACTS = [
   "messaging",
   "token",
 ];
+const AUXILIARY_CONTRACTS = ["chat_groups"];
+const ALL_CONTRACTS = [...CONTRACTS, ...AUXILIARY_CONTRACTS];
 const CLIENT_ONLY = ["envelope"];
 
 function stableStringify(value) {
@@ -166,7 +168,7 @@ export async function generate() {
     events: {},
   };
 
-  for (const name of [...CONTRACTS, ...CLIENT_ONLY]) {
+  for (const name of [...ALL_CONTRACTS, ...CLIENT_ONLY]) {
     const file = join(schemaDir, `${name}.proto`);
     const text = readFileSync(file, "utf8");
     const pkgMatch = /^package\s+([a-zA-Z0-9_.]+)\s*;/m.exec(text);
@@ -177,7 +179,7 @@ export async function generate() {
     writeFileSync(join(distDir, "descriptors", `${name}.json`), stableStringify(descriptor));
     index.descriptors[name] = packageName;
 
-    if (CONTRACTS.includes(name)) {
+    if (ALL_CONTRACTS.includes(name)) {
       const methods = parseMethods(text);
       const abi = abiFor(root, packageName, methods);
       writeFileSync(join(distDir, "abi", `${name}.json`), stableStringify(abi));
@@ -198,12 +200,12 @@ export async function generate() {
   js.push(`export const CONTRACT_NAMES = ${JSON.stringify(CONTRACTS)};`);
   dts.push(`export type ContractName = ${CONTRACTS.map((c) => JSON.stringify(c)).join(" | ")};`);
   dts.push(`export declare const CONTRACT_NAMES: readonly ContractName[];`);
-  for (const name of [...CONTRACTS, ...CLIENT_ONLY]) {
+  for (const name of [...ALL_CONTRACTS, ...CLIENT_ONLY]) {
     const varName = `${name}Descriptor`;
     js.push(`import ${varName} from "./descriptors/${name}.json" with { type: "json" };`);
     dts.push(`export declare const ${varName}: { nested: Record<string, unknown> };`);
   }
-  for (const name of CONTRACTS) {
+  for (const name of ALL_CONTRACTS) {
     const varName = `${name}Abi`;
     js.push(`import ${varName} from "./abi/${name}.json" with { type: "json" };`);
     dts.push(
@@ -211,16 +213,16 @@ export async function generate() {
     );
   }
   js.push(
-    `export { ${[...CONTRACTS, ...CLIENT_ONLY].map((n) => `${n}Descriptor`).join(", ")}, ${CONTRACTS.map((n) => `${n}Abi`).join(", ")} };`
+    `export { ${[...ALL_CONTRACTS, ...CLIENT_ONLY].map((n) => `${n}Descriptor`).join(", ")}, ${ALL_CONTRACTS.map((n) => `${n}Abi`).join(", ")} };`
   );
-  js.push(`export const DESCRIPTORS = { ${[...CONTRACTS, ...CLIENT_ONLY].map((n) => `${n}: ${n}Descriptor`).join(", ")} };`);
-  dts.push(`export declare const DESCRIPTORS: Record<ContractName | "envelope", { nested: Record<string, unknown> }>;`);
+  js.push(`export const DESCRIPTORS = { ${[...ALL_CONTRACTS, ...CLIENT_ONLY].map((n) => `${n}: ${n}Descriptor`).join(", ")} };`);
+  dts.push(`export declare const DESCRIPTORS: Record<ContractName | "chat_groups" | "envelope", { nested: Record<string, unknown> }>;`);
   js.push(`export const ABIS = { ${CONTRACTS.map((n) => `${n}: ${n}Abi`).join(", ")} };`);
   dts.push(`export declare const ABIS: Record<ContractName, typeof identityAbi>;`);
   js.push(`export const PACKAGES = ${JSON.stringify(index.descriptors)};`);
-  dts.push(`export declare const PACKAGES: Record<ContractName | "envelope", string>;`);
+  dts.push(`export declare const PACKAGES: Record<ContractName | "chat_groups" | "envelope", string>;`);
   js.push(`export const EVENTS = ${JSON.stringify(index.events)};`);
-  dts.push(`export declare const EVENTS: Record<ContractName, ReadonlyArray<{ type: string; name: string }>>;`);
+  dts.push(`export declare const EVENTS: Record<ContractName | "chat_groups", ReadonlyArray<{ type: string; name: string }>>;`);
   writeFileSync(join(distDir, "index.js"), js.join("\n") + "\n");
   writeFileSync(join(distDir, "index.d.ts"), dts.join("\n") + "\n");
   writeFileSync(join(distDir, "manifest.json"), stableStringify(index));

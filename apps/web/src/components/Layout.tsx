@@ -22,6 +22,7 @@ import { FeedSwitch } from "./FeedSwitch";
 import { useMobileChrome } from "./useMobileChrome";
 import { FeedViewControl, useFeedView } from "../features/feed/FeedViewControl";
 import { PrivacyPolicyLink } from "./PrivacyNotice";
+import {useChat} from "../features/chat/ChatProvider";
 
 function DeploymentBanner() {
   const { resolved } = useServices();
@@ -89,6 +90,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const account = useVault((s) => s.account);
   const lock = useVault((s) => s.lock);
   const unread = useNotificationsBadge();
+  const {snapshot:chatSnapshot}=useChat();
+  const chatUnread=chatSnapshot.groups.reduce((n,g)=>n+Object.values(g.counts??{}).reduce((s,c)=>s+c.unread,0),0);
   const [menuOpen, setMenuOpen] = useState(false);
   const chromeHidden = useMobileChrome({
     enabled: !["/kai", "/messages", "/compose", "/welcome", "/recover"].includes(location.pathname),
@@ -103,7 +106,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const mobilePrimary = [primary[0], primary[2], secondary[0], primary[3], primary[4]];
   const mobilePages = ["/", "/friends", "/kai", "/messages", ownProfile];
   const swipe = useSwipeTabs(direction => {
-    if (!window.matchMedia("(max-width: 760px)").matches || location.pathname === "/kai") return;
+    if (!window.matchMedia("(max-width: 760px)").matches || ["/kai","/messages"].includes(location.pathname)) return;
     const index = mobilePages.indexOf(location.pathname);
     const next = mobilePages[index + direction];
     if (index >= 0 && next) navigate(next);
@@ -127,11 +130,11 @@ export function Layout({ children }: { children: ReactNode }) {
   useSocialMetadata(location.pathname, indexer);
   const navItem = (item: { to: string; label: string; icon: IconName }, mobile = false) => {
     const profile = item.to === "/me";
-    return <NavLink key={item.to} to={profile ? ownProfile : item.to} end={item.to === "/"} className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}><span className="nav-icon"><Icon name={item.icon} size={22} />{item.to === "/notifications" && unread > 0 && <span className="badge" aria-label={`${unread} new`}>{unread > 99 ? "99+" : unread}</span>}</span><span>{mobile && profile ? "Profile" : item.label}</span></NavLink>;
+    return <NavLink key={item.to} to={profile ? ownProfile : item.to} end={item.to === "/"} className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}><span className="nav-icon"><Icon name={item.icon} size={22} />{item.to === "/notifications" && unread > 0 && <span className="badge" aria-label={`${unread} new`}>{unread > 99 ? "99+" : unread}</span>}{item.to==="/messages"&&chatUnread>0&&<span className="badge" aria-label={`${chatUnread} unread messages`}>{chatUnread>99?"99+":chatUnread}</span>}</span><span>{mobile && profile ? "Profile" : item.label}</span></NavLink>;
   };
   const lockControl = status === "unlocked" ? <Button variant="ghost" onClick={() => lock()}><Icon name="lock"/> Lock account</Button> : status === "locked" ? <Link className="btn btn-ghost" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}><Icon name="lock"/> Unlock account</Link> : <Link className="btn btn-primary" to="/welcome">Get started <Icon name="arrow" /></Link>;
   const fullWidth = ["/messages", "/settings", "/welcome", "/compose", "/browser-plugin", "/kai", "/account", "/videos", "/images"].includes(location.pathname);
-  return <div className={`app${pageTitle ? " app-titled-page" : ""}${location.pathname === "/videos" ? " app-videos" : ""}${fullWidth ? " app-wide" : ""}${location.pathname === "/compose" ? " app-composing" : ""}${location.pathname === "/kai" ? " app-kai" : ""}${chromeHidden ? " mobile-chrome-hidden" : ""}`}>
+  return <div className={`app${pageTitle ? " app-titled-page" : ""}${location.pathname === "/videos" ? " app-videos" : ""}${fullWidth ? " app-wide" : ""}${location.pathname === "/compose" ? " app-composing" : ""}${location.pathname === "/kai" ? " app-kai" : ""}${location.pathname==="/messages"?" app-chat":""}${location.pathname==="/messages"&&new URLSearchParams(location.search).has("group")?" chat-room-open":""}${chromeHidden ? " mobile-chrome-hidden" : ""}`}>
     <a className="skip-link" href="#main">Skip to content</a>
     <aside className="sidebar">
       <Link to="/" className="brand" aria-label={`${APP_NAME} home`}><span>Open<span className="brand-light">Social</span></span></Link>
