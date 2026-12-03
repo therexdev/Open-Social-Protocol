@@ -6,6 +6,7 @@ import { errorMessage } from "../../util/format";
 import { useVault, useVaultStore } from "../../vault/context";
 import { GoogleSignIn } from "./GoogleSignIn";
 import { XSignIn } from "./XSignIn";
+import { MetaMaskSignIn } from "./MetaMaskSignIn";
 import { useAccountsConfig } from "./useAccountsConfig";
 
 type Mode = "login" | "create" | "forgot" | "reset" | "verify";
@@ -14,12 +15,12 @@ export const HOSTED_CONSENT = "Online sign-in stores an encrypted copy of your a
 export function AccountAccessPage() {
   const vault = useVault(), vaultStore = useVaultStore(), navigate = useNavigate(), location = useLocation();
   const alive = useRef(true), attempt = useRef(0);
-  const [xScope, setXScope] = useState(0);
+  const [authScope, setAuthScope] = useState(0);
   useEffect(() => {
     alive.current = true;
     const unsubscribe = vaultStore.subscribe((state, before) => {
       if ((before.status === "unlocked" && state.status !== "unlocked") || (before.account && state.account !== before.account)) {
-        attempt.current++; setXScope(value => value + 1);
+        attempt.current++; setAuthScope(value => value + 1);
       }
     });
     return () => { alive.current = false; attempt.current++; unsubscribe(); };
@@ -92,7 +93,7 @@ export function AccountAccessPage() {
             setBusy(true); setError("");
             try { await finish(await hostedAccounts.google(credential, !vault.account), ticket); } finally { if (alive.current) setBusy(false); }
           }} /> : <p className="hint">Accept above to continue with Google.</p>)}
-          {config.xEnabled && (consent ? <XSignIn key={xScope} disabled={busy}
+          {config.xEnabled && (consent ? <XSignIn key={authScope} disabled={busy}
             startFlow={() => hostedAccounts.xStart(vault.account ? "login" : "create")}
             onBusyChange={value => { if (alive.current) { setBusy(value); if (value) { attempt.current++; setError(""); setMessage(""); } } }}
             onReady={async (flowId, assertFlow) => {
@@ -101,6 +102,14 @@ export function AccountAccessPage() {
               const result = await hostedAccounts.x(flowId, !vault.account);
               assertFlow(); await finish(result, ticket, assertFlow);
             }} /> : <p className="hint">Accept above to continue with X.</p>)}
+          {config.metamaskEnabled && (consent ? <MetaMaskSignIn key={`metamask:${authScope}`} disabled={busy} mode={vault.account ? "login" : "create"}
+            onBusyChange={value => { if (alive.current) { setBusy(value); if (value) { attempt.current++; setError(""); setMessage(""); } } }}
+            onReady={async (flowId, signature, assertFlow) => {
+              const ticket = attempt.current;
+              assertFlow(); assertAttempt(ticket);
+              const result = await hostedAccounts.metamask(flowId, signature, !vault.account);
+              assertFlow(); await finish(result, ticket, assertFlow);
+            }} /> : <p className="hint">Accept above to continue with MetaMask.</p>)}
         </>}
         {(config.emailEnabled || mode === "verify" || mode === "reset") && <form className="stack" onSubmit={e => { e.preventDefault(); void submit(); }}>
           {(mode === "login" || mode === "create" || mode === "forgot") && <Field label="Email address">{id => <input id={id} type="email" autoComplete="email" required value={email} disabled={busy} onChange={e => setEmail(e.target.value)} />}</Field>}

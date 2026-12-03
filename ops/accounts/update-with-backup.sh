@@ -90,7 +90,7 @@ sys.exit(0 if ok else 1)
 '
 
 install -d -m 700 /var/backups/osp
-osp_backup="$(mktemp -d /var/backups/osp/x-accounts-update-XXXXXXXX)"
+osp_backup="$(mktemp -d /var/backups/osp/accounts-update-XXXXXXXX)"
 osp_recovery="osp-accounts-recovery:${osp_backup##*/}"
 install -m 600 /etc/osp/accounts.env "$osp_backup/accounts.env"
 docker image tag "$osp_image" "$osp_recovery"

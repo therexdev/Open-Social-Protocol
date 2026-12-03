@@ -3,12 +3,15 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { exportIdentity, identityFromSeed } from "@osp/sdk";
-const h = vi.hoisted(() => ({ config: vi.fn(), request: vi.fn(), email: vi.fn(), xStart: vi.fn(), xError: vi.fn() }));
+const h = vi.hoisted(() => ({ config: vi.fn(), request: vi.fn(), email: vi.fn(), xStart: vi.fn(), xError: vi.fn(), metamaskStart: vi.fn(), metamaskError: vi.fn() }));
 vi.mock("../../api/hostedAccounts", async original => ({ ...await original<typeof import("../../api/hostedAccounts")>(), hostedAccounts: { config: h.config, xStart: h.xStart }, signedAccountRequest: h.request }));
 vi.mock("./GoogleSignIn", () => ({ GoogleSignIn: ({ onCredential, disabled }: { onCredential: (credential: string) => Promise<void>; disabled: boolean }) => <button disabled={disabled} onClick={() => void onCredential("google-credential")}>Test Google link</button> }));
 vi.mock("./XSignIn", () => ({ XSignIn: ({ startFlow, onReady, onBusyChange, disabled }: { startFlow: () => Promise<unknown>; onReady: (id: string, assert: () => void) => Promise<void>; onBusyChange: (busy: boolean) => void; disabled: boolean }) => <button disabled={disabled} onClick={() => {
   onBusyChange(true); void startFlow().then(() => onReady("x-flow", () => {})).catch(h.xError).finally(() => onBusyChange(false));
 }}>Test X link</button> }));
+vi.mock("./MetaMaskSignIn", () => ({ MetaMaskSignIn: ({ mode, account, onReady, onBusyChange, disabled }: { mode: string; account: string; onReady: (id: string, signature: string, assert: () => void) => Promise<void>; onBusyChange: (busy: boolean) => void; disabled: boolean }) => <button disabled={disabled} onClick={() => {
+  onBusyChange(true); void h.metamaskStart(mode, account).then(() => onReady("metamask-flow", "metamask-signature", () => {})).catch(h.metamaskError).finally(() => onBusyChange(false));
+}}>Test MetaMask link</button> }));
 import { AccountsError } from "../../api/hostedAccounts";
 import { VaultProvider } from "../../vault/context";
 import { createVaultStore, type VaultStore } from "../../vault/store";
@@ -21,8 +24,9 @@ const identity = identityFromSeed(new Uint8Array(32).fill(49));
 const password = "chosen-online-password";
 beforeEach(async () => {
   vi.clearAllMocks();
-  h.config.mockResolvedValue({ enabled: true, emailEnabled: true, googleClientId: "google-client", xEnabled: true });
+  h.config.mockResolvedValue({ enabled: true, emailEnabled: true, googleClientId: "google-client", xEnabled: true, metamaskEnabled: true });
   h.xStart.mockResolvedValue({ flowId: "x-flow" });
+  h.metamaskStart.mockResolvedValue({ flowId: "metamask-flow" });
   h.email.mockResolvedValue({ ok: true });
   h.request.mockImplementation((path: string) => {
     if (path === "/links") return Promise.resolve({ account: identity.account, links: [{ id: "existing-google", provider: "google", email: "existing@example.com" }], discoverable: false });
@@ -113,6 +117,33 @@ it("links X to the existing recovery-file wallet with a fresh wallet approval", 
   expect(container.textContent).toContain("X linked. Sign in with this X account to open the same wallet");
   expect(vault.getState().exportFile()).toBe(before);
   expect(h.xError).not.toHaveBeenCalled();
+});
+it("links MetaMask to the existing recovery-file wallet with a fresh Koinos approval", async () => {
+  const before = vault.getState().exportFile();
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Test MetaMask link")!.click());
+  expect(h.metamaskStart).toHaveBeenCalledWith("link", identity.account);
+  const linked = h.request.mock.calls.find(call => call[0] === "/metamask/link");
+  expect(linked?.slice(0, 3)).toEqual(["/metamask/link", "link-metamask", { flowId: "metamask-flow", signature: "metamask-signature", identity: JSON.parse(exportIdentity(identity)) }]);
+  expect(linked?.[3].account).toBe(identity.account); expect(typeof linked?.[4]).toBe("function");
+  expect(container.textContent).toContain("MetaMask linked. Sign in with this Ethereum account");
+  expect(vault.getState().exportFile()).toBe(before); expect(h.metamaskError).not.toHaveBeenCalled();
+});
+it("rejects a MetaMask link completed after the current OS wallet is locked", async () => {
+  let ready!: (value: object) => void; h.metamaskStart.mockReturnValue(new Promise(resolve => { ready = resolve; }));
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Test MetaMask link")!.click());
+  await act(async () => vault.getState().lock()); await act(async () => ready({ flowId: "metamask-flow" }));
+  expect(h.request.mock.calls.some(call => call[0] === "/metamask/link")).toBe(false); expect(h.metamaskError.mock.calls[0]?.[0].message).toContain("locked or changed");
+});
+it("preserves confirmed MetaMask linking when the following list refresh fails", async () => {
+  h.request.mockImplementation((path: string) => path === "/links" ? Promise.reject(new Error("temporary outage")) : Promise.resolve({ ok: true }));
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Test MetaMask link")!.click());
+  expect(container.textContent).toContain("MetaMask linked to this wallet"); expect(container.textContent).toContain("use Refresh"); expect(h.metamaskError).not.toHaveBeenCalled();
+});
+it("shows a linked Ethereum address and does not offer email discovery for MetaMask alone", async () => {
+  const address = "0x1234567890123456789012345678901234567890";
+  h.request.mockImplementation((path: string) => Promise.resolve(path === "/links" ? { account: identity.account, links: [{ id: "wallet", provider: "metamask", email: "", address }], discoverable: false } : { ok: true }));
+  await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Refresh")!.click());
+  expect(container.textContent).toContain(address); expect(container.textContent).not.toContain("Receive tokens by email");
 });
 it("rejects an X link approved after the wallet is locked", async () => {
   let ready!: (value: object) => void;

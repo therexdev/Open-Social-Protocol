@@ -28,6 +28,13 @@ import { OAuth2Client } from "google-auth-library";
 import nodemailer from "nodemailer";
 import { Signer } from "koilib";
 import { verifyXCode } from "./x-oauth.mjs";
+import {
+  MetaMaskSignInError,
+  normalizeMetaMaskAddress,
+  normalizeMetaMaskChainId,
+  buildMetaMaskMessage,
+  verifyMetaMaskSignature,
+} from "./metamask-signin.mjs";
 
 const derive = promisify(scrypt);
 const sha = (x) => createHash("sha256").update(x).digest("hex");
@@ -38,6 +45,7 @@ const ACTIONS = new Set([
   "link-email",
   "link-google",
   "link-x",
+  "link-metamask",
   "links",
   "unlink",
   "discovery",
@@ -204,6 +212,7 @@ export async function createAccountServer(config, injected = {}) {
     secureCookies: true,
     trustProxy: false,
     sessionDays: 7,
+    metamaskEnabled: true,
     ...config,
   };
   cfg.webOrigin = new URL(cfg.webOrigin).origin;
@@ -321,9 +330,13 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
   }
   function links(account) {
     return all(
-      "SELECT i.id,i.provider,i.email,p.username FROM identities i LEFT JOIN identity_profiles p ON p.identity_id=i.id WHERE i.account=? ORDER BY i.created,i.id",
+      "SELECT i.id,i.provider,i.subject,i.email,p.username FROM identities i LEFT JOIN identity_profiles p ON p.identity_id=i.id WHERE i.account=? ORDER BY i.created,i.id",
       account
-    ).filter((r) => !revokedLinks.has(r.id)).map(({ username, ...row }) => ({ ...row, ...(row.provider === "x" && username && { username }) }));
+    ).filter((r) => !revokedLinks.has(r.id)).map(({ subject, username, ...row }) => ({
+      ...row,
+      ...(row.provider === "x" && username && { username }),
+      ...(row.provider === "metamask" && { address: normalizeMetaMaskAddress(subject) }),
+    }));
   }
   function activeIdentity(provider, subject) {
     const row = get(
@@ -445,7 +458,8 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
   }
   const cookieName = cfg.secureCookies ? "__Host-osp_session" : "osp_session",
     flowName = cfg.secureCookies ? "__Host-osp_google" : "osp_google",
-    xFlowName = cfg.secureCookies ? "__Host-osp_x" : "osp_x";
+    xFlowName = cfg.secureCookies ? "__Host-osp_x" : "osp_x",
+    metamaskFlowName = cfg.secureCookies ? "__Host-osp_metamask" : "osp_metamask";
   function setCookie(res, name, value, maxAge) {
     const c = `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${
       cfg.secureCookies ? "; Secure" : ""
@@ -804,6 +818,31 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
   function xProfile(row, username) {
     run("INSERT INTO identity_profiles(identity_id,username) VALUES(?,?) ON CONFLICT(identity_id) DO UPDATE SET username=excluded.username", row.id, username);
   }
+  const metamaskEnabled = cfg.metamaskEnabled !== false;
+  function metamaskAvailable() {
+    if (!metamaskEnabled)
+      fail(503, "metamask_unavailable", "MetaMask sign-in is unavailable.");
+  }
+  function metamaskFlow(req, raw) {
+    const flow = readToken(raw, "metamask"), browser = cookieMap(req)[metamaskFlowName];
+    const parts = typeof browser === "string" ? browser.split(".") : [];
+    if (parts.length !== 2 || browser.length > 128 || parts[0] !== raw ||
+        !parts[1] || sha(parts[1]) !== flow.data.browserHash ||
+        flow.data.webOrigin !== cfg.webOrigin || flow.data.expiresAt <= now())
+      fail(400, "invalid_metamask_flow", "MetaMask sign-in expired or belongs to another browser. Please try again.");
+    return flow;
+  }
+  function metamaskSignature(flow, signature) {
+    try {
+      // Synchronous verification plus consumption below prevents simultaneous
+      // requests from using one valid challenge twice. Never trust a message
+      // supplied by the browser or fetch a user-selected RPC endpoint.
+      return verifyMetaMaskSignature({ message: flow.data.message, address: flow.data.address, signature });
+    } catch (error) {
+      if (!(error instanceof MetaMaskSignInError)) throw error;
+      fail(401, error.code, error.message);
+    }
+  }
   const dummy = await passwordHash(token());
   let inflightPasswords = 0;
   async function passwordWork(fn) {
@@ -824,6 +863,7 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
         enabled: true,
         googleClientId: cfg.googleClientId || "",
         xEnabled,
+        metamaskEnabled,
         emailEnabled,
         custody: "hosted-encrypted",
       };
@@ -843,6 +883,64 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
       return;
     }
     if (req.method !== "POST") fail(404, "not_found", "Not found.");
+    if (route.startsWith("/metamask/") || route === "/metamask") metamaskAvailable();
+    if (route === "/metamask/start") {
+      const address = normalizeMetaMaskAddress(body.address), chainId = normalizeMetaMaskChainId(body.chainId);
+      const issuedAt = now(), expiresAt = issuedAt + 300000, nonce = randomBytes(32).toString("hex");
+      // The helper validates mode/account before we revoke any previous request.
+      const message = buildMetaMaskMessage({ webOrigin: cfg.webOrigin, address, chainId,
+        mode: body.mode, account: body.account, nonce, issuedAt, expiresAt });
+      const previous = cookieMap(req)[metamaskFlowName]?.split(".")[0];
+      if (previous) {
+        try { consume(metamaskFlow(req, previous).id); } catch (error) {
+          if (!(error instanceof Failure)) throw error;
+        }
+      }
+      const browser = token(), existing = activeIdentity("metamask", address.toLowerCase());
+      const raw = putToken("metamask", {
+        mode: body.mode, address, chainId, nonce, message, expiresAt, webOrigin: cfg.webOrigin,
+        browserHash: sha(browser), identityId: existing?.id || null,
+        // Bound logins must also be erased when that account unlinks. A signed
+        // request must never be reusable against a later association.
+        ...(body.mode === "link" ? { account: body.account } : existing && { account: existing.account }),
+      }, 300000);
+      setCookie(res, metamaskFlowName, raw + "." + browser, 300);
+      return { flowId: raw, message, address, chainId, expiresAt };
+    }
+    if (route === "/metamask/cancel") {
+      const flow = metamaskFlow(req, body.flowId);
+      consume(flow.id); setCookie(res, metamaskFlowName, "", 0);
+      return { ok: true };
+    }
+    if (route === "/metamask" || route === "/metamask/link") {
+      const flow = metamaskFlow(req, body.flowId), subject = flow.data.address.toLowerCase();
+      if (route === "/metamask/link") {
+        const identity = validIdentity(body.identity);
+        if (flow.data.mode !== "link" || flow.data.account !== identity.account)
+          fail(403, "invalid_metamask_intent", "Start linking MetaMask from this account's Linked accounts page.");
+        metamaskSignature(flow, body.signature);
+        proof(body, "link-metamask", identity.account);
+        consume(flow.id); setCookie(res, metamaskFlowName, "", 0);
+        return transaction(() => login(res, addIdentity(identity, "metamask", subject, "", null, false)));
+      }
+      if (!["login", "create"].includes(flow.data.mode) || typeof body.create !== "boolean" || body.create !== (flow.data.mode === "create"))
+        fail(403, "invalid_metamask_intent", "Start MetaMask sign-in again from the sign-in page.");
+      metamaskSignature(flow, body.signature);
+      let row = activeIdentity("metamask", subject);
+      if ((row?.id || null) !== flow.data.identityId)
+        fail(400, "invalid_metamask_flow", "This wallet connection changed. Start MetaMask sign-in again.");
+      consume(flow.id); setCookie(res, metamaskFlowName, "", 0);
+      return transaction(() => {
+        if (!row) {
+          if (!body.create)
+            fail(401, "not_linked", "No OpenSocial account is linked to this MetaMask account. Unlock your recovery file to link it.");
+          // The new Koinos wallet uses independent randomness, never the EVM
+          // signature or public Ethereum address as key material.
+          row = addIdentity(freshIdentity(), "metamask", subject, "", null, false);
+        }
+        return login(res, row);
+      });
+    }
     if (route.startsWith("/x/") || route === "/x") xAvailable();
     if (route === "/x/start") {
       if (!["login", "create", "link"].includes(body.mode) ||
@@ -1189,7 +1287,7 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
       if (typeof body.enabled !== "boolean")
         fail(400, "invalid_request", "Invalid setting.");
       if (!accountRow(body.account))
-        fail(404, "not_linked", "Connect an email or Google account first.");
+        fail(404, "not_linked", "Connect a sign-in method first.");
       run(
         "UPDATE accounts SET discoverable=? WHERE address=?",
         body.enabled ? 1 : 0,
@@ -1320,6 +1418,7 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
       if (
         /\/(email|google)\//.test(url.pathname) ||
         url.pathname.endsWith("/google") ||
+        (/\/metamask(?:\/|$)/.test(url.pathname) && url.pathname !== PREFIX + "/metamask/cancel") ||
         (/\/x(?:\/|$)/.test(url.pathname) && ![PREFIX + "/x/status", PREFIX + "/x/cancel", PREFIX + "/x/done"].includes(url.pathname))
       )
         rate("authip:" + ip, 30);
@@ -1352,8 +1451,8 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify(result));
     } catch (error) {
-      const known = error instanceof Failure;
-      res.statusCode = known ? error.status : 500;
+      const known = error instanceof Failure || error instanceof MetaMaskSignInError;
+      res.statusCode = known ? error.status || 400 : 500;
       res.setHeader("Content-Type", "application/json");
       res.end(
         JSON.stringify({

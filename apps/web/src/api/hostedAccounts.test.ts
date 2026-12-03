@@ -53,4 +53,17 @@ describe("hosted account API", () => {
     ]);
     for (const [, request] of fetcher.mock.calls) expect(request).toMatchObject({ method: "POST", credentials: "include", cache: "no-store" });
   });
+  it("starts, finishes and cancels MetaMask with a browser-bound challenge and signature", async () => {
+    const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    vi.stubGlobal("fetch", fetcher);
+    await hostedAccounts.metamaskStart("link", "0x1234", "0x1", "existing-wallet");
+    await hostedAccounts.metamask("opaque-flow", "signed-message", false);
+    await hostedAccounts.metamaskCancel("opaque-flow");
+    expect(fetcher.mock.calls.map(([url, request]) => [url, JSON.parse(request.body)])).toEqual([
+      ["/api/accounts/metamask/start", { mode: "link", address: "0x1234", chainId: "0x1", account: "existing-wallet" }],
+      ["/api/accounts/metamask", { flowId: "opaque-flow", signature: "signed-message", create: false }],
+      ["/api/accounts/metamask/cancel", { flowId: "opaque-flow" }],
+    ]);
+    for (const [, request] of fetcher.mock.calls) expect(request).toMatchObject({ method: "POST", credentials: "include", cache: "no-store" });
+  });
 });
