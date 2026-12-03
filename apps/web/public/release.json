@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "2026-12-03-privacy-policy-0.8.9",
+  "release": "2026-12-03-full-height-sidebar-0.8.10",
   "messagingDelivery": 1,
   "textLinks": 1,
   "hashtags": 1,
@@ -138,5 +138,6 @@
   "facebookAccountLinking": 1,
   "unifiedProviderButtons": 1,
   "viewportBoundedMoreMenu": 1,
-  "publicPrivacyPolicy": 1
+  "publicPrivacyPolicy": 1,
+  "fullHeightDesktopSidebar": 1
 }
