@@ -14,7 +14,12 @@ export interface MetaMaskFlowStart { flowId: string; message: string; expiresAt:
 /** A fixed deployment setting, never a user-supplied endpoint: requests contain account secrets. */
 export function accountsBase(value = import.meta.env.VITE_OSP_ACCOUNTS_URL as string | undefined): string {
   const base = (value ?? "").trim().replace(/\/+$/, "");
-  if (!base) return "/api/accounts";
+  // Official mainnet releases must not send account requests to the static host
+  // when a build omits the optional override. Self-hosted same-origin services
+  // can opt in explicitly with VITE_OSP_ACCOUNTS_URL=/api/accounts.
+  if (!base) return (import.meta.env.VITE_OSP_NETWORK ?? "").trim() === "mainnet"
+    ? "https://accounts.opensocial.online/api/accounts" : "/api/accounts";
+  if (base === "/api/accounts") return base;
   const url = new URL(base);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) {
     throw new Error("Online sign-in requires an HTTPS account service.");

@@ -2,8 +2,26 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { identityFromSeed } from "@osp/sdk";
 import { accountsBase, accountsRequest, hostedAccounts, identityExport, signedAccountRequest, validateHostedSession } from "./hostedAccounts";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 describe("hosted account API", () => {
+  it("uses the existing account service when a mainnet release omits its URL", async () => {
+    vi.stubEnv("VITE_OSP_NETWORK", "mainnet");
+    vi.stubEnv("VITE_OSP_ACCOUNTS_URL", undefined);
+    expect(accountsBase()).toBe("https://accounts.opensocial.online/api/accounts");
+    expect(accountsBase("  ")).toBe("https://accounts.opensocial.online/api/accounts");
+    const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ enabled: true }) });
+    vi.stubGlobal("fetch", fetcher);
+    await hostedAccounts.config();
+    expect(fetcher.mock.calls[0]?.[0]).toBe("https://accounts.opensocial.online/api/accounts/config");
+    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ credentials: "include", cache: "no-store" });
+  });
+  it("keeps explicit custom endpoints and same-origin deployments available on mainnet", () => {
+    vi.stubEnv("VITE_OSP_NETWORK", "mainnet");
+    expect(accountsBase("https://accounts.example.com")).toBe("https://accounts.example.com/api/accounts");
+    expect(accountsBase("/api/accounts")).toBe("/api/accounts");
+    vi.stubEnv("VITE_OSP_NETWORK", "harbinger");
+    expect(accountsBase("")).toBe("/api/accounts");
+  });
   it("accepts a fixed HTTPS subdomain and retains the API prefix", () => {
     expect(accountsBase("https://accounts.example.com/")).toBe("https://accounts.example.com/api/accounts");
     expect(accountsBase("https://accounts.example.com/api/accounts")).toBe("https://accounts.example.com/api/accounts");

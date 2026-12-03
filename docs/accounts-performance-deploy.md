@@ -254,8 +254,16 @@ VITE_OSP_NETWORK=mainnet
 VITE_OSP_ACCOUNTS_URL=https://accounts.opensocial.online
 ```
 
-These are **build-time** settings, not values to paste into `index.html`. For a
-custom build from this source on Node 22.13 or newer:
+These are **build-time** settings, not values to paste into `index.html`.
+
+From frontend 0.9.2, a mainnet build also defaults to the existing
+`https://accounts.opensocial.online/api/accounts` service if the account URL is
+missing or blank. An explicit HTTPS URL overrides that default. Self-hosted
+same-origin account services can set `VITE_OSP_ACCOUNTS_URL=/api/accounts`.
+The production build smoke test opens the sign-in screen and checks the actual
+configuration-request destination and provider options.
+
+For a custom build from this source on Node 22.13 or newer:
 
 ```sh
 npm ci

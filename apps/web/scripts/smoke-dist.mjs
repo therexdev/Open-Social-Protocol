@@ -31,6 +31,10 @@ const fetch = async input => {
   if (url.origin === dom.window.location.origin && /^\/assets\/[\w.-]+\.js$/.test(url.pathname))
     return new Response(readFileSync(path.join(dist, url.pathname.slice(1))), { headers: { "content-type": "text/javascript" } });
   requests.push(url);
+  if (url.pathname === "/api/accounts/config") return new Response(JSON.stringify({
+    enabled: true, googleClientId: "smoke-test-client", xEnabled: true,
+    facebookEnabled: true, metamaskEnabled: true, emailEnabled: true,
+  }), { headers: { "content-type": "application/json" } });
   // Hold the response until assertions have observed the actual request destination.
   if (url.pathname === "/v1/people") return new Promise(resolve => pending.push(() => resolve(new Response(JSON.stringify({ items: [person] })))));
   throw new Error(`Unexpected network request: ${url.href}`);
@@ -84,8 +88,22 @@ try {
     assert.equal(doc.querySelector(".header-osat"), null, "Token-free release keeps usage counters out of the header");
     assert.ok(!doc.querySelector(".header-osat")?.textContent.includes("OSAT"), "Token-free release must not display an OSAT balance");
   }
+  // Exercise the actual built sign-in screen, including the destination of its
+  // configuration request. A missing build variable previously hid every provider.
+  dom.window.history.pushState({}, "", "/account-access");
+  dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate"));
+  for (let i = 0; i < 35 && !doc.querySelector('[aria-label="Sign-in options"]'); i++) await settle();
+  const accounts = requests.find(url => url.pathname === "/api/accounts/config");
+  assert.ok(accounts, "Shipped sign-in screen never requested the account service");
+  const configuredAccounts = (process.env.VITE_OSP_ACCOUNTS_URL || "").trim();
+  const expectedAccounts = configuredAccounts || (process.env.VITE_OSP_NETWORK === "mainnet" ? "https://accounts.opensocial.online/api/accounts" : "/api/accounts");
+  assert.equal(accounts.origin, new URL(expectedAccounts, dom.window.location.href).origin, "Release requests sign-in configuration from the wrong host");
+  const signIn = doc.querySelector('[aria-label="Sign-in options"]');
+  assert.ok(signIn, "The release hides online sign-in despite an enabled account service");
+  for (const name of ["Google", "X", "Facebook", "MetaMask"]) assert.ok(signIn.textContent.includes(name), `Missing ${name} sign-in option`);
+  assert.ok(doc.querySelector('input[type="email"]'), "Email sign-in is missing");
   assert.deepEqual(errors, [], "Shipped app encountered runtime errors");
-  console.log(`web dist smoke passed: saved empty overrides resolve indexer ${people.origin}, nickname search reaches it, and Settings reports a sponsor`);
+  console.log(`web dist smoke passed: indexer ${people.origin}, nickname search, sponsor, and online sign-in at ${accounts.origin} with Google, X, Facebook, MetaMask and email`);
 } finally {
   pending.splice(0).forEach(resolve => resolve());
   for (const id of timers) { clearTimeout(id); clearInterval(id); }
