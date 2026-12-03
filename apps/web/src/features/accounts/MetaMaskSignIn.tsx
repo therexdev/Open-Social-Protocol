@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { hostedAccounts, type MetaMaskMode } from "../../api/hostedAccounts";
 import { Button, Notice } from "../../components/ui";
 import { errorMessage } from "../../util/format";
+import { SignInButton } from "./SignInButton";
 import { connectMetaMask, type MetaMaskConnection } from "./metamaskProvider";
 import { normalizedChain, personalSignHex, validateMetaMaskChallenge } from "./metamaskChallenge";
 
@@ -115,9 +116,9 @@ export function MetaMaskSignIn({ mode, account, onReady, onBusyChange, disabled 
       if (alive.current && current.current === attempt && !attempt.cancelled) { setMessage(""); stop(attempt, false); }
     })().catch(fail);
   };
-  return <div className="stack">
-    <Button disabled={disabled || busy} busy={busy} onClick={begin}>Continue with MetaMask</Button>
-    <p className="hint">Use your Ethereum account to sign in to a separate Open Social wallet. No transaction or token approval is requested. Smart contract accounts are not supported.</p>
+  return <div className="provider-sign-in stack">
+    <SignInButton provider="metamask" disabled={disabled || busy} busy={busy} onClick={begin} />
+    <p className="hint provider-sign-in__note">Sign a message to access your separate Open Social wallet. No gas or token approval. Standard Ethereum accounts only.</p>
     {busy && message && <p role="status">{message}</p>}
     {busy && !finishing && <Button variant="ghost" onClick={() => { if (current.current) stop(current.current, true); setMessage(""); setError(""); }}>Cancel MetaMask sign-in</Button>}
     {error && <Notice kind="error">{error}</Notice>}

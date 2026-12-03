@@ -53,6 +53,21 @@ describe("hosted account API", () => {
     ]);
     for (const [, request] of fetcher.mock.calls) expect(request).toMatchObject({ method: "POST", credentials: "include", cache: "no-store" });
   });
+  it("starts, polls, finishes and cancels Facebook without exposing provider credentials", async () => {
+    const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    vi.stubGlobal("fetch", fetcher);
+    await hostedAccounts.facebookStart("link", "existing-wallet");
+    await hostedAccounts.facebookStatus("opaque-flow");
+    await hostedAccounts.facebook("opaque-flow", false);
+    await hostedAccounts.facebookCancel("opaque-flow");
+    expect(fetcher.mock.calls.map(([url, request]) => [url, JSON.parse(request.body)])).toEqual([
+      ["/api/accounts/facebook/start", { mode: "link", account: "existing-wallet" }],
+      ["/api/accounts/facebook/status", { flowId: "opaque-flow" }],
+      ["/api/accounts/facebook", { flowId: "opaque-flow", create: false }],
+      ["/api/accounts/facebook/cancel", { flowId: "opaque-flow" }],
+    ]);
+    for (const [, request] of fetcher.mock.calls) expect(request).toMatchObject({ method: "POST", credentials: "include", cache: "no-store" });
+  });
   it("starts, finishes and cancels MetaMask with a browser-bound challenge and signature", async () => {
     const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
     vi.stubGlobal("fetch", fetcher);

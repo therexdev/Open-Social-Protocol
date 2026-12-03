@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "2026-12-03-metamask-account-login-0.8.6",
+  "release": "2026-12-03-facebook-unified-sign-in-0.8.7",
   "messagingDelivery": 1,
   "textLinks": 1,
   "hashtags": 1,
@@ -133,5 +133,8 @@
   "xAccountLogin": 1,
   "xAccountLinking": 1,
   "metamaskAccountLogin": 1,
-  "metamaskAccountLinking": 1
+  "metamaskAccountLinking": 1,
+  "facebookAccountLogin": 1,
+  "facebookAccountLinking": 1,
+  "unifiedProviderButtons": 1
 }

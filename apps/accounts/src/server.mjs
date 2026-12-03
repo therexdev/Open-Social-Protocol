@@ -2,6 +2,7 @@ import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import {
   createHash,
+  createHmac,
   randomBytes,
   randomUUID,
   createCipheriv,
@@ -28,6 +29,7 @@ import { OAuth2Client } from "google-auth-library";
 import nodemailer from "nodemailer";
 import { Signer } from "koilib";
 import { verifyXCode } from "./x-oauth.mjs";
+import { FACEBOOK_GRAPH_VERSION, FacebookOAuthError, verifyFacebookCode, parseFacebookSignedRequest } from "./facebook-oauth.mjs";
 import {
   MetaMaskSignInError,
   normalizeMetaMaskAddress,
@@ -45,6 +47,7 @@ const ACTIONS = new Set([
   "link-email",
   "link-google",
   "link-x",
+  "link-facebook",
   "link-metamask",
   "links",
   "unlink",
@@ -335,6 +338,7 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
     ).filter((r) => !revokedLinks.has(r.id)).map(({ subject, username, ...row }) => ({
       ...row,
       ...(row.provider === "x" && username && { username }),
+      ...(row.provider === "facebook" && username && { displayName: username }),
       ...(row.provider === "metamask" && { address: normalizeMetaMaskAddress(subject) }),
     }));
   }
@@ -459,6 +463,7 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
   const cookieName = cfg.secureCookies ? "__Host-osp_session" : "osp_session",
     flowName = cfg.secureCookies ? "__Host-osp_google" : "osp_google",
     xFlowName = cfg.secureCookies ? "__Host-osp_x" : "osp_x",
+    facebookFlowName = cfg.secureCookies ? "__Host-osp_facebook" : "osp_facebook",
     metamaskFlowName = cfg.secureCookies ? "__Host-osp_metamask" : "osp_metamask";
   function setCookie(res, name, value, maxAge) {
     const c = `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${
@@ -818,6 +823,123 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
   function xProfile(row, username) {
     run("INSERT INTO identity_profiles(identity_id,username) VALUES(?,?) ON CONFLICT(identity_id) DO UPDATE SET username=excluded.username", row.id, username);
   }
+  const facebookEnabled = /^[1-9][0-9]{0,29}$/.test(cfg.facebookAppId || "") &&
+    typeof cfg.facebookAppSecret === "string" && /^[\x21-\x7e]{1,4096}$/.test(cfg.facebookAppSecret);
+  const facebookRedirectUri = cfg.publicOrigin + PREFIX + "/facebook/callback";
+  const verifyFacebook = injected.verifyFacebook || verifyFacebookCode;
+  const facebookSubject = id => `${cfg.facebookAppId}:${id}`;
+  const facebookSubjectKey = subject => "facebook:" + createHmac("sha256", master).update(subject).digest("hex");
+  function facebookAvailable() {
+    if (!facebookEnabled) fail(503, "facebook_unavailable", "Facebook sign-in is not configured.");
+  }
+  function facebookFlow(req, raw) {
+    const flow = readToken(raw, "facebook"), browser = cookieMap(req)[facebookFlowName];
+    const parts = typeof browser === "string" ? browser.split(".") : [];
+    if (parts.length !== 2 || browser.length > 128 || parts[0] !== raw || !parts[1] ||
+        sha(parts[1]) !== flow.data.browserHash || flow.data.appId !== cfg.facebookAppId ||
+        flow.data.webOrigin !== cfg.webOrigin || flow.data.redirectUri !== facebookRedirectUri)
+      fail(400, "invalid_facebook_flow", "Facebook sign-in expired or belongs to another browser. Please try again.");
+    if (flow.data.subject && (cutoff.get(facebookSubjectKey(flow.data.subject)) || 0) >= flow.data.issuedAt)
+      fail(400, "invalid_facebook_flow", "This Facebook connection changed. Start signing in again.");
+    return flow;
+  }
+  function updateFacebookFlow(flow, data, expires) {
+    run("UPDATE tokens SET data=?,expires=?,account=? WHERE id=?", seal(data, master, "osp-token:" + flow.id), expires, data.account || null, flow.id);
+  }
+  function facebookDone(res) {
+    res.writeHead(303, { Location: cfg.publicOrigin + PREFIX + "/facebook/done" }); res.end();
+  }
+  async function facebookCallback(req, res, url) {
+    facebookAvailable();
+    const values = name => url.searchParams.getAll(name);
+    if (values("state").length !== 1 || values("code").length > 1 || values("error").length > 1 ||
+        (values("code").length === 1) === (values("error").length === 1))
+      fail(400, "invalid_facebook_callback", "Facebook sign-in could not be verified. Please try again.");
+    const raw = url.searchParams.get("state"), flow = facebookFlow(req, raw);
+    if (flow.data.status !== "pending")
+      fail(400, "invalid_facebook_callback", "This Facebook sign-in response has already been used.");
+    if (url.searchParams.has("error")) {
+      updateFacebookFlow(flow, { ...flow.data, status: "error", error: "Facebook sign-in was cancelled. You can try again." }, now() + 120000);
+      setCookie(res, facebookFlowName, cookieMap(req)[facebookFlowName], 120);
+      facebookDone(res); return;
+    }
+    const code = url.searchParams.get("code");
+    if (typeof code !== "string" || !code || code.length > 4096)
+      fail(400, "invalid_facebook_callback", "Facebook sign-in could not be verified. Please try again.");
+    updateFacebookFlow(flow, { ...flow.data, status: "exchanging" }, get("SELECT expires FROM tokens WHERE id=?", flow.id).expires);
+    try {
+      const claims = await verifyFacebook({ code, redirectUri: facebookRedirectUri,
+        appId: cfg.facebookAppId, appSecret: cfg.facebookAppSecret }, undefined, now);
+      if (!claims || typeof claims.subject !== "string" || !/^[1-9][0-9]{0,29}$/.test(claims.subject) ||
+          (claims.displayName !== undefined && (typeof claims.displayName !== "string" || !claims.displayName.trim() || claims.displayName.length > 200 || /[\x00-\x1f\x7f]/.test(claims.displayName)))) throw Error("Invalid Facebook identity");
+      const fresh = facebookFlow(req, raw), subject = facebookSubject(claims.subject);
+      if (fresh.data.status !== "exchanging" || (cutoff.get(facebookSubjectKey(subject)) || 0) >= fresh.data.issuedAt)
+        throw Error("Facebook flow no longer active");
+      const existing = activeIdentity("facebook", subject);
+      // A request begun before an unlink/relink cannot authenticate the newer mapping.
+      if (existing && existing.created > fresh.data.issuedAt) throw Error("Facebook identity changed");
+      updateFacebookFlow(fresh, { ...fresh.data, status: "ready", subject, identityId: existing?.id || null, ...(claims.displayName && { displayName: claims.displayName.trim() }),
+        ...(fresh.data.mode !== "link" && existing && { account: existing.account }) }, now() + 120000);
+      setCookie(res, facebookFlowName, cookieMap(req)[facebookFlowName], 120);
+    } catch {
+      try {
+        const fresh = facebookFlow(req, raw);
+        if (fresh.data.status === "exchanging") {
+          updateFacebookFlow(fresh, { ...fresh.data, status: "error", error: "Facebook sign-in could not be completed. Please try again." }, now() + 120000);
+          setCookie(res, facebookFlowName, cookieMap(req)[facebookFlowName], 120);
+        }
+      } catch { /* cancellation, expiry, config change, or unlink erased the flow */ }
+    }
+    facebookDone(res);
+  }
+  function readyFacebookFlow(req, body) {
+    const flow = facebookFlow(req, body.flowId);
+    if (flow.data.status !== "ready")
+      fail(400, "facebook_not_ready", flow.data.status === "error" ? flow.data.error : "Finish signing in with Facebook first.");
+    if ((activeIdentity("facebook", flow.data.subject)?.id || null) !== flow.data.identityId)
+      fail(400, "invalid_facebook_flow", "This Facebook connection changed. Start signing in again.");
+    return flow;
+  }
+  function facebookProfile(row, displayName) {
+    if (displayName) run("INSERT INTO identity_profiles(identity_id,username) VALUES(?,?) ON CONFLICT(identity_id) DO UPDATE SET username=excluded.username", row.id, displayName);
+  }
+  function forgetFacebookSubject(subject, timestamp) {
+    const key = facebookSubjectKey(subject);
+    if (timestamp > (cutoff.get(key) || 0)) revoke("cutoff", key, timestamp);
+    for (const row of all("SELECT id,data FROM tokens WHERE kind='facebook'")) {
+      const data = open(row.data, master, "osp-token:" + row.id);
+      if (data.subject === subject && data.issuedAt <= timestamp) consume(row.id);
+    }
+  }
+  function removeFacebookData(raw) {
+    facebookAvailable();
+    const claims = parseFacebookSignedRequest(raw, cfg.facebookAppSecret, now);
+    const subject = facebookSubject(claims.subject), eventId = "facebook-event:" + sha(raw);
+    // Permanent, opaque event digests make Meta retries idempotent even after a
+    // receipt expires or a database is restored. Never store the Facebook ID in the journal.
+    if (!usedTokens.has(eventId)) transaction(() => {
+      // Meta timestamps have one-second precision. Never erase a mapping
+      // created after the signed instant. Ambiguously timed pending sign-ins
+      // may retry after that second; this does not delete a newer association.
+      const before = Math.min(now(), claims.issuedAt);
+      forgetFacebookSubject(subject, Math.min(now(), claims.issuedAt + 999));
+      const row = activeIdentity("facebook", subject);
+      if (row && row.created <= before) {
+        revokeSessions(row.account); revoke("cutoff", row.account, now()); eraseAccountTokens(row.account);
+        revoke("link", row.id); run("DELETE FROM identities WHERE id=?", row.id);
+        if (!links(row.account).length) {
+          const account = get("SELECT * FROM accounts WHERE address=?", row.account);
+          if (account) { eraseVault(account.vault_id); run("DELETE FROM accounts WHERE address=?", row.account); }
+        }
+      }
+      revoke("token", eventId);
+    });
+    const code = createHmac("sha256", master).update("facebook-deletion:" + raw).digest("hex"), id = sha(code);
+    // Receipt contains no Facebook identity, token, account address, or copied recovery data.
+    run("INSERT INTO tokens(id,kind,data,expires,account,vault_id) VALUES(?,?,?,?,NULL,NULL) ON CONFLICT(id) DO NOTHING",
+      id, "facebook-deletion", seal({ completed: true }, master, "osp-token:" + id), now() + 90 * DAY);
+    return { url: cfg.publicOrigin + PREFIX + "/facebook/deletion-status?code=" + code, confirmation_code: code };
+  }
   const metamaskEnabled = cfg.metamaskEnabled !== false;
   function metamaskAvailable() {
     if (!metamaskEnabled)
@@ -863,6 +985,7 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
         enabled: true,
         googleClientId: cfg.googleClientId || "",
         xEnabled,
+        facebookEnabled,
         metamaskEnabled,
         emailEnabled,
         custody: "hosted-encrypted",
@@ -875,14 +998,84 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
         links: links(s.account),
       };
     }
+    if (req.method === "GET" && route === "/facebook/callback") return facebookCallback(req, res, url);
+    if (req.method === "GET" && route === "/facebook/deletion-status") {
+      const codes = url.searchParams.getAll("code"), code = codes[0];
+      const receipt = codes.length === 1 && typeof code === "string" && /^[a-f0-9]{64}$/.test(code)
+        ? get("SELECT expires FROM tokens WHERE id=? AND kind='facebook-deletion'", sha(code)) : null;
+      const found = receipt && receipt.expires >= now();
+      res.statusCode = found ? 200 : 404;
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+      res.end("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Facebook data deletion</title><h1>Facebook data deletion</h1><p>" +
+        (found ? "Completed: Facebook sign-in data and linked access authorized at or before the request time have been removed where applicable. A newer authorization made after that time is retained. This does not delete the independent Open Social/Koinos wallet, recovery files held by you, other linked sign-in methods, or public blockchain records." : "This confirmation is unavailable or has expired.") + "</p></html>"); return;
+    }
     if (req.method === "GET" && route === "/x/callback") return xCallback(req, res, url);
-    if (req.method === "GET" && route === "/x/done") {
+    if (req.method === "GET" && ["/x/done", "/facebook/done"].includes(route)) {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       res.setHeader("Content-Security-Policy", "default-src 'none'; base-uri 'none'; frame-ancestors 'none'");
       res.end("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Return to Open Social</title><h1>Return to Open Social</h1><p>You can close this window and return to Open Social to finish signing in.</p></html>");
       return;
     }
     if (req.method !== "POST") fail(404, "not_found", "Not found.");
+    if (route.startsWith("/facebook/") || route === "/facebook") facebookAvailable();
+    if (route === "/facebook/deauthorize" || route === "/facebook/data-deletion") {
+      const receipt = removeFacebookData(body.signed_request);
+      return route === "/facebook/data-deletion" ? receipt : { ok: true };
+    }
+    if (route === "/facebook/start") {
+      if (!["login", "create", "link"].includes(body.mode) ||
+          (body.mode === "link" && (typeof body.account !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{20,64}$/.test(body.account))) ||
+          (body.mode !== "link" && body.account !== undefined))
+        fail(400, "invalid_request", "Choose how to connect your Facebook account and try again.");
+      const previous = cookieMap(req)[facebookFlowName]?.split(".")[0];
+      if (previous) {
+        try { consume(facebookFlow(req, previous).id); } catch (error) { if (!(error instanceof Failure)) throw error; }
+      }
+      const browser = token(), raw = putToken("facebook", { mode: body.mode,
+        ...(body.mode === "link" && { account: body.account }), browserHash: sha(browser),
+        appId: cfg.facebookAppId, webOrigin: cfg.webOrigin, redirectUri: facebookRedirectUri, status: "pending" }, 600000);
+      setCookie(res, facebookFlowName, raw + "." + browser, 600);
+      const authorization = new URL(`https://www.facebook.com/${FACEBOOK_GRAPH_VERSION}/dialog/oauth`);
+      for (const [key, value] of Object.entries({ response_type: "code", client_id: cfg.facebookAppId,
+        redirect_uri: facebookRedirectUri, scope: "public_profile", state: raw })) authorization.searchParams.set(key, value);
+      return { authorizationUrl: authorization.href, flowId: raw, expiresAt: get("SELECT expires FROM tokens WHERE id=?", sha(raw)).expires };
+    }
+    if (route === "/facebook/status" || route === "/facebook/cancel") {
+      const flow = facebookFlow(req, body.flowId);
+      if (route === "/facebook/cancel") {
+        consume(flow.id); setCookie(res, facebookFlowName, "", 0); return { ok: true };
+      }
+      return { status: ["pending", "exchanging"].includes(flow.data.status) ? "pending" : flow.data.status,
+        ...(flow.data.status === "error" && { error: flow.data.error }) };
+    }
+    if (route === "/facebook" || route === "/facebook/link") {
+      const flow = readyFacebookFlow(req, body);
+      if (route === "/facebook/link") {
+        const identity = validIdentity(body.identity);
+        if (flow.data.mode !== "link" || flow.data.account !== identity.account)
+          fail(403, "invalid_facebook_intent", "Start linking Facebook from this account's Linked accounts page.");
+        proof(body, "link-facebook", identity.account);
+        consume(flow.id); setCookie(res, facebookFlowName, "", 0);
+        return transaction(() => {
+          const row = addIdentity(identity, "facebook", flow.data.subject, "", null, false);
+          facebookProfile(row, flow.data.displayName);
+          return login(res, row);
+        });
+      }
+      if (!["login", "create"].includes(flow.data.mode) || typeof body.create !== "boolean" || body.create !== (flow.data.mode === "create"))
+        fail(403, "invalid_facebook_intent", "Start Facebook sign-in again from the sign-in page.");
+      consume(flow.id); setCookie(res, facebookFlowName, "", 0);
+      return transaction(() => {
+        let row = activeIdentity("facebook", flow.data.subject);
+        if (!row) {
+          if (!body.create) fail(401, "not_linked", "No OpenSocial account is linked to this Facebook account. Unlock your recovery file to link it.");
+          row = addIdentity(freshIdentity(), "facebook", flow.data.subject, "", null, false);
+        }
+        facebookProfile(row, flow.data.displayName);
+        return login(res, row);
+      });
+    }
     if (route.startsWith("/metamask/") || route === "/metamask") metamaskAvailable();
     if (route === "/metamask/start") {
       const address = normalizeMetaMaskAddress(body.address), chainId = normalizeMetaMaskChainId(body.chainId);
@@ -1326,6 +1519,10 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
         revoke("cutoff", body.account, now());
         eraseAccountTokens(body.account);
         for (const row of remove) {
+          if (row.provider === "facebook") {
+            const identity = get("SELECT subject FROM identities WHERE id=?", row.id);
+            if (identity) forgetFacebookSubject(identity.subject, now());
+          }
           revoke("link", row.id);
           run("DELETE FROM identities WHERE id=?", row.id);
         }
@@ -1402,10 +1599,11 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
         res.end();
         return;
       }
-      const xCallbackRequest = req.method === "GET" && url.pathname === PREFIX + "/x/callback";
-      if (origin && origin !== cfg.webOrigin && !xCallbackRequest)
+      const providerCallbackRequest = req.method === "GET" && [PREFIX + "/x/callback", PREFIX + "/facebook/callback"].includes(url.pathname);
+      const facebookSignedCallback = req.method === "POST" && [PREFIX + "/facebook/deauthorize", PREFIX + "/facebook/data-deletion"].includes(url.pathname);
+      if (origin && origin !== cfg.webOrigin && !providerCallbackRequest && !facebookSignedCallback)
         fail(403, "origin_denied", "Origin is not allowed.");
-      if (req.method === "POST" && origin !== cfg.webOrigin)
+      if (req.method === "POST" && origin !== cfg.webOrigin && !facebookSignedCallback)
         fail(403, "origin_denied", "Origin is required.");
       let ip = req.socket.remoteAddress || "unknown";
       if (cfg.trustProxy) {
@@ -1419,17 +1617,15 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
         /\/(email|google)\//.test(url.pathname) ||
         url.pathname.endsWith("/google") ||
         (/\/metamask(?:\/|$)/.test(url.pathname) && url.pathname !== PREFIX + "/metamask/cancel") ||
-        (/\/x(?:\/|$)/.test(url.pathname) && ![PREFIX + "/x/status", PREFIX + "/x/cancel", PREFIX + "/x/done"].includes(url.pathname))
+        (/\/x(?:\/|$)/.test(url.pathname) && ![PREFIX + "/x/status", PREFIX + "/x/cancel", PREFIX + "/x/done"].includes(url.pathname)) ||
+        (/\/facebook(?:\/|$)/.test(url.pathname) && ![PREFIX + "/facebook/status", PREFIX + "/facebook/cancel", PREFIX + "/facebook/done", PREFIX + "/facebook/deletion-status"].includes(url.pathname))
       )
         rate("authip:" + ip, 30);
       let body = {};
       if (req.method === "POST") {
-        if (
-          !String(req.headers["content-type"] || "").startsWith(
-            "application/json"
-          )
-        )
-          fail(415, "json_required", "JSON request required.");
+        const contentType = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+        if (contentType !== (facebookSignedCallback ? "application/x-www-form-urlencoded" : "application/json"))
+          fail(415, facebookSignedCallback ? "form_required" : "json_required", facebookSignedCallback ? "Form request required." : "JSON request required.");
         let size = 0,
           chunks = [];
         for await (const chunk of req) {
@@ -1437,7 +1633,12 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
           if (size > 32768) fail(413, "too_large", "Request is too large.");
           chunks.push(chunk);
         }
-        try {
+        if (facebookSignedCallback) {
+          const form = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+          if (form.getAll("signed_request").length !== 1 || [...form.keys()].some(key => key !== "signed_request"))
+            fail(400, "invalid_facebook_request", "Invalid Facebook request.");
+          body = { signed_request: form.get("signed_request") };
+        } else try {
           body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
         } catch {
           fail(400, "invalid_json", "Invalid JSON.");
@@ -1451,7 +1652,7 @@ CREATE INDEX IF NOT EXISTS identities_email ON identities(email);`);
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify(result));
     } catch (error) {
-      const known = error instanceof Failure || error instanceof MetaMaskSignInError;
+      const known = error instanceof Failure || error instanceof MetaMaskSignInError || error instanceof FacebookOAuthError;
       res.statusCode = known ? error.status || 400 : 500;
       res.setHeader("Content-Type", "application/json");
       res.end(

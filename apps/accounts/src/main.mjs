@@ -11,6 +11,8 @@ const service = await createAccountServer({
   googleClientId: env.OSP_ACCOUNTS_GOOGLE_CLIENT_ID || "",
   xClientId: env.OSP_ACCOUNTS_X_CLIENT_ID || "",
   xClientSecret: env.OSP_ACCOUNTS_X_CLIENT_SECRET || "",
+  facebookAppId: env.OSP_ACCOUNTS_FACEBOOK_APP_ID || "",
+  facebookAppSecret: env.OSP_ACCOUNTS_FACEBOOK_APP_SECRET || "",
   metamaskEnabled: env.OSP_ACCOUNTS_METAMASK_ENABLED !== "false",
   smtpUrl: env.OSP_ACCOUNTS_SMTP_URL || "",
   mailFrom: env.OSP_ACCOUNTS_MAIL_FROM || "",

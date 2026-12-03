@@ -6,6 +6,8 @@ import { errorMessage } from "../../util/format";
 import { useVault, useVaultStore } from "../../vault/context";
 import { GoogleSignIn } from "./GoogleSignIn";
 import { XSignIn } from "./XSignIn";
+import { FacebookSignIn } from "./FacebookSignIn";
+import { SignInButton } from "./SignInButton";
 import { MetaMaskSignIn } from "./MetaMaskSignIn";
 import { useAccountsConfig } from "./useAccountsConfig";
 
@@ -88,11 +90,12 @@ export function AccountAccessPage() {
           <p>Use the same account and wallet on your devices. Download a recovery file in Linked accounts to keep access if you lose access to a linked account.</p>
           <p className="hint">{HOSTED_CONSENT}</p>
           <label className="checkbox-row"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} />I understand and want to use online sign-in.</label>
+          <div className="provider-options" aria-label="Sign-in options">
           {config.googleClientId && (consent ? <GoogleSignIn clientId={config.googleClientId} disabled={busy} onCredential={async credential => {
             const ticket = ++attempt.current;
             setBusy(true); setError("");
             try { await finish(await hostedAccounts.google(credential, !vault.account), ticket); } finally { if (alive.current) setBusy(false); }
-          }} /> : <p className="hint">Accept above to continue with Google.</p>)}
+          }} /> : <SignInButton provider="google" disabled />)}
           {config.xEnabled && (consent ? <XSignIn key={authScope} disabled={busy}
             startFlow={() => hostedAccounts.xStart(vault.account ? "login" : "create")}
             onBusyChange={value => { if (alive.current) { setBusy(value); if (value) { attempt.current++; setError(""); setMessage(""); } } }}
@@ -101,7 +104,16 @@ export function AccountAccessPage() {
               assertFlow(); assertAttempt(ticket);
               const result = await hostedAccounts.x(flowId, !vault.account);
               assertFlow(); await finish(result, ticket, assertFlow);
-            }} /> : <p className="hint">Accept above to continue with X.</p>)}
+            }} /> : <SignInButton provider="x" disabled />)}
+          {config.facebookEnabled && (consent ? <FacebookSignIn key={`facebook:${authScope}`} disabled={busy}
+            startFlow={() => hostedAccounts.facebookStart(vault.account ? "login" : "create")}
+            onBusyChange={value => { if (alive.current) { setBusy(value); if (value) { attempt.current++; setError(""); setMessage(""); } } }}
+            onReady={async (flowId, assertFlow) => {
+              const ticket = attempt.current;
+              assertFlow(); assertAttempt(ticket);
+              const result = await hostedAccounts.facebook(flowId, !vault.account);
+              assertFlow(); await finish(result, ticket, assertFlow);
+            }} /> : <SignInButton provider="facebook" disabled />)}
           {config.metamaskEnabled && (consent ? <MetaMaskSignIn key={`metamask:${authScope}`} disabled={busy} mode={vault.account ? "login" : "create"}
             onBusyChange={value => { if (alive.current) { setBusy(value); if (value) { attempt.current++; setError(""); setMessage(""); } } }}
             onReady={async (flowId, signature, assertFlow) => {
@@ -109,15 +121,18 @@ export function AccountAccessPage() {
               assertFlow(); assertAttempt(ticket);
               const result = await hostedAccounts.metamask(flowId, signature, !vault.account);
               assertFlow(); await finish(result, ticket, assertFlow);
-            }} /> : <p className="hint">Accept above to continue with MetaMask.</p>)}
+            }} /> : <SignInButton provider="metamask" disabled />)}
+          </div>
+          {!consent && <p className="hint">Accept above to choose a sign-in method.</p>}
         </>}
-        {(config.emailEnabled || mode === "verify" || mode === "reset") && <form className="stack" onSubmit={e => { e.preventDefault(); void submit(); }}>
+        {(mode === "login" || mode === "create") && config.emailEnabled && (config.googleClientId || config.xEnabled || config.facebookEnabled || config.metamaskEnabled) && <div className="account-auth-divider"><span>or use email</span></div>}
+        {(config.emailEnabled || mode === "verify" || mode === "reset") && <form className="stack account-email-form" onSubmit={e => { e.preventDefault(); void submit(); }}>
           {(mode === "login" || mode === "create" || mode === "forgot") && <Field label="Email address">{id => <input id={id} type="email" autoComplete="email" required value={email} disabled={busy} onChange={e => setEmail(e.target.value)} />}</Field>}
           {(mode === "login" || mode === "create" || mode === "reset") && <Field label="Password" hint={mode === "login" ? undefined : "Use at least 12 characters. This is your online sign-in password."}>{id => <input id={id} type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={mode === "login" ? 1 : 12} required value={password} disabled={busy} onChange={e => setPassword(e.target.value)} />}</Field>}
           {(mode === "create" || mode === "reset") && <Field label="Repeat password">{id => <input id={id} type="password" autoComplete="new-password" required value={confirm} disabled={busy} onChange={e => setConfirm(e.target.value)} />}</Field>}
           {mode === "verify" && <><p>Only confirm if you requested this email. Enter the password you chose when creating or linking your account.</p><Field label="Password chosen for this confirmation">{id => <input id={id} type="password" autoComplete="current-password" required value={password} disabled={busy} onChange={e => setPassword(e.target.value)} />}</Field></>}
           {vault.rememberAvailable && mode !== "create" && mode !== "forgot" && <div><label className="checkbox-row"><input type="checkbox" checked={remember} disabled={busy} onChange={e => setRemember(e.target.checked)} />Remember this device for 30 days</label><p className="hint">Use only on a personal device. Anyone using this browser can access your wallet while remembered.</p></div>}
-          <Button type="submit" variant="primary" busy={busy} disabled={mode === "create" && (!consent || !!vault.account)}>{mode === "create" ? "Create account and send confirmation" : mode === "forgot" ? "Send password reset link" : mode === "reset" ? "Save password and sign in" : mode === "verify" ? "Confirm email and continue" : "Sign in with email"}</Button>
+          <SignInButton provider="email" type="submit" busy={busy} disabled={mode === "create" && (!consent || !!vault.account)}>{mode === "create" ? "Create account and send confirmation" : mode === "forgot" ? "Send password reset link" : mode === "reset" ? "Save password and sign in" : mode === "verify" ? "Confirm email and continue" : "Sign in with email"}</SignInButton>
         </form>}
         {mode === "login" && config.emailEnabled && <div className="row">{!vault.account && <Button variant="ghost" disabled={busy} onClick={() => switchMode("create")}>Create an email account</Button>}<Button variant="ghost" disabled={busy} onClick={() => switchMode("forgot")}>Forgot password?</Button></div>}
         {mode !== "login" && <Button variant="ghost" disabled={busy} onClick={() => switchMode("login")}>Back to sign in</Button>}

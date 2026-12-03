@@ -1,11 +1,13 @@
 import { exportIdentity, importIdentity, toBase64url, type Identity, type IdentityExport } from "@osp/sdk";
 
-export interface AccountsConfig { enabled: boolean; googleClientId?: string; xEnabled?: boolean; metamaskEnabled?: boolean; emailEnabled: boolean; custody?: "hosted-encrypted" }
-export interface AccountLink { id: string; provider: "google" | "email" | "x" | "metamask"; email: string; username?: string; address?: string }
+export interface AccountsConfig { enabled: boolean; googleClientId?: string; xEnabled?: boolean; facebookEnabled?: boolean; metamaskEnabled?: boolean; emailEnabled: boolean; custody?: "hosted-encrypted" }
+export interface AccountLink { id: string; provider: "google" | "email" | "x" | "facebook" | "metamask"; email: string; username?: string; displayName?: string; address?: string }
 export interface HostedSession { identity: IdentityExport; account: string; links: AccountLink[] }
 export interface LinkedAccounts { account: string; links: AccountLink[]; discoverable: boolean }
-export interface XFlowStart { authorizationUrl: string; flowId: string; expiresAt: number }
-export interface XFlowStatus { status: "pending" | "ready" | "error"; error?: string }
+export interface OAuthFlowStart { authorizationUrl: string; flowId: string; expiresAt: number }
+export interface OAuthFlowStatus { status: "pending" | "ready" | "error"; error?: string }
+export type XFlowStart = OAuthFlowStart;
+export type XFlowStatus = OAuthFlowStatus;
 export type MetaMaskMode = "login" | "create" | "link";
 export interface MetaMaskFlowStart { flowId: string; message: string; expiresAt: number; address: string; chainId: string }
 
@@ -76,6 +78,10 @@ export const hostedAccounts = {
   xStatus: (flowId: string) => accountsRequest<XFlowStatus>("/x/status", { flowId }),
   xCancel: (flowId: string) => accountsRequest<{ ok: boolean }>("/x/cancel", { flowId }),
   x: (flowId: string, create = true) => accountsRequest<HostedSession>("/x", { flowId, create }),
+  facebookStart: (mode: "login" | "create" | "link", account?: string) => accountsRequest<OAuthFlowStart>("/facebook/start", { mode, ...(account && { account }) }),
+  facebookStatus: (flowId: string) => accountsRequest<OAuthFlowStatus>("/facebook/status", { flowId }),
+  facebookCancel: (flowId: string) => accountsRequest<{ ok: boolean }>("/facebook/cancel", { flowId }),
+  facebook: (flowId: string, create = true) => accountsRequest<HostedSession>("/facebook", { flowId, create }),
   metamaskStart: (mode: MetaMaskMode, address: string, chainId: string, account?: string) => accountsRequest<MetaMaskFlowStart>("/metamask/start", { mode, address, chainId, ...(account && { account }) }),
   metamaskCancel: (flowId: string) => accountsRequest<{ ok: boolean }>("/metamask/cancel", { flowId }),
   metamask: (flowId: string, signature: string, create = true) => accountsRequest<HostedSession>("/metamask", { flowId, signature, create }),

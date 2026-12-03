@@ -86,7 +86,11 @@ async function signInX() {
 it("requires consent before X signup and opens the returned portable wallet", async () => {
   h.config.mockResolvedValue({ enabled: true, xEnabled: true, emailEnabled: true });
   await render();
-  expect(container.textContent).toContain("Accept above to continue with X");
+  expect(container.textContent).toContain("Accept above to choose a sign-in method");
+  const placeholder = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Continue with X")!;
+  expect(placeholder.disabled).toBe(true);
+  await act(async () => placeholder.click());
+  expect(h.xStart).not.toHaveBeenCalled(); expect(h.x).not.toHaveBeenCalled();
   expect(container.textContent).not.toContain("Test X sign-in");
   await acceptX(); await signInX(); await settled();
   expect(h.xStart).toHaveBeenCalledWith("create"); expect(h.x).toHaveBeenCalledWith("x-flow", true);
