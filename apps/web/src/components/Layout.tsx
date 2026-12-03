@@ -21,6 +21,7 @@ import { useSocialMetadata } from "../features/post/useSocialMetadata";
 import { FeedSwitch } from "./FeedSwitch";
 import { useMobileChrome } from "./useMobileChrome";
 import { FeedViewControl, useFeedView } from "../features/feed/FeedViewControl";
+import { PrivacyPolicyLink } from "./PrivacyNotice";
 
 function DeploymentBanner() {
   const { resolved } = useServices();
@@ -135,7 +136,7 @@ export function Layout({ children }: { children: ReactNode }) {
     <aside className="sidebar">
       <Link to="/" className="brand" aria-label={`${APP_NAME} home`}><span>Open<span className="brand-light">Social</span></span></Link>
       <nav className="desktop-nav" aria-label="Primary">{[primary[0], secondary.find(item=>item.to==="/videos")!, secondary.find(item=>item.to==="/images")!, secondary.find(item=>item.to==="/groups")!, primary[2], secondary[0], primary[3], primary[4], secondary.find(item=>item.to==="/wallet")!, secondary[1]].map(item => navItem(item))}</nav>
-      <div className="sidebar-bottom">{navItem(secondary.find(item=>item.to==="/settings")!)}<button className="nav-item" onClick={() => setMenuOpen(true)}><Icon name="more" size={22}/>More</button><Link className="btn btn-primary create-post" to="/compose"><Icon name="plus" size={19}/>Create a post</Link></div>
+      <div className="sidebar-bottom">{navItem(secondary.find(item=>item.to==="/settings")!)}<button className="nav-item" onClick={() => setMenuOpen(true)}><Icon name="more" size={22}/>More</button><Link className="btn btn-primary create-post" to="/compose"><Icon name="plus" size={19}/>Create a post</Link><PrivacyPolicyLink footer /></div>
     </aside>
     <div className="app-workspace">
       <header className="topbar" inert={chromeHidden}>
@@ -161,7 +162,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <div className="page-header"><h2 id="more-menu-title">More to explore</h2><Button variant="ghost" aria-label="Close menu" onClick={() => setMenuOpen(false)}><Icon name="close"/></Button></div>
       <div ref={menuBody} className="more-menu-body">
         <nav aria-label="More navigation">{navItem(primary[1])}{secondary.filter(item => item.to !== "/tokens" || protocol?.deployment?.economy !== "token-free").map(item => navItem(item))}</nav>
-        <div className="menu-footer"><InstallButton/>{lockControl}</div>
+        <div className="menu-footer"><InstallButton/>{lockControl}<PrivacyPolicyLink footer /></div>
       </div>
     </dialog>
     <MobileInstallPrompt blocked={chromeHidden || menuOpen}/>

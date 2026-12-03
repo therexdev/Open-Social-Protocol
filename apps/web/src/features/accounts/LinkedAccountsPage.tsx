@@ -13,6 +13,7 @@ import { FacebookSignIn } from "./FacebookSignIn";
 import { SignInButton } from "./SignInButton";
 import { MetaMaskSignIn } from "./MetaMaskSignIn";
 import { useAccountsConfig } from "./useAccountsConfig";
+import { PrivacyNotice } from "../../components/PrivacyNotice";
 
 export function LinkedAccountsPage() {
   const account = useVault(state => state.account);
@@ -108,7 +109,7 @@ function LinkedAccountPanel() {
   });
   if (!session) return <div className="page narrow"><Notice><Link to="/welcome">Unlock your account</Link> to manage sign-in methods.</Notice></div>;
   return <div className="page narrow stack">
-    <div><h1>Linked accounts</h1><p>Manage how you sign in to this same Open Social account and wallet.</p><p className="mono">{session.identity.account}</p></div>
+    <div><h1>Linked accounts</h1><p>Manage how you sign in to this same Open Social account and wallet.</p><p className="mono">{session.identity.account}</p><PrivacyNotice /></div>
     {error && <Notice kind="error">{error}</Notice>}{message && <Notice kind="success">{message}</Notice>}
     <Card title="Your independent recovery file">
       <p>Your recovery file works even if you lose access to Google, Facebook, X, email, or MetaMask. Anyone with this file can control your wallet and private content, so keep it somewhere safe.</p>

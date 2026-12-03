@@ -14,6 +14,7 @@ import { readFileText } from "../../util/download";
 import { errorMessage } from "../../util/format";
 import { useVault, useVaultStore } from "../../vault/context";
 import { UnlockScreen } from "./UnlockScreen";
+import { PrivacyNotice } from "../../components/PrivacyNotice";
 
 type Mode = "choose" | "create" | "import" | "register";
 
@@ -87,6 +88,7 @@ export function RegisterStep({ onDone }: { onDone: () => void }) {
       <p>
         Your account is saved on this device. Registering publishes your account and the key friends use to share private posts with you. {resolved.sponsorUrls.length > 0 ? "A sponsor pays the network fee." : "No sponsor is configured, so your account pays the fee; add one in Settings if you have none."}
       </p>
+      <PrivacyNotice />
       <Field label="Display name (optional, public)">{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={64} disabled={busy} />}</Field>
       {session && <HandleField client={protocol} account={session.identity.account} value={handle} onChange={setHandle} disabled={busy}/>}
       {!indexer.configured && <Notice kind="info">No indexer is configured yet; you can still register and add one in Settings later.</Notice>}
@@ -163,6 +165,7 @@ export function OnboardingPage() {
           <BrandMark/><h2>Welcome to Open Social</h2>
           {from !== "/" && <p className="muted">After setting up your account you will return to the page you opened.</p>}
           <p>Make yourself at home. Share with everyone or just your friends, and keep the same account and connections across compatible apps.</p>
+          <PrivacyNotice />
           <div className="row">
             <Link className="btn btn-primary" to="/account-access">Sign in or create an account</Link>
             <Button variant="primary" onClick={() => setMode("create")}>
@@ -183,6 +186,7 @@ export function OnboardingPage() {
               void submit();
             }}
           >
+            <PrivacyNotice />
             {mode === "import" && (
               <>
                 <Field label="Identity file">

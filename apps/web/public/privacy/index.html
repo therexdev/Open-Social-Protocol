@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f3f7f5">
+  <meta name="description" content="How Open Social handles accounts, linked logins, public and private content, KAI conversations, and privacy and deletion requests.">
+  <meta name="referrer" content="no-referrer">
+  <link rel="canonical" href="https://opensocial.online/privacy/">
+  <title>Privacy Policy · Open Social</title>
+  <style>
+    * { box-sizing: border-box; }
+    html { color-scheme: light; scroll-padding-top: 1.5rem; }
+    body { margin: 0; background: #f3f7f5; color: #20312d; font: 1rem/1.75 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; overflow-wrap: anywhere; }
+    a { color: #006e60; text-underline-offset: .2em; }
+    a:hover { color: #004d43; }
+    a:focus-visible { outline: 3px solid #008774; outline-offset: 5px; border-radius: 3px; }
+    .skip { position: absolute; left: 1rem; top: -6rem; background: white; padding: .5rem 1rem; }
+    .skip:focus { top: 1rem; }
+    header, main, footer { width: min(900px, 100%); margin-inline: auto; padding-inline: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right)); }
+    header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; padding-top: max(1.4rem, env(safe-area-inset-top)); padding-bottom: 1.4rem; }
+    .brand { text-decoration: none; color: #172421; font-size: 1.5rem; font-weight: 800; letter-spacing: -.06em; }
+    .brand span { color: #008774; }
+    .back { padding: .45rem 1rem; border: 1px solid #c8d9d3; border-radius: 999px; font-size: .9rem; text-decoration: none; font-weight: 600; }
+    main { padding-top: .5rem; }
+    article { background: #fff; border: 1px solid #dce6e1; border-radius: 24px; padding: clamp(1.25rem, 4vw, 3rem); }
+    .eyebrow { color: #006e60; font-size: .8rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; margin: 0 0 .5rem; }
+    h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.15; letter-spacing: -.045em; margin: 0 0 .75rem; }
+    h2 { font-size: 1.3rem; line-height: 1.4; margin: 0 0 .7rem; letter-spacing: -.02em; }
+    p { margin: .75rem 0; }
+    ul, ol { padding-left: 1.4rem; }
+    li { margin-block: .6rem; }
+    .updated { color: #566a63; font-size: .9rem; }
+    .summary { background: #edf7f3; border-left: 3px solid #008774; border-radius: 0 14px 14px 0; padding: .75rem 1.25rem; margin-block: 1.5rem; }
+    nav { margin-block: 2rem; padding-bottom: 1.5rem; border-bottom: 1px solid #e0e8e4; }
+    nav ul { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; padding: 0; list-style: none; }
+    nav li { margin: 0; }
+    section { margin-top: 2rem; }
+    section + section { padding-top: 1.5rem; border-top: 1px solid #edf1ef; }
+    footer { padding-top: 1.5rem; padding-bottom: max(2rem, env(safe-area-inset-bottom)); color: #566a63; font-size: .9rem; }
+    @media print { body { background: white; color: black; } header, footer, nav, .skip { display: none; } article { border: 0; padding: 0; } main { width: 100%; } a { color: inherit; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#policy">Skip to privacy policy</a>
+  <header>
+    <a class="brand" href="/" aria-label="Open Social home">Open<span>Social</span></a>
+    <a class="back" href="/">Back to Open Social</a>
+  </header>
+  <main id="policy">
+    <article>
+      <p class="eyebrow">Your account. Your choices.</p>
+      <h1>Privacy Policy</h1>
+      <p class="updated">Last updated: <time datetime="2026-12-03">December 3, 2026</time></p>
+      <p>This policy explains how Open Social ("we", "us") handles information through <a href="https://opensocial.online/">opensocial.online</a>, its installed web app, and the account and related services we provide. It covers visitors and account holders. Independent applications, blockchain operators, and third-party services have their own practices.</p>
+      <p>For privacy questions or requests, contact <a href="mailto:welcome@opensocial.online">welcome@opensocial.online</a>.</p>
+      <div class="summary">
+        <p><strong>Please understand before you share:</strong> public posts and blockchain activity can be read and copied by others. Private content is encrypted, but recipients can retain copies. Online sign-in stores recovery data that our account service can decrypt to restore your account. Unlinking a login does not erase blockchain history.</p>
+      </div>
+      <nav aria-label="Privacy policy contents">
+        <h2>In this policy</h2>
+        <ul>
+          <li><a href="#information">Information we handle</a></li>
+          <li><a href="#linked-accounts">Linked logins</a></li>
+          <li><a href="#content">Public and private content</a></li>
+          <li><a href="#kai">KAI</a></li>
+          <li><a href="#use">Use and sharing</a></li>
+          <li><a href="#storage">Cookies and storage</a></li>
+          <li><a href="#retention">Retention</a></li>
+          <li><a href="#data-deletion">Your choices and deletion</a></li>
+          <li><a href="#contact">Contact</a></li>
+        </ul>
+      </nav>
+      <section id="information">
+        <h2>1. Information we handle</h2>
+        <ul>
+          <li><strong>Account and profile information:</strong> your Open Social wallet address, public keys, handle, display name, profile information, and the content and settings you choose to provide.</li>
+          <li><strong>Sign-in and recovery information:</strong> linked-provider identifiers, verified email details, email-login password hashes, authentication challenges, sessions, and encrypted recovery information when you enable online sign-in.</li>
+          <li><strong>Social activity:</strong> posts, uploads, comments, reactions, votes, relationships, messages, and associated identifiers, timestamps, access settings, and transaction references.</li>
+          <li><strong>Wallet and service activity:</strong> public transactions, token transfers, tips, membership and credit purchases, balances, and usage information needed to provide these features.</li>
+          <li><strong>Technical and support information:</strong> information sent with service requests, such as IP address, browser information and request timing, security and error records, and information you send when asking for help.</li>
+        </ul>
+        <p>Information comes from you, your browser or wallet, providers you authorize, public blockchain records, and other users who interact with you. You can read public content without creating an account. Features that publish, transact, or save private account data require the information needed to operate them.</p>
+      </section>
+      <section id="linked-accounts">
+        <h2>2. Linked logins and account recovery</h2>
+        <p>You can use a local account with a recovery file or choose an available online sign-in method. Linking a method associates that identity with your Open Social wallet so it can be opened on another device.</p>
+        <ul>
+          <li><strong>Email and password:</strong> we process your email address, confirmation and reset requests, and a password hash. We do not store your email-login password in readable form.</li>
+          <li><strong>Google:</strong> we use your Google account identifier, email address, and email-verification status to identify your linked account.</li>
+          <li><strong>X:</strong> we use your X account identifier and username. The sign-in integration does not import your timeline or request your X password.</li>
+          <li><strong>Facebook:</strong> we use your app-specific Facebook identifier and, when supplied, your display name. Facebook Login does not request your Facebook email, posts, friends list, or messages. It does not automatically publish to Facebook.</li>
+          <li><strong>MetaMask:</strong> we verify your Ethereum account address and a signed sign-in message. This links to a separate Open Social/Koinos wallet. We do not request your MetaMask recovery phrase or private key; the sign-in message does not authorize a payment or token approval.</li>
+        </ul>
+        <p>Authorization codes, provider tokens, and signed challenges are processed to verify sign-in. X and Facebook access tokens are used for verification and are not retained as ongoing access tokens by the accounts service. Providers handle their own login pages, account security, cookies, and service records under their policies.</p>
+        <p><strong>Hosted recovery is a trust choice.</strong> Online sign-in stores an encrypted copy of your Open Social recovery identity, including wallet and private-content keys, on our accounts service. The service controls the keys needed to decrypt that copy and can restore it after successful sign-in. Encryption at rest does not make these hosted keys inaccessible to the service. A local-only account does not upload its recovery identity to the accounts service unless you choose to link online access.</p>
+        <p>Email lookup is optional and disabled by default. If you enable it, a person using the supported lookup feature with your exact verified email can obtain the associated wallet address. This does not publish a list of email addresses.</p>
+      </section>
+      <section id="content">
+        <h2>3. Public content, private content, and the blockchain</h2>
+        <p>Public profiles and public content are available to other people and may be indexed, downloaded, or redistributed. Open Social uses Koinos for public ledger records, including account and social actions, transactions, and content references. Current website uploads store text and media off-chain, including through Cloudflare R2. Off-chain storage does not make public content private.</p>
+        <p>Supported private posts, attachments, and messages are encrypted before upload. Their intended recipients can decrypt them, and access-related metadata, addresses, timing, and ledger references may remain visible. Removing a recipient cannot recall keys or copies they already received. Hosted recovery, described above, also affects who can access your account's keys.</p>
+        <p><strong>Blockchain records cannot be erased by us.</strong> A removal or visibility change in the app may change what the interface displays without removing historical ledger entries, underlying stored files, caches, or copies held by recipients and independent services. Do not place secrets or sensitive personal information in public profiles, public posts, or transaction fields.</p>
+      </section>
+      <section id="kai">
+        <h2>4. KAI conversations and saved chats</h2>
+        <p>When you use KAI, your prompt, relevant conversation or post context, selected model, authentication information, and usage requests are sent to the Koinos AI service. The AI or compute providers used to answer the request process the content needed to generate a response. Search features may send relevant queries to search providers.</p>
+        <p>Asking KAI about private content shares the selected, decrypted content with the AI service after the app's sharing confirmation. Post context can include the author, post link, selected replies, and descriptions of attachments. Only submit information you are comfortable sharing for this purpose.</p>
+        <p>Saved conversations are separately encrypted on your device before supported cross-device synchronization. This protects stored chat copies; it does not prevent the AI service from processing readable prompts during a live request. Model and infrastructure providers have their own retention and data-use practices; this policy does not promise that every provider offers zero retention or excludes every use for training.</p>
+      </section>
+      <section id="use">
+        <h2>5. Why we use information and who receives it</h2>
+        <p>We use information to provide accounts and recovery, display and deliver content, process requested social and wallet actions, provide KAI and paid features, send account-confirmation and security messages, respond to support and privacy requests, prevent abuse, and maintain reliable services.</p>
+        <p>Information is shared with the recipients you select and with the services needed for the features you use. These include hosting and content-delivery providers such as Cloudflare, email delivery such as Titan, chosen sign-in and wallet providers, Koinos RPC and indexing services, and Koinos AI and its processing providers. Public blockchain transactions are distributed to independent network participants. External content and links may also cause your browser to contact the site hosting them.</p>
+        <p>We may disclose information when required by applicable law or when necessary to investigate abuse, protect accounts and services, or establish or defend legal claims. Linking Facebook for sign-in is used for account access and recovery, not to obtain permission to read or market to your Facebook friends.</p>
+        <p>Where data-protection law requires a legal basis, we process information as needed to provide the services you request, for legitimate interests in security, fraud prevention, support and reliability, to meet legal obligations, and with consent where required. You can withdraw an optional authorization through the relevant settings; withdrawing it does not undo processing already lawfully performed.</p>
+        <p>Our providers and the public blockchain network may process information outside your country. Privacy protections can differ by location. Contact us for information about the providers, processing locations, and safeguards relevant to your request.</p>
+      </section>
+      <section id="storage">
+        <h2>6. Cookies, browser storage, and security</h2>
+        <p>The accounts service uses cookies to maintain sign-in sessions and bind login attempts to the browser that started them. The app uses browser storage for the local wallet, remembered-device access if selected, settings, drafts, cached content, transaction state, and saved chats. The installed web app also caches application files for loading and offline use.</p>
+        <p>The website application does not embed third-party advertising pixels or a general-purpose analytics SDK. Some preferences and promotion display limits are remembered locally. Hosting, CDN, sign-in, and other providers may still process technical records and use their own cookies when contacted. Browser controls can restrict cookies and storage, but some sign-in and account features may then stop working.</p>
+        <p>We use measures including HTTPS, encrypted wallet storage, password hashing, expiring authentication approvals, and request limits. These measures do not guarantee that every device, account, or service is immune to compromise. Keep recovery files private and use trusted devices. Clearing browser data can remove local keys and drafts; save and check your recovery file first.</p>
+      </section>
+      <section id="retention">
+        <h2>7. How long information is kept</h2>
+        <p>We retain account and service information while it is needed for the feature you use, to honor your choices, resolve requests or disputes, prevent abuse, and meet applicable obligations. Relevant criteria include whether an account connection remains active, whether content is still available, security needs, and whether a record must be retained by law.</p>
+        <p>Temporary sign-in approvals and confirmation links expire. Facebook deletion-status receipts are available for 90 days. Limited revocation and replay-prevention records are retained to stop an old login response or database backup from restoring access you removed; these can include wallet identifiers and protected provider references.</p>
+        <p>Backup copies and operational records may remain after active account data is removed. Unlinking is not a promise that all historical backups or logs are immediately erased. Public blockchain history and copies controlled by others have independent retention and may persist indefinitely.</p>
+      </section>
+      <section id="data-deletion">
+        <h2>8. Your choices and data-deletion requests</h2>
+        <p><strong>You can request deletion whether or not you can still sign in.</strong> Email <a href="mailto:welcome@opensocial.online?subject=Open%20Social%20privacy%20request">welcome@opensocial.online</a> with the subject "Open Social privacy request". Identify the account by its public wallet address or handle, say what you want removed, and provide a way to reply. Do not send a password, private key, seed phrase, or recovery file. We may ask for proportionate proof that you control the account before acting.</p>
+        <ol>
+          <li><strong>Remove a login connection:</strong> open <a href="/linked-accounts">Linked accounts</a> while signed in and choose Unlink for the relevant method. The active association is removed and related access is revoked. Download and check a recovery file first so you do not lose access.</li>
+          <li><strong>Remove all online recovery:</strong> unlink every online sign-in method and complete the recovery and local-passphrase steps shown in the app. The accounts service removes the active hosted recovery record and its per-account encryption key. Your independently controlled wallet and your own recovery files remain.</li>
+          <li><strong>Remove Facebook access:</strong> unlink Facebook in Open Social, or remove Open Social in Facebook's Apps and Websites settings. You can also request data deletion through Facebook's available deletion option. When Meta delivers its verified callback, the account service removes the applicable Facebook connection and related pending data and returns a deletion-status link. A newer connection you explicitly establish is not removed by an older request. Other linked methods remain available. If Facebook was the final online method, hosted recovery is removed as described above. You can always use the email request route instead.</li>
+          <li><strong>Remove content or chats:</strong> use the available post and saved-chat controls. For deletion of hosted information or files beyond those controls, email us with the relevant links or identifiers. Unlinking a login or hiding a post does not automatically erase its underlying media or every service record.</li>
+        </ol>
+        <p>We will review requests for information under our control and explain any limits or verification needed. We cannot erase or rewrite public blockchain entries, remove copies held by other people or independent applications, or revoke recovery files already downloaded. These limits do not prevent you from asking us to remove off-chain personal information we control.</p>
+        <p>Depending on the law that applies to you, you may have rights to access, correct, delete, or obtain a copy of personal information, restrict or object to certain processing, withdraw consent, or complain to your data-protection authority. Contact us to exercise these rights. Requests are assessed under applicable law, including any required response periods and retention exceptions.</p>
+      </section>
+      <section id="contact">
+        <h2>9. Contact and policy changes</h2>
+        <p>Send privacy questions, account-data requests, or concerns about a child's information to <a href="mailto:welcome@opensocial.online">welcome@opensocial.online</a>. Include only the information needed to explain your request.</p>
+        <p>We may update this policy as Open Social's features or practices change. The date at the top identifies the current version. Material changes will be communicated through the site or another appropriate channel, with additional notice or consent where required.</p>
+      </section>
+    </article>
+  </main>
+  <footer><a href="/">Open Social</a> · <a href="mailto:welcome@opensocial.online">Privacy contact</a></footer>
+</body>
+</html>

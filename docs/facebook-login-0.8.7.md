@@ -28,9 +28,13 @@ The integration does not request Facebook posts, friends, or publishing access.
 6. Configure the data deletion request callback:
    `https://accounts.opensocial.online/api/accounts/facebook/data-deletion`
 7. Supply your app icon, contact email, published privacy-policy URL, terms URL,
-   and the other details requested by the dashboard. The privacy policy should
-   describe the Facebook identity data used for login and how people can remove
-   it. This implementation guide is not a replacement for your site's policy.
+   and the other details requested by the dashboard. Frontend 0.8.9 includes the
+   public policy at `https://opensocial.online/privacy/` and deletion instructions
+   at `https://opensocial.online/privacy/#data-deletion`. Upload its `privacy/`
+   directory with the other frontend files before entering the policy URL.
+   Keep the signed deletion callback in step 6 configured. Check that your
+   published policy's operator/contact details and actual practices are current.
+   The privacy page is a notice, not a Terms of Service page.
 8. Keep the permission set to **public_profile**. Email, friend-list, posts, and
    Pages permissions are not needed for this feature.
 9. Copy the **App ID** and **App Secret** from the app settings. Enter them only

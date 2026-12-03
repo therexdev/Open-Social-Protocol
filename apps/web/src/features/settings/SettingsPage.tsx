@@ -271,7 +271,7 @@ function AboutSection() {
       </p>
       <ul>
         <li>
-          <strong>Network:</strong> {resolved.network}. Your posts and relationships live on the Koinos blockchain; encryption happens on this device.
+          <strong>Network:</strong> {resolved.network}. Account and social actions are recorded on Koinos. Current website text and media uploads are stored off-chain; supported private content is encrypted on this device.
         </li>
         <li>
           <strong>Indexer</strong> ({resolved.indexerUrl || "none"}): a read cache rebuilt from public chain history. Anyone can run one (`apps/indexer`) and you can
@@ -289,7 +289,7 @@ function AboutSection() {
         </li>
       </ul>
       <p>
-        Source and documentation: <a href={DOCS.repository}>{DOCS.repository}</a>. No analytics or telemetry are collected.
+        Source and documentation: <a href={DOCS.repository}>{DOCS.repository}</a>. Read our <a href="/privacy/" target="_blank" rel="noopener noreferrer" aria-label="Privacy Policy (opens in a new tab)">Privacy Policy</a> for details about account data, browser storage, and service records.
       </p>
     </div>
   );

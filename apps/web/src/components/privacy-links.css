@@ -1,0 +1,11 @@
+.privacy-policy-link { color: var(--accent); text-underline-offset: .2em; }
+.privacy-policy-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.privacy-notice { color: var(--muted); font-size: .8125rem; line-height: 1.6; margin: .5rem 0; }
+.privacy-footer-link { display: inline-flex; align-items: center; gap: .6rem; min-height: 44px; padding: .5rem .75rem; color: var(--muted); font-size: .8125rem; }
+.privacy-footer-link .icon { flex: none; }
+.sidebar-bottom > .privacy-footer-link { align-self: flex-start; }
+.more-menu .menu-footer > .privacy-footer-link { align-self: flex-start; }
+@media (min-width: 761px) and (max-width: 1100px) {
+  .sidebar-bottom > .privacy-footer-link { align-self: stretch; justify-content: center; }
+  .sidebar-bottom > .privacy-footer-link > span { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

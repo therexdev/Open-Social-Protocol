@@ -10,6 +10,7 @@ import { FacebookSignIn } from "./FacebookSignIn";
 import { SignInButton } from "./SignInButton";
 import { MetaMaskSignIn } from "./MetaMaskSignIn";
 import { useAccountsConfig } from "./useAccountsConfig";
+import { PrivacyNotice } from "../../components/PrivacyNotice";
 
 type Mode = "login" | "create" | "forgot" | "reset" | "verify";
 export const HOSTED_CONSENT = "Online sign-in stores an encrypted copy of your account recovery data on Open Social’s server, including your wallet and private-content keys. The service can restore access after you sign in. Keep your own recovery file, too.";
@@ -84,6 +85,7 @@ export function AccountAccessPage() {
   if (vault.status === "loading") return <Spinner label="Opening your saved account" />;
   return <div className="page narrow"><Card title={mode === "create" ? "Create your Open Social account" : mode === "forgot" ? "Reset your email password" : mode === "reset" ? "Choose a new password" : mode === "verify" ? "Confirm your email" : "Sign in to Open Social"}>
     <div className="stack">
+      <PrivacyNotice />
       {vault.account && <Notice>Account <span className="mono">{vault.account}</span> is saved on this device. Sign in with a method already linked to it. To connect a new method to this wallet, <Link to="/linked-accounts">open Linked accounts</Link> after unlocking or <Link to="/recover">restore its recovery file</Link>.</Notice>}
       {loading ? <Spinner label="Checking online sign-in" /> : !config?.enabled ? <Notice>Online sign-in is not available right now. You can still <Link to="/welcome">create a local account</Link> or <Link to="/recover">use your recovery file</Link>. <Button onClick={retry}>Try again</Button></Notice> : <>
         {(mode === "login" || mode === "create") && <>
