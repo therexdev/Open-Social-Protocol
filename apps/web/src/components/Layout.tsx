@@ -96,6 +96,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const [wide, setWide] = useState(() => window.matchMedia?.("(min-width: 1251px)").matches ?? false);
   useEffect(() => { const query = window.matchMedia?.("(min-width: 1251px)"); if (!query) return; const changed = () => setWide(query.matches); query.addEventListener("change", changed); return () => query.removeEventListener("change", changed); }, []);
   const menu = useRef<HTMLDialogElement>(null);
+  const menuBody = useRef<HTMLDivElement>(null);
   const name = useProfileName(account ?? "");
   const ownProfile = account ? `/u/${account}` : "/me";
   const mobilePrimary = [primary[0], primary[2], secondary[0], primary[3], primary[4]];
@@ -110,7 +111,10 @@ export function Layout({ children }: { children: ReactNode }) {
   useEffect(() => {
     const dialog = menu.current;
     if (!dialog) return;
-    if (menuOpen && !dialog.open) dialog.showModal?.();
+    if (menuOpen && !dialog.open) {
+      dialog.showModal?.();
+      if (menuBody.current) menuBody.current.scrollTop = 0;
+    }
     if (!menuOpen && dialog.open) dialog.close?.();
   }, [menuOpen]);
   useEffect(() => {
@@ -153,7 +157,13 @@ export function Layout({ children }: { children: ReactNode }) {
       </div>
     </div>
     <nav className="mobile-nav" aria-label="Mobile navigation" inert={chromeHidden}>{mobilePrimary.map(item => navItem(item, true))}</nav>
-    <dialog ref={menu} className="dialog more-menu" aria-labelledby="more-menu-title" onCancel={() => setMenuOpen(false)} onClose={() => setMenuOpen(false)}><div className="page-header"><h2 id="more-menu-title">More to explore</h2><Button variant="ghost" aria-label="Close menu" onClick={() => setMenuOpen(false)}><Icon name="close"/></Button></div><nav aria-label="More navigation">{navItem(primary[1])}{secondary.filter(item => item.to !== "/tokens" || protocol?.deployment?.economy !== "token-free").map(item => navItem(item))}</nav><div className="menu-footer"><InstallButton/>{lockControl}</div></dialog>
+    <dialog ref={menu} className="dialog more-menu" aria-labelledby="more-menu-title" onCancel={() => setMenuOpen(false)} onClose={() => setMenuOpen(false)}>
+      <div className="page-header"><h2 id="more-menu-title">More to explore</h2><Button variant="ghost" aria-label="Close menu" onClick={() => setMenuOpen(false)}><Icon name="close"/></Button></div>
+      <div ref={menuBody} className="more-menu-body">
+        <nav aria-label="More navigation">{navItem(primary[1])}{secondary.filter(item => item.to !== "/tokens" || protocol?.deployment?.economy !== "token-free").map(item => navItem(item))}</nav>
+        <div className="menu-footer"><InstallButton/>{lockControl}</div>
+      </div>
+    </dialog>
     <MobileInstallPrompt blocked={chromeHidden || menuOpen}/>
     <Toasts/>
   </div>;

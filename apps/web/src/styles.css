@@ -756,8 +756,27 @@ a { text-underline-offset: 3px; }
 .about-cta p { color: var(--muted); margin: .75rem 0 1.2rem; }
 .install-button { font-size: .83rem; }
 .installed-label { display: inline-flex; align-items: center; gap: .5rem; font-size: .8rem; color: var(--muted); padding: .6rem; }
-.more-menu { width: min(420px, calc(100vw - 1.5rem)); }
-.more-menu .page-header { margin-bottom: 1.2rem; }
+.dialog.more-menu {
+  --menu-top: max(12px, env(safe-area-inset-top, 0px));
+  --menu-right: max(12px, env(safe-area-inset-right, 0px));
+  --menu-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  --menu-left: max(12px, env(safe-area-inset-left, 0px));
+  position: fixed;
+  inset: var(--menu-top) var(--menu-right) var(--menu-bottom) var(--menu-left);
+  margin: auto;
+  width: min(420px, calc(100vw - var(--menu-left) - var(--menu-right)));
+  max-width: none;
+  height: fit-content;
+  max-height: calc(100vh - var(--menu-top) - var(--menu-bottom));
+  max-height: calc(100dvh - var(--menu-top) - var(--menu-bottom));
+  padding: 0;
+  overflow: hidden;
+}
+.dialog.more-menu[open] { display: flex; flex-direction: column; }
+.more-menu > .page-header { flex: none; margin: 0; padding: 1rem 1.25rem; }
+.more-menu > .page-header h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.more-menu > .page-header > .btn { flex: none; width: 44px; min-height: 44px; padding: 0; }
+.more-menu-body { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: .25rem 1.25rem 1.25rem; }
 .more-menu .menu-footer { display: flex; flex-direction: column; gap: .5rem; padding-top: 1rem; border-top: 1px solid var(--border); margin-top: 1rem; }
 .more-menu .menu-footer .btn { justify-content: flex-start; }
 .skeleton { display: block; background: var(--surface-2); border-radius: 7px; }
@@ -853,7 +872,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
   .search-input input { padding-left: .5rem; }
   .toasts { bottom: calc(5.2rem + env(safe-area-inset-bottom)); left: 1rem; right: 1rem; max-width: none; }
   .dialog-actions { flex-wrap: wrap; }
-  .more-menu { margin-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 380px) {
   .content-grid { padding-inline: .75rem; }
