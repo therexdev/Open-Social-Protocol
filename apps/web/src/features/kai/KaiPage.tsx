@@ -5,6 +5,7 @@ import { Icon } from "../../components/Icon";
 import { Button, Notice, Spinner } from "../../components/ui";
 import { useKai } from "./useKai";
 import { SavedChats } from "./SavedChats";
+import { ImagesPanel } from "./ImagesPanel";
 
 /** Follow the visible viewport on mobile, including the on-screen keyboard. */
 function useChatViewport() {
@@ -22,6 +23,7 @@ function useChatViewport() {
 }
 
 export function KaiPage() {
+  const [imagesOpen,setImagesOpen]=useState(false);
   const {client,overview,error,setError,loading,refresh,redraw,version}=useKai();
   const [text,setText]=useState(""),[busy,setBusy]=useState(false),[chosen,setChosen]=useState(""),[linked,setLinked]=useState(false),[savedOpen,setSavedOpen]=useState(false);
   const conversation=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null),follow=useRef(true);
@@ -57,6 +59,8 @@ export function KaiPage() {
       <div className="kai-title"><span className="kai-orb" aria-hidden="true"><Icon name="kai" size={30}/></span><div><h1>KAI</h1><p>Your Open Social assistant</p></div></div>
       <div className="kai-heading-actions"><Link className="btn kai-desktop-membership" to="/account">Members & Credits</Link><Button variant="ghost" onClick={()=>setSavedOpen(true)} disabled={busy||!client}><Icon name="list"/><span>Saved chats</span></Button><Button variant="ghost" onClick={()=>void reset()} disabled={busy||!client||(!client.state.messages.length&&!pending&&!text)} aria-label="New chat" title="New chat"><Icon name="edit"/><span className="kai-new-label">New chat</span></Button></div>
     </header>
+    <div className="kai-image-entry"><Button variant="ghost" disabled={busy||!client} onClick={()=>setImagesOpen(true)}>Create image</Button></div>
+    {imagesOpen&&<ImagesPanel linked={linked} onClose={()=>setImagesOpen(false)}/>}
     {loading && <Spinner label="Opening KAI"/>}
     {error && <Notice kind="error">{error} <Button variant="ghost" onClick={()=>void refresh()}>Refresh</Button></Notice>}
     <div ref={conversation} className="kai-conversation" role="log" aria-label="Conversation with KAI" aria-live="polite" onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;}}>

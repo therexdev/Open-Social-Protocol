@@ -24,6 +24,8 @@ export interface KaiSavedChat {
   syncedRevision?: number; syncedHash?: string; deleted?: boolean;
 }
 export interface KaiState {
+  pendingImage?: {id:string;model:string;prompt:string;linkedToken?:string;linkedWallet?:string|null};
+  lastImage?: {id:string;prompt:string;dataUri:string};
   deviceId: string; token?: string; expiresAt?: number;
   messages: KaiMessage[]; usePurchased: boolean; search: boolean;
   pendingChat?: { chatPolicy?: 2; id: string; messages: KaiMessage[]; model: string; search: boolean; usePurchased: boolean; linkedToken?: string; linkedWallet?: string | null };
@@ -33,6 +35,7 @@ export interface KaiState {
   historyInitialized?: boolean;
 }
 export interface KaiOverview {
+  imageModels?: {model:string;label:string;available:boolean;freeEligible:boolean;creditsPerImage:string}[];
   credits: { free: {available:string;resetAt:number}; membership:{available:string;resetAt:number|null}; purchased:{available:string}; available:string };
   membership: { values: Json[]; pending:string[]; unavailable?:string };
   models: {model:string;available:boolean;label?:string;displayName?:string;contextTokens?:number;maxOutput?:number}[];
@@ -170,6 +173,21 @@ export class KaiClient {
     this.overviewRequest=(async()=>{if(this.payments)this.state.pendingPayment=await this.payments.load();return this.call<KaiOverview>("/overview");})();
     try{return await this.overviewRequest;}finally{this.overviewRequest=undefined;}
   }
+  async generateImage(prompt:string,linked=false) {
+    if(this.sending)throw new Error("Wait for the current KAI request to finish.");this.sending=true;
+    try {
+      if(!this.state.pendingImage) {
+        if(!prompt.trim() || prompt.length>4000)throw new Error("Describe your image in 1–4,000 characters.");
+        this.state.pendingImage={id:crypto.randomUUID(),model:"akash-flux2-klein-4b",prompt,...(linked&&this.state.linkedToken?{linkedToken:this.state.linkedToken,linkedWallet:this.state.linkedWallet??null}:{})};
+        await this.save();
+      }
+      const {id,...request}=this.state.pendingImage,result=await this.call("/images/generations",request,id);
+      const b64=result.data?.[0]?.b64_json;
+      if(result.model!=="akash-flux2-klein-4b"||result.kai?.credits_atoms!=="1750000"||typeof b64!=="string"||b64.length>8*1024*1024||!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(b64))throw new Error("KAI returned an unreadable image. Retry to recover the saved request.");
+      this.state.lastImage={id:result.id,prompt:request.prompt,dataUri:`data:image/png;base64,${b64}`};this.state.pendingImage=undefined;await this.save();return result;
+    } finally {this.sending=false;}
+  }
+  async clearImageRequest(){if(this.sending)throw new Error("Wait for the current image request to finish.");this.state.pendingImage=undefined;await this.save();}
   async chat(text:string,model:string,linked=false) {
     if(this.sending)throw new Error("KAI is already answering this message.");this.sending=true;
     try {

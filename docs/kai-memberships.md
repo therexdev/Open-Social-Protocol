@@ -122,3 +122,8 @@ Before broadcasting, rehearse an actual payment, finality observation, monthly
 grant, cancellation, and restored-wallet access on an isolated deployment.
 The local suites cover these boundaries with disposable keys and chain fixtures;
 they do not constitute a mainnet economic or infrastructure rehearsal.
+# Image generation
+
+KAI's Create image button uses FLUX.2 klein 4B through the existing Open Social credit session. It generates one 1024×1024 PNG for 17.5 credits, using eligible free allowance first, then membership and purchased credits. The optional linked KAI account works through the same explicit account switch used for chat.
+
+Image intents and the most recent image are saved in the unlocked account's encrypted local state. A retry recovers the original request, prompt and credit account without another generation charge. Images are separate from text-model selection and saved text-chat sync. Save image downloads the PNG; generating an image never publishes a post. This UI requires the image-enabled KAI backend, whose authenticated overview supplies `imageModels` availability.
