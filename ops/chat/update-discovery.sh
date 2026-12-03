@@ -24,6 +24,14 @@ osp_backup=$(mktemp -d /var/backups/osp/chat-discovery-XXXXXXXX)
 osp_image=osp-live-chat:${osp_backup##*/}
 osp_temporary=""
 osp_changed=0
+osp_package_paths() {
+  case "$1" in
+    chat) osp_base=apps/chat; osp_source=src ;;
+    sdk) osp_base=packages/sdk; osp_source=src ;;
+    proto) osp_base=packages/proto; osp_source=osp ;;
+    *) return 1 ;;
+  esac
+}
 osp_fail() {
   local code=${1:-$?}
   trap - ERR INT TERM
@@ -45,14 +53,22 @@ docker build -t "$osp_image" -f "$osp_release/ops/mainnet/Dockerfile" "$osp_rele
 docker run --rm --network none "$osp_image" node --experimental-sqlite --input-type=module -e 'await import("./apps/chat/dist/server.js"); await import("./apps/chat/dist/ledger.js"); console.log("Chat service modules load successfully")'
 osp_temporary=$(docker create "$osp_image")
 for osp_part in chat sdk proto; do
-  if [[ "$osp_part" == chat ]]; then osp_base=apps/chat; else osp_base=packages/$osp_part; fi
+  osp_package_paths "$osp_part"
   mkdir "$osp_backup/staged-$osp_part"
   docker cp "$osp_temporary:/app/$osp_base/dist/." "$osp_backup/staged-$osp_part/"
   chown -R --reference="$osp_chat/$osp_base/dist" "$osp_backup/staged-$osp_part"
   find "$osp_backup/staged-$osp_part" -type d -exec chmod 755 {} +
   find "$osp_backup/staged-$osp_part" -type f -exec chmod 644 {} +
   cp -a "$osp_chat/$osp_base/dist" "$osp_backup/$osp_part-dist"
-  cp -a "$osp_chat/$osp_base/src" "$osp_backup/$osp_part-src"
+  # Runtime-only deployments need dist, not development source directories.
+  # Protobuf sources, when installed, live in osp/ rather than src/.
+  if [[ -d "$osp_chat/$osp_base/$osp_source" ]]; then
+    cp -a "$osp_chat/$osp_base/$osp_source" "$osp_backup/$osp_part-source"
+    cp -a "$osp_release/$osp_base/$osp_source" "$osp_backup/staged-$osp_part-source"
+    chown -R --reference="$osp_chat/$osp_base/$osp_source" "$osp_backup/staged-$osp_part-source"
+    find "$osp_backup/staged-$osp_part-source" -type d -exec chmod 755 {} +
+    find "$osp_backup/staged-$osp_part-source" -type f -exec chmod 644 {} +
+  fi
 done
 docker rm "$osp_temporary" >/dev/null
 osp_temporary=""
@@ -64,9 +80,11 @@ osp_temporary=""
   fi
   printf 'systemctl stop osp-chat\n'
   for osp_part in chat sdk proto; do
-    if [[ "$osp_part" == chat ]]; then osp_base=apps/chat; else osp_base=packages/$osp_part; fi
+    osp_package_paths "$osp_part"
     printf 'cp -a %q/. %q/\n' "$osp_backup/$osp_part-dist" "$osp_chat/$osp_base/dist"
-    printf 'cp -a %q/. %q/\n' "$osp_backup/$osp_part-src" "$osp_chat/$osp_base/src"
+    if [[ -d "$osp_backup/$osp_part-source" ]]; then
+      printf 'cp -a %q/. %q/\n' "$osp_backup/$osp_part-source" "$osp_chat/$osp_base/$osp_source"
+    fi
   done
   printf 'systemctl start osp-chat\n'
 } > "$osp_backup/rollback.sh"
@@ -76,11 +94,11 @@ echo 'Installing the prepared update and restarting chat...'
 osp_changed=1
 systemctl stop osp-chat
 for osp_part in chat sdk proto; do
-  if [[ "$osp_part" == chat ]]; then osp_base=apps/chat; else osp_base=packages/$osp_part; fi
+  osp_package_paths "$osp_part"
   cp -a "$osp_backup/staged-$osp_part/." "$osp_chat/$osp_base/dist/"
-  cp -a "$osp_release/$osp_base/src/." "$osp_chat/$osp_base/src/"
-  find "$osp_chat/$osp_base/src" -type d -exec chmod 755 {} +
-  find "$osp_chat/$osp_base/src" -type f -exec chmod 644 {} +
+  if [[ -d "$osp_backup/staged-$osp_part-source" ]]; then
+    cp -a "$osp_backup/staged-$osp_part-source/." "$osp_chat/$osp_base/$osp_source/"
+  fi
 done
 (cd "$osp_chat" && sudo -u osp-chat "$osp_node" --experimental-sqlite --input-type=module -e 'await import("./apps/chat/dist/server.js"); console.log("Installed chat modules load successfully")')
 systemctl start osp-chat

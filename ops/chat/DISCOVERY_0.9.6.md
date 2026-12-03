@@ -15,6 +15,8 @@ The installation has brief service restarts. Routine membership changes do not r
 
 ## Recovery
 
+If an earlier installer stopped with `cannot stat '/opt/osp-chat/packages/proto/src'`, it stopped during staging, before changing the running service. Fetch the corrected release and rerun `update-discovery.sh` before the contract step. Protobuf schemas are in `osp/`; compiled-only installations need no source directories. The installer stages and backs up optional sources only when they are already installed.
+
 The contract upload stores its exact signed transaction in `/var/lib/osp-chat-deployment-progress/chat-discovery/mainnet.json` before broadcasting. If confirmation takes longer, retain that file and rerun the same script from the same release; it reconciles the same transaction instead of replacing its nonce. Do not delete the checkpoint or deploy a new chat contract. After a version 2 contract upgrade, retain a service that understands version 2; the old version 1-only service cannot be restored. The generated application rollback script refuses a downgrade once an upgrade checkpoint exists.
 
 KAI retains its existing clean drain, writer locks and billing safeguards. If that updater stops, retain its deployment plan and inspect service status. Do not force-kill the writer, restore an older database or run a competing updater. The update does not change FLUX pricing, credit charging, payments, recovery anchors or API keys.
@@ -32,3 +34,5 @@ KAI retains its existing clean drain, writer locks and billing safeguards. If th
 The offline frontend suite passed 987 existing/updated checks; the additional saved-gallery-to-post-composer test also passed. The mainnet production build and sign-in smoke checks passed. Chat service tests cover delayed admission while existing members keep chatting, restricted history, hidden/revoked links, blocks, manual requests and repeat voluntary returns. Sponsor tests cover the new admission countersignature through the unchanged sponsor. The actual chat-group WASM tests reject escalated roles/permissions, forged admission signatures and unrelated membership edits. Type checks passed for web, chat, SDK and scripts; both installer shell files passed syntax checks.
 
 Browser checks used the real UI components with local fixture accounts at desktop, 390px and 320px widths, including a simulated keyboard viewport change. Focus and document dimensions were verified. No real paid generation or mainnet transaction was submitted during tests. Real iOS/Android keyboard behavior and live cross-device delivery should be checked after installation.
+
+Run `python3 ops/chat/test-update-discovery.py` to test the installer in temporary directories with mocked Docker, network and systemd commands. It covers the real protobuf directory layout, compiled-only installations, staging failure before any service stop, and restoration after an activation failure with or without optional sources.
