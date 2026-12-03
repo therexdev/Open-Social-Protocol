@@ -1,32 +1,33 @@
 import {
   chatId, chatDigest, createChatCrypto, replenishChatPrekeys, signChat, encryptChatEvent, decryptChatEvent,
   encryptChatFile,decryptChatFile,encodeChatCommand,signChatCommand,toBase64url,fromBase64url,verifyPreparedChatCommand,verifyChatRecipients,directChatGroup,chatAudienceKey,chatRecordMatches,
-  CHAT_MAX_TEXT,type Identity,type ChatGroup,type ChatChannel,type ChatMessage,type ChatWireEvent,type ChatPlainEvent,type ChatAction,type ChatRecipients,type ChatAttachment,
+  CHAT_MAX_TEXT,type Identity,type ChatGroup,type ChatChannel,type ChatMessage,type ChatWireEvent,type ChatPlainEvent,type ChatAction,type ChatRecipients,type ChatAttachment,type ChatPrekey,
 } from "@osp/sdk";
 import { ChatLocalStore,roomKey,type ChatFile,type ChatPending,type ChatRoomCache } from "./store";
 import {deriveAesKey,encryptJson,decryptJson,type EncryptedRecord} from "../../vault/encryptedStore";
-export interface RelayGroup extends ChatGroup {counts?:Record<string,{last:number;unread:number}>;pending?:boolean;failure?:string;preferences?:{muted?:boolean;archived?:boolean;pinned?:boolean}}
+export interface RelayGroup extends ChatGroup {counts?:Record<string,{last:number;unread:number}>;pending?:boolean;updating?:boolean;failure?:string;preferences?:{muted?:boolean;archived?:boolean;pinned?:boolean}}
 export interface ChatSnapshot {groups:RelayGroup[];rooms:Record<string,ChatRoomCache>;ready:boolean;connected:boolean;error:string;pending:number;blocked:string[];deviceId?:string}
 export const emptyChatSnapshot=():ChatSnapshot=>({groups:[],rooms:{},ready:false,connected:false,error:"",pending:0,blocked:[]});
 export class ChatApiError extends Error {constructor(public status:number,public code:string,message:string){super(message);}}
 export class ChatService {
   snapshot=emptyChatSnapshot();private alive=true;private token="";private authJob?:Promise<void>;private syncing=false;private again=false;private flushing=false;
   private active?:{group:string;channel:string};private timer?:ReturnType<typeof setInterval>;private stream?:AbortController;
+  private roomJobs=new Map<string,Promise<void>>();private roomAgain=new Set<string>();private keysJob?:Promise<void>;
   private health?:{chainId:string;groupContract:string;maxFileBytes:number};private typingAt=0;private verifiedEpochs=new Set<string>();
   constructor(readonly me:Identity,readonly chainId:string,readonly base:string,readonly store:ChatLocalStore,readonly onChange:(s:ChatSnapshot)=>void,private readonly fetchFn:typeof fetch=fetch,private readonly chainRecord?:(contract:string,group:string)=>Promise<any>){this.fetchFn=fetchFn.bind(globalThis);}
   check(){this.store.check();if(!this.alive)throw Error("Messaging stopped");}
   private emit(patch:Partial<ChatSnapshot>={}){if(!this.alive)return;this.snapshot={...this.snapshot,...patch};this.onChange(this.snapshot);}
-  private async cached(){await this.store.edit(async data=>{this.emit({groups:structuredClone(data.groups) as RelayGroup[],rooms:structuredClone(data.rooms),pending:data.outbox.length,deviceId:data.crypto?.device.id});});}
+  private async cached(initial=false){await this.store.edit(async data=>{this.emit({...(initial&&{groups:structuredClone(data.groups) as RelayGroup[]}),rooms:structuredClone(data.rooms),pending:data.outbox.length,deviceId:data.crypto?.device.id});});}
   async start(){
     try{
       await this.store.edit(async(data,save)=>{if(!data.crypto)data.crypto=await createChatCrypto(this.chainId,this.me.signer,`${/Mobile|Android|iPhone/i.test(navigator.userAgent)?"Phone":"Browser"} · ${new Date().toLocaleDateString()}`);await save();});
-      await this.cached();await this.connect();
+      await this.cached(true);await this.connect();
     }catch(e){this.emit({error:(e as Error).message});}
     if(this.alive)this.timer=setInterval(()=>void this.sync(),5000);
   }
   stop(){this.alive=false;this.stream?.abort();clearInterval(this.timer);this.token="";}
   private async raw(path:string,init:RequestInit={}):Promise<any>{
-    this.check();const response=await this.fetchFn(`${this.base}${path}`,{...init,headers:{...(init.body&&!(init.body instanceof Uint8Array)?{"Content-Type":"application/json"}:{}),...(this.token?{Authorization:`Bearer ${this.token}`} : {}),...init.headers},credentials:"omit",signal:init.signal??AbortSignal.timeout(25000)});
+    this.check();const response=await this.fetchFn(`${this.base}${path}`,{...init,cache:"no-store",headers:{...(init.body&&!(init.body instanceof Uint8Array)?{"Content-Type":"application/json"}:{}),...(this.token?{Authorization:`Bearer ${this.token}`} : {}),...init.headers},credentials:"omit",signal:init.signal??AbortSignal.timeout(25000)});
     if(!response.ok){const data=await response.json().catch(()=>({}));throw new ChatApiError(response.status,data.error??"unavailable",data.message??"Messages are reconnecting. Your draft is safe.");}
     return response.json();
   }
@@ -60,7 +61,7 @@ export class ChatService {
   private async live(){
     this.stream?.abort();const stream=new AbortController();this.stream=stream;
     try{
-      const response=await this.fetchFn(`${this.base}/updates`,{headers:{Authorization:`Bearer ${this.token}`},signal:stream.signal,credentials:"omit"});if(!response.ok||!response.body)throw Error("Live connection interrupted");
+      const response=await this.fetchFn(`${this.base}/updates`,{headers:{Authorization:`Bearer ${this.token}`},signal:stream.signal,credentials:"omit",cache:"no-store"});if(!response.ok||!response.body)throw Error("Live connection interrupted");
       const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
       while(this.alive&&!stream.signal.aborted){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let boundary;
         while((boundary=buffer.indexOf("\n\n"))>=0){const frame=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);if(frame.startsWith("data:"))void this.sync();}
@@ -73,18 +74,25 @@ export class ChatService {
     try{
       if(!this.token)await this.connect();
       const result=await this.api("/groups");
-      await this.store.edit(async d=>{d.groups=result.groups;});
       this.emit({groups:result.groups,blocked:result.blocked,ready:true,connected:true,error:""});
+      await this.store.edit(async d=>{d.groups=result.groups;});
       for(const g of result.groups as RelayGroup[])for(const c of g.channels){
         if(g.pending)continue;
         const cached=this.snapshot.rooms[roomKey(g.id,c.id)],latest=g.counts?.[c.id]?.last??0;
-        if((this.active?.group===g.id&&this.active.channel===c.id)||latest>(cached?.cursor??0))await this.loadRoom(g.id,c.id);
+        if((this.active?.group===g.id&&this.active.channel===c.id)||latest>(cached?.cursor??0))void this.refreshRoom(g.id,c.id).catch(()=>{});
       }
-      await this.publishKeys();await this.cached();void this.flush();
+      if(!this.keysJob)this.keysJob=this.publishKeys().catch(()=>{}).finally(()=>{this.keysJob=undefined;});
+      void this.flush();
     }catch(e){if(this.alive)this.emit({connected:false,error:(e as Error).message});}
     finally{this.syncing=false;if(this.again&&this.alive){this.again=false;queueMicrotask(()=>void this.sync());}}
   }
-  async open(group:string,channel:string){this.active={group,channel};await this.loadRoom(group,channel);await this.read(group,channel);}
+  private refreshRoom(group:string,channel:string):Promise<void>{
+    const key=roomKey(group,channel),running=this.roomJobs.get(key);
+    if(running){this.roomAgain.add(key);return running;}
+    const job=this.loadRoom(group,channel).finally(()=>{this.roomJobs.delete(key);if(this.alive&&this.roomAgain.delete(key))void this.refreshRoom(group,channel).catch(()=>{});});
+    this.roomJobs.set(key,job);return job;
+  }
+  async open(group:string,channel:string){this.active={group,channel};await this.refreshRoom(group,channel);await this.read(group,channel);}
   closeRoom(){this.active=undefined;}
   async read(group:string,channel:string){const room=this.snapshot.rooms[roomKey(group,channel)];if(room)await this.api(`/groups/${encodeURIComponent(group)}/channels/${encodeURIComponent(channel)}/read`,{sequence:room.cursor}).catch(()=>{});}
   private emptyRoom():ChatRoomCache{return {messages:[],cursor:0,oldest:0,hasMore:false,events:{}};}
@@ -158,12 +166,12 @@ export class ChatService {
         try{
           let wire=item.wire;
           if(!wire){
-            const recipients:ChatRecipients=await this.api(`/groups/${encodeURIComponent(item.header.group)}/channels/${encodeURIComponent(item.header.channel)}/recipients`);
+            const recipients:ChatRecipients=await this.api(`/groups/${encodeURIComponent(item.header.group)}/channels/${encodeURIComponent(item.header.channel)}/recipients?delivery=2`);
             const audienceKey=chatAudienceKey(recipients);
             if(!this.verifiedEpochs.has(audienceKey)){
               if(recipients.group.kind==="group"){
                 if(!this.chainRecord)throw Error("Group permission verification is unavailable.");
-                await verifyChatRecipients(recipients,await this.chainRecord(this.health!.groupContract,item.header.group));
+                await verifyChatRecipients(recipients,await this.chainRecord(this.health!.groupContract,item.header.group),{chainId:this.chainId,contract:this.health!.groupContract});
               }else{
                 const peers=recipients.group.members.map(m=>m.account),peer=peers.find(a=>a!==this.me.account);
                 if(peers.length!==2||!peer||!peers.includes(this.me.account)||directChatGroup(this.me.account,peer).id!==item.header.group||recipients.devices.some(d=>!peers.includes(d.account)))throw Error("The conversation recipients could not be verified.");
@@ -171,10 +179,16 @@ export class ChatService {
               if(this.verifiedEpochs.size>200)this.verifiedEpochs.clear();this.verifiedEpochs.add(audienceKey);
             }
             if(recipients.group.kind==="direct"&&recipients.unavailable.length)throw new ChatApiError(409,"members_not_ready","Waiting for this person to open the updated app once. Your message is queued.");
+            // Network key exchange must not hold the device's crypto/storage lock:
+            // group updates, incoming messages and drafts need that lock too.
+            const missing=await this.store.edit(async d=>recipients.devices.filter(device=>device.id!==d.crypto!.device.id&&d.crypto!.pairs[device.id]?.identityKey!==device.identityKey));
+            const claims=new Map<string,ChatPrekey>();
+            for(let offset=0;offset<missing.length;offset+=4)await Promise.all(missing.slice(offset,offset+4).map(async device=>{
+              const result=await this.api("/claim",{group:item.header.group,channel:item.header.channel,device:device.id,claim:chatDigest([item.header.id,device.id])});claims.set(device.id,result.key);
+            }));
             wire=await this.store.edit(async(d,save)=>{
               const current=d.outbox.find(p=>p.header.id===item.header.id);if(!current)throw Error("Message no longer queued");
-              // Never re-authenticate while holding the crypto lock: reconnect needs this same lock.
-              if(!current.wire)current.wire=await encryptChatEvent(d.crypto!,this.chainId,this.me.signer,recipients,current.header,current.body,async device=>(await this.raw("/claim",{method:"POST",body:JSON.stringify({group:item.header.group,channel:item.header.channel,device:device.id,claim:chatDigest([item.header.id,device.id])})})).key);
+              if(!current.wire)current.wire=await encryptChatEvent(d.crypto!,this.chainId,this.me.signer,recipients,current.header,current.body,async device=>{const key=claims.get(device.id);if(!key)throw Error("Refreshing this member's encryption key");return key;});
               await save();return current.wire;
             });
           }

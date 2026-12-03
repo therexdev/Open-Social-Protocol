@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync, unlinkS
 import { join } from "node:path";
 import { Signer } from "koilib";
 import {
-  chatDigest, chatDeliveryEpoch, channelCan, chatCan, validateChatGroup, canChangeChatGroup, directChatGroup,
+  chatDigest, chatDeliveryEpoch, channelCan, chatCan, validateChatGroup, canChangeChatGroup, directChatGroup, CHAT_PERMISSIONS, type ChatPermission,
   verifyChat, verifyChatDevice, verifyChatPrekey, unsignedChatEvent, unsignedChatDevice,
   decodeChatCommand, encodeChatCommand, chatCommandDigest, fromBase64url, toBase64url,
   chatRecordMatches, type ChatGroup, type ChatDevice, type ChatWireEvent, type ChatRecipients,
@@ -35,6 +35,7 @@ export async function createChatServer(options:ChatServerOptions){
   const typing=new Map<string,Map<string,number>>();
   let closed=false;
   await app.register(cors,{origin:(origin,cb)=>cb(null,!origin||options.origins.includes(origin)),methods:["GET","POST","PUT","DELETE","OPTIONS"],allowedHeaders:["Content-Type","Authorization","X-Chat-Digest"],maxAge:600});
+  app.addHook("onRequest",async(_request,reply)=>{reply.header("Cache-Control","private, no-store");});
   app.addContentTypeParser("application/octet-stream",{parseAs:"buffer",bodyLimit:maxFile+32},(_request,body,done)=>done(null,body));
   app.setErrorHandler((e:Failure,_req,reply)=>reply.code(e.statusCode??500).send({error:e.code??"server_error",message:e.statusCode&&e.statusCode<500?e.message:"Messaging is temporarily unavailable. Your draft is safe."}));
   function limit(key:string,max:number,window=60000,increment=1){
@@ -57,22 +58,33 @@ export async function createChatServer(options:ChatServerOptions){
     const g=store.group(gid);
     if(!g||g.closed||!g.members.some(m=>m.account===s.account)||store.get("SELECT 1 FROM left_groups WHERE account=? AND grp=?",s.account,gid))return error(404,"not_found","This conversation is not available.");
     if(g.kind==="direct"&&g.members.some(m=>m.account!==s.account&&store.blocked(m.account,s.account)))return error(403,"blocked","This conversation is blocked.");
-    if(store.pending(gid)&&(!allowPending||store.pending(gid).external))return error(409,"permissions_pending","Group permissions are being confirmed. Your message will retry automatically.");
+    const job=store.pending(gid);
+    if(job?.external)return error(409,"permissions_pending","This group's access settings need to be refreshed.");
+    if(job?.group&&(job.group.closed||!job.group.members.some((m:any)=>m.account===s.account)))return error(403,"permission_denied","You no longer have access to this group.");
     return g;
   }
+  function allowed(g:ChatGroup,c:ChatGroup["channels"][number],who:string,permission:ChatPermission):boolean{
+    if(!channelCan(g,c,who,permission))return false;
+    const next=store.pending(g.id)?.group as ChatGroup|undefined,room=next?.channels.find(v=>v.id===c.id);
+    return !next||!!room&&channelCan(next,room,who,permission);
+  }
+  function stable(g:ChatGroup){if(store.pending(g.id))error(409,"settings_saving","The previous settings change is still saving. Your conversation can continue.");return g;}
   function channelFor(gid:string,cid:string,s:Session,permission:"view"|"send"|"upload"|"react"|"moderate"|"manage"="view",allowPending=false){
     const g=groupFor(gid,s,allowPending),c=g.channels.find(c=>c.id===cid);
-    if(!c||!channelCan(g,c,s.account,permission))return error(403,"permission_denied","You do not have access to this channel or action.");
+    if(!c||!allowed(g,c,s.account,permission))return error(403,"permission_denied","You do not have access to this channel or action.");
+    if(g.kind==="group"&&g.revision===0&&permission!=="view")return error(409,"group_initializing","Your new group is getting ready. Your message will retry automatically.");
     return {g,c};
   }
-  function recipients(g:ChatGroup,cid:string):ChatRecipients{
+  function recipients(g:ChatGroup,cid:string,version:1|2=1):ChatRecipients{
     const c=g.channels.find(c=>c.id===cid)!;
-    const members=g.members.filter(m=>channelCan(g,c,m.account,"view")&&!store.get("SELECT 1 FROM left_groups WHERE account=? AND grp=?",m.account,g.id));
+    const members=g.members.filter(m=>allowed(g,c,m.account,"view")&&!store.get("SELECT 1 FROM left_groups WHERE account=? AND grp=?",m.account,g.id));
     const devices=store.devices(members.map(m=>m.account)).sort((a,b)=>a.id.localeCompare(b.id));
-    return {group:g,channel:c,devices,epoch:chatDeliveryEpoch(g,cid,devices),unavailable:members.filter(m=>!devices.some(d=>d.account===m.account)).map(m=>m.account)};
+    const job=store.pending(g.id) as AdminJob|undefined;
+    return {group:g,channel:c,devices,epoch:chatDeliveryEpoch(g,cid,devices,version),...(version===2&&{deliveryVersion:2 as const}),...(job?.statement&&{transition:{statement:job.statement,signature:job.signature}}),unavailable:members.filter(m=>!devices.some(d=>d.account===m.account)).map(m=>m.account)};
   }
   function publicGroup(g:ChatGroup,s:Session){
-    const channels=g.channels.filter(c=>channelCan(g,c,s.account,"view"));
+    const next=store.pending(g.id)?.group as ChatGroup|undefined;
+    const channels=g.channels.filter(c=>allowed(g,c,s.account,"view")).map(c=>next?{...c,name:next.channels.find(v=>v.id===c.id)?.name??c.name,permissions:Object.fromEntries(CHAT_PERMISSIONS.map(p=>[p,{everyone:false,tags:[],people:g.members.filter(m=>allowed(g,c,m.account,p)).map(m=>m.account)}]))}:c);
     const counts:Record<string,any>={};
     for(const c of channels){
       const a=store.get("SELECT start,read_seq FROM access WHERE grp=? AND channel=? AND account=?",g.id,c.id,s.account);
@@ -81,7 +93,7 @@ export async function createChatServer(options:ChatServerOptions){
       counts[c.id]={last:Number(last),unread:Number(unread)};
     }
     const row=store.get("SELECT pending,failure FROM groups WHERE id=?",g.id);
-    return {...g,channels,counts,pending:!!row?.pending,failure:row?.failure??undefined,preferences:JSON.parse(store.get("SELECT value FROM preferences WHERE account=? AND grp=?",s.account,g.id)?.value??"{}")};
+    return {...g,...(next&&{name:next.name,description:next.description,picture:next.picture,avatar:next.avatar,members:g.members.filter(m=>next.members.some(n=>n.account===m.account))}),channels,counts,pending:!!row?.pending&&(g.revision===0||!!store.pending(g.id)?.external),updating:!!row?.pending,failure:row?.failure??undefined,preferences:JSON.parse(store.get("SELECT value FROM preferences WHERE account=? AND grp=?",s.account,g.id)?.value??"{}")};
   }
   async function processJob(gid:string){
     if(closed||activeJobs.size)return;
@@ -102,8 +114,8 @@ export async function createChatServer(options:ChatServerOptions){
     }finally{activeJobs.delete(gid);}
   }
   const base="/api/chat/v1";
-  app.get("/healthz",async()=>({ok:true,service:"osp-chat",version:1,chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",storage:options.writeObject?"r2":"encrypted-disk"}));
-  app.get(`${base}/health`,async()=>({ok:true,version:1,chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",maxFileBytes:maxFile}));
+  app.get("/healthz",async()=>({ok:true,service:"osp-chat",version:1,liveGroupUpdates:1,deliveryVersion:2,chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",storage:options.writeObject?"r2":"encrypted-disk"}));
+  app.get(`${base}/health`,async()=>({ok:true,version:1,liveGroupUpdates:1,deliveryVersion:2,chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",maxFileBytes:maxFile}));
   app.post(`${base}/challenge`,async(req)=>{
     limit(`challenge:${req.ip}`,60);const b=req.body as any;
     if(!account(b?.account))error(400,"invalid_account","Enter a valid Open Social account.");
@@ -154,7 +166,7 @@ export async function createChatServer(options:ChatServerOptions){
   });
   app.get(`${base}/groups`,async(req)=>{
     const s=auth(req);const groups=store.groups().filter(g=>!g.closed&&g.members.some(m=>m.account===s.account)&&!store.get("SELECT 1 FROM left_groups WHERE account=? AND grp=?",s.account,g.id)&&!(g.kind==="direct"&&g.members.some(m=>m.account!==s.account&&store.blocked(m.account,s.account))));
-    return {groups:groups.map(g=>publicGroup(g,s)),blocked:store.all("SELECT peer FROM blocks WHERE account=?",s.account).map(r=>r.peer)};
+    return {groups:groups.filter(g=>{const next=store.pending(g.id)?.group as ChatGroup|undefined;return !next||!next.closed&&next.members.some(m=>m.account===s.account);}).map(g=>publicGroup(g,s)),blocked:store.all("SELECT peer FROM blocks WHERE account=?",s.account).map(r=>r.peer)};
   });
   app.post(`${base}/direct`,async(req)=>{
     const s=auth(req),peer=(req.body as any)?.peer;if(!account(peer)||peer===s.account)error(400,"invalid_peer","Choose another Open Social account.");
@@ -193,7 +205,7 @@ export async function createChatServer(options:ChatServerOptions){
   }
   app.post(`${base}/groups/propose`,async(req)=>propose(auth(req),req.body));
   app.get(`${base}/groups/:id/admin`,async(req)=>{
-    const s=auth(req),g=groupFor((req.params as any).id,s);
+    const s=auth(req),g=stable(groupFor((req.params as any).id,s));
     if(g.owner!==s.account)error(403,"permission_denied","Only the owner can manage group membership and tags.");
     return {group:g};
   });
@@ -205,14 +217,14 @@ export async function createChatServer(options:ChatServerOptions){
     return {proposal,statement};
   }
   app.post(`${base}/groups/:id/prepare-channel`,async(req)=>{
-    const s=auth(req),g=groupFor((req.params as any).id,s),b=req.body as any,next=structuredClone(g);
+    const s=auth(req),g=stable(groupFor((req.params as any).id,s)),b=req.body as any,next=structuredClone(g);
     if(b?.revision!==g.revision)error(409,"stale_revision","This group changed. Reopen its settings.");
     const index=next.channels.findIndex(c=>c.id===b?.channel?.id);
     if(index<0)next.channels.push(b.channel);else next.channels[index]=b.channel;
     return prepare(s,g,next);
   });
   app.post(`${base}/groups/:id/prepare-leave`,async(req)=>{
-    const s=auth(req),g=groupFor((req.params as any).id,s);
+    const s=auth(req),g=stable(groupFor((req.params as any).id,s));
     if(g.kind==="direct"){error(400,"invalid_group","Archive or block a direct conversation instead.");}
     if(g.owner===s.account)error(400,"owner_leave","Transfer ownership or close the group in settings before leaving.");
     return prepare(s,g,{...g,members:g.members.filter(m=>m.account!==s.account)});
@@ -223,7 +235,7 @@ export async function createChatServer(options:ChatServerOptions){
     const result=await propose(s,{...JSON.parse(p.payload),signature:b.signature});store.run("DELETE FROM proposals WHERE id=?",p.id);return result;
   });
   app.post(`${base}/groups/:id/retry`,async(req)=>{const s=auth(req),gid=(req.params as any).id;const g=groupFor(gid,s,true);if(g.owner!==s.account)error(403,"permission_denied","Only the owner can retry this group update.");void processJob(gid);return {ok:true};});
-  app.get(`${base}/groups/:id/channels/:channel/recipients`,async(req)=>{const s=auth(req),p=req.params as any,{g}=channelFor(p.id,p.channel,s);const result=recipients(g,p.channel);return {...result,group:publicGroup(result.group,s)};});
+  app.get(`${base}/groups/:id/channels/:channel/recipients`,async(req)=>{const s=auth(req),p=req.params as any,{g}=channelFor(p.id,p.channel,s);const result=recipients(g,p.channel,(req.query as any).delivery==="2"?2:1);return {...result,group:{...g,channels:g.channels.filter(c=>allowed(g,c,s.account,"view"))}};});
   app.post(`${base}/events`,async(req)=>{
     const s=auth(req),e=req.body as ChatWireEvent;
     if(!id(e?.id)||e.sender!==s.account||e.device!==s.device||!id(e.group)||!id(e.channel)||!Array.isArray(e.keys)||e.keys.length>1024||!Array.isArray(e.recipients)||e.recipients.length>1024||typeof e.ciphertext!=="string"||e.ciphertext.length>100000||!Number.isSafeInteger(e.createdAt)||Math.abs(now()-e.createdAt)>30*86400000
@@ -238,11 +250,11 @@ export async function createChatServer(options:ChatServerOptions){
       const access=store.get("SELECT start FROM access WHERE grp=? AND channel=? AND account=?",e.group,e.channel,s.account);
       if(!target||target.seq<=(access?.start??0))error(404,"target_missing","That message is unavailable.");
       if(e.action==="edit"&&target.sender!==s.account)error(403,"permission_denied","You can edit only your own messages.");
-      if(e.action==="delete"&&target.sender!==s.account&&!channelCan(g,c,s.account,"moderate"))error(403,"permission_denied","You cannot remove this message.");
+      if(e.action==="delete"&&target.sender!==s.account&&!allowed(g,c,s.account,"moderate"))error(403,"permission_denied","You cannot remove this message.");
     }
     const current=recipients(g,e.channel);
     if(current.unavailable.length&&g.kind==="direct")error(409,"members_not_ready","Waiting for a member to open the updated app and initialize messaging.");
-    if(current.epoch!==e.epoch||JSON.stringify([...e.recipients].sort())!==JSON.stringify(current.devices.map(d=>d.id).sort()))error(409,"stale_recipients","The channel's members or devices changed. Refresh encryption before retrying.");
+    if(![current.epoch,chatDeliveryEpoch(g,e.channel,current.devices,2)].includes(e.epoch)||JSON.stringify([...e.recipients].sort())!==JSON.stringify(current.devices.map(d=>d.id).sort()))error(409,"stale_recipients","The channel's members or devices changed. Refresh encryption before retrying.");
     const senderDevice=current.devices.find(d=>d.id===s.device);
     if(senderDevice?.identityKey!==e.identityKey)error(403,"invalid_device","The message uses a different encryption device.");
     const original=store.get("SELECT payload FROM events WHERE grp=? AND channel=? AND session=? ORDER BY seq LIMIT 1",e.group,e.channel,e.groupSession);
@@ -253,7 +265,7 @@ export async function createChatServer(options:ChatServerOptions){
       const first=JSON.parse(original.payload);if(first.sender!==s.account||first.device!==s.device||first.epoch!==e.epoch)error(409,"session_collision","The encryption session belongs to another sender or permission version.");
     }
     if(e.attachments?.length){
-      if(!channelCan(g,c,s.account,"upload")||e.attachments.length>8)error(403,"uploads_denied","You cannot attach files in this channel.");
+      if(!allowed(g,c,s.account,"upload")||e.attachments.length>8)error(403,"uploads_denied","You cannot attach files in this channel.");
       for(const fid of e.attachments)if(!store.get("SELECT 1 FROM files WHERE id=? AND grp=? AND channel=? AND owner=?",fid,e.group,e.channel,s.account))error(400,"file_missing","Finish uploading your attachment before sending.");
     }
     limit(`events:${s.account}`,180);

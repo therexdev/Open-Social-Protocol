@@ -1,18 +1,19 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type CSSProperties, type RefObject, type Ref, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "../../components/Icon";
 import { useSettings } from "../../stores/settings";
 import { placePostActionArc, postActionArc } from "./postActionArc";
 import { AppreciationHeart } from "./AppreciationBurst";
 
-export interface PostAction { id: string; label: string; icon: IconName; run: () => void; disabled?: boolean }
+export interface PostAction { id: string; label: string; icon?: IconName; content?: ReactNode; group?: "reaction"; run: () => void; disabled?: boolean }
+export interface ActionMenuControl { open: (anchor?: HTMLElement) => void }
 export const POST_CONTROL = "a,button,input,textarea,select,video,audio,[contenteditable],[role=button],[data-post-control]";
 type Gesture = { source: "pointer" | "touch"; id: number; x: number; y: number; held: boolean };
 
 /** Hold the post, slide to a bubble, and lift. Before the hold, native scrolling wins. */
-export function PostActionMenu({ actions, host, disabled = false }: { actions: PostAction[]; host: RefObject<HTMLElement | null>; disabled?: boolean }) {
+export function PostActionMenu({ actions, host, disabled = false, variant = "post", label = "Post actions", control, onOpenChange }: { actions: PostAction[]; host: RefObject<HTMLElement | null>; disabled?: boolean; variant?: "post" | "message"; label?: string; control?: Ref<ActionMenuControl>; onOpenChange?: (open:boolean)=>void }) {
   const hand = useSettings(state => state.postActionHand ?? "right");
-  const arc = postActionArc(hand, actions.length), keyboardMenu = useRef(false);
+  const arc = variant==="message"?actions.map(action=>{const row=actions.filter(a=>a.group===action.group),index=row.indexOf(action);return {x:(index-(row.length-1)/2)*48,y:action.group==="reaction"?-86:-16};}):postActionArc(hand, actions.length), keyboardMenu = useRef(false);
   const [position, setPosition] = useState<{ left: number; top: number }>();
   const [hovered, setHovered] = useState<string>();
   const menu = useRef<HTMLDivElement>(null), timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -23,15 +24,24 @@ export function PostActionMenu({ actions, host, disabled = false }: { actions: P
     clearTimeout(timer.current); gesture.current = undefined; releaseTouch.current();
     if (host.current) delete host.current.dataset.holding;
     setPosition(undefined); setHovered(undefined);
+    onOpenChange?.(false);
     if (restore && keyboardMenu.current) host.current?.focus({ preventScroll: true });
   };
   const place = (x: number, y: number) => {
     const viewport = window.visualViewport;
+    onOpenChange?.(true);
+    if(variant==="message"){
+      const left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0,width=viewport?.width??window.innerWidth,height=viewport?.height??window.innerHeight;
+      const half=Math.max(1,...["reaction",undefined].map(group=>currentActions.current.filter(a=>a.group===group).length))*24+8;
+      setPosition({left:Math.max(left+half,Math.min(left+width-half,x)),top:Math.max(top+124,Math.min(top+height-40,y))});return;
+    }
     setPosition(placePostActionArc(x, y, {
       left: viewport?.offsetLeft ?? 0, top: viewport?.offsetTop ?? 0,
       width: viewport?.width ?? window.innerWidth, height: viewport?.height ?? window.innerHeight,
     }, hand));
   };
+  useImperativeHandle(control,()=>({open:(anchor?:HTMLElement)=>{if(disabled)return;keyboardMenu.current=true;const rect=(anchor??host.current)?.getBoundingClientRect();if(rect)place(rect.left+rect.width/2,rect.top);}}));
+  useEffect(()=>{if(disabled)close();},[disabled]);
   // The outer target stays still as its artwork lifts. Choose the nearest target
   // where adjacent square hit areas meet, rather than relying on touch event.target.
   const actionAt = (x: number, y: number) => {
@@ -148,7 +158,7 @@ export function PostActionMenu({ actions, host, disabled = false }: { actions: P
       if (!eligible(event.target)) return;
       delete surface.dataset.holding; event.preventDefault(); event.stopImmediatePropagation();
     };
-    const context = (event: Event) => { if (!(event.target as Element).closest(POST_CONTROL) || gesture.current?.held) event.preventDefault(); };
+    const context = (event: Event) => { if (!(event.target as Element).closest(POST_CONTROL) || gesture.current?.held) {event.preventDefault();if(variant==="message"&&!gesture.current?.held){const point=event as MouseEvent;keyboardMenu.current=true;place(point.clientX,point.clientY);}} };
     const key = (event: KeyboardEvent) => {
       if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
       keyboardMenu.current = true; event.preventDefault();
@@ -167,7 +177,7 @@ export function PostActionMenu({ actions, host, disabled = false }: { actions: P
       surface.removeEventListener("click", click, true); surface.removeEventListener("contextmenu", context); surface.removeEventListener("keydown", key);
       window.removeEventListener("scroll", dismiss, true);
     };
-  }, [host, disabled, hand]);
+  }, [host, disabled, hand, variant]);
   useEffect(() => {
     if (!position) return;
     if (!gesture.current?.held) menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
@@ -190,13 +200,13 @@ export function PostActionMenu({ actions, host, disabled = false }: { actions: P
     window.addEventListener("resize", dismiss);
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("focusin", outside); document.removeEventListener("keydown", key); window.removeEventListener("resize", dismiss); };
   }, [!!position]);
-  return position && createPortal(<div ref={menu} id={id} role="menu" aria-label="Post actions" className="post-action-orbit" style={position} data-hand={hand} data-no-swipe>
+  return position && createPortal(<div ref={menu} id={id} role="menu" aria-label={label} className={`post-action-orbit${variant==="message"?" chat-action-orbit":""}`} style={position} data-hand={hand} data-no-swipe>
     {actions.map((action, index) => {
       const offset = arc[index]!;
-      return <button key={action.id} role="menuitem" type="button" data-post-action={action.id} disabled={action.disabled}
+      return <button key={action.id} role="menuitem" type="button" aria-label={action.label} data-post-action={action.id} data-action-group={action.group} disabled={action.disabled}
         className={`post-action-bubble${hovered === action.id ? " is-target" : ""}`} style={{ "--bubble-x": `${offset.x}px`, "--bubble-y": `${offset.y}px`, "--bubble-index": index } as CSSProperties}
         onClick={event => { event.stopPropagation(); close(true); action.run(); }}>
-        <span className="post-action-disc">{action.icon === "heart" ? <AppreciationHeart/> : <Icon name={action.icon} size={25}/>}</span><span className="post-action-label">{action.label}</span>
+        <span className="post-action-disc">{action.content??(action.icon === "heart" ? <AppreciationHeart/> : action.icon&&<Icon name={action.icon} size={25}/>)}</span><span className="post-action-label">{action.label}</span>
       </button>;
     })}
   </div>, host.current?.closest("dialog[open]") ?? document.body);

@@ -1,8 +1,8 @@
-import { Serializer, type SignerInterface } from "koilib";
+import { Serializer, Signer, type SignerInterface } from "koilib";
 import { chat_groupsAbi } from "@osp/proto";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { concat, fromBase64url, toBase64url, utf8 } from "../encoding.js";
-import { chatDigest, channelCan, type ChatGroup, type ChatChannel, type ChatRecipients } from "./model.js";
+import { chatDigest, channelCan, canChangeChatGroup, validateChatGroup, CHAT_PERMISSIONS, type ChatGroup, type ChatChannel, type ChatRecipients } from "./model.js";
 export { chat_groupsAbi as CHAT_GROUPS_ABI };
 
 export function chatLedgerState(group: ChatGroup) {
@@ -42,17 +42,41 @@ export async function verifyPreparedChatCommand(bytes:Uint8Array,domain:{chainId
   else throw Error("Missing group-change intent");
   if(await stateEncoding(expected)!==await stateEncoding(command.state))throw Error("The prepared settings include an unexpected change. Nothing was signed.");
 }
-export async function verifyChatRecipients(recipients:ChatRecipients,record:any):Promise<void>{
+// Hashes stand in for private names when checking the contract's authority rules.
+// Delivery proofs need no plaintext metadata for channels the viewer cannot access.
+function permissionGroup(id:string,revision:number,state:any):ChatGroup{
+  const rule=(r:any)=>({everyone:!!r?.everyone,people:r?.people??[],tags:r?.tags??[]});
+  const group:ChatGroup={id,revision,kind:"group",owner:state.owner,name:state.metadata_hash,description:"",closed:!!state.closed,
+    members:state.members.map((m:any)=>({account:m.account,tags:m.tags??[]})),
+    tags:(state.tags??[]).map((t:any)=>({id:t.id,name:"Tag",color:"#000000",metadataHash:t.metadata_hash})),
+    channels:state.channels.map((c:any)=>({id:c.id,name:c.metadata_hash,permissions:Object.fromEntries(CHAT_PERMISSIONS.map(p=>[p,rule(c[p])]))})),
+    createChannels:rule(state.create_channels)};
+  validateChatGroup(group);return group;
+}
+export async function verifyChatRecipients(recipients:ChatRecipients,record:any,domain?:{chainId:string;contract:string}):Promise<void>{
   const g=recipients.group,c=recipients.channel;
-  if(Number(record?.revision)!==g.revision||!record?.state)throw Error("Group permissions are being refreshed.");
   if(chatDigest(g.channels.find(channel=>channel.id===c.id)??null)!==chatDigest(c))throw Error("The delivery channel does not match the group's channel settings.");
-  const expected=chatLedgerState(g),actual=record.state;
-  const room=actual.channels?.find((v:any)=>v.id===c.id);
-  const check={...actual,channels:room?[room]:[]};
-  if(await stateEncoding({...expected,channels:expected.channels.filter(v=>v.id===c.id)})!==await stateEncoding(check))throw Error("The channel permissions do not match the group's chain record.");
+  if(!record?.state)throw Error("Group permissions are being refreshed.");
+  const sameRevision=Number(record.revision)===g.revision;
+  if(sameRevision){
+    const expected=chatLedgerState(g),actual=record.state,room=actual.channels?.find((v:any)=>v.id===c.id);
+    if(await stateEncoding({...expected,channels:expected.channels.filter(v=>v.id===c.id)})!==await stateEncoding({...actual,channels:room?[room]:[]}))throw Error("The channel permissions do not match the group's chain record.");
+  }
+  if(recipients.transition){
+    const {statement,signature}=recipients.transition,bytes=fromBase64url(statement),command=await decodeChatCommand(bytes);
+    if(!domain||bytes.length>60*1024||command.chain_id!==domain.chainId||command.contract_id!==domain.contract||command.group_id!==g.id||Number(command.previous_revision)!==g.revision||!command.state||Signer.recoverAddress(chatCommandDigest(bytes),fromBase64url(signature))!==command.actor)throw Error("The pending group change could not be verified.");
+    const next=permissionGroup(g.id,g.revision,command.state);
+    if(sameRevision){
+      if(!canChangeChatGroup(permissionGroup(g.id,g.revision,record.state),next,command.actor))throw Error("The pending change was not authorized by this group.");
+    }else if(Number(record.revision)!==g.revision+1||record.command_hash!==toBase64url(chatCommandDigest(bytes))||await stateEncoding(record.state)!==await stateEncoding(command.state))throw Error("Group permissions are being refreshed.");
+    // A pending intent may only restrict delivery. New recipients still need the
+    // service's confirmed revision; expiry must not undo an immediate revocation.
+    const room=next.channels.find(v=>v.id===c.id);
+    if(!room||recipients.devices.some(d=>!channelCan(next,room,d.account,"view")))throw Error("A delivery device was removed by the pending group change.");
+  }else if(!sameRevision)throw Error("Group permissions are being refreshed.");
   if(recipients.devices.some(d=>!channelCan(g,c,d.account,"view")))throw Error("A delivery device is outside this channel's audience.");
 }
 /** Bind cached verification to the actual permissions and signed devices, not a relay-provided epoch alone. */
 export function chatAudienceKey(recipients:ChatRecipients):string{
-  return chatDigest({group:recipients.group.id,revision:recipients.group.revision,state:chatLedgerState(recipients.group),channel:recipients.channel,devices:recipients.devices,epoch:recipients.epoch});
+  return chatDigest({group:recipients.group.id,revision:recipients.group.revision,state:chatLedgerState(recipients.group),channel:recipients.channel,devices:recipients.devices,epoch:recipients.epoch,...(recipients.transition&&{transition:recipients.transition})});
 }

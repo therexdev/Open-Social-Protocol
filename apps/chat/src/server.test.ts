@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {Signer} from "koilib";
-import {createChatCrypto,signChat,chatId,chatRule,newChatGroup,encodeChatCommand,signChatCommand,toBase64url,encryptChatEvent,decryptChatEvent,chatLedgerState,chatCommandDigest,fromBase64url} from "@osp/sdk";
+import {createChatCrypto,signChat,chatId,chatRule,newChatGroup,newChatChannel,encodeChatCommand,signChatCommand,toBase64url,encryptChatEvent,decryptChatEvent,chatLedgerState,chatCommandDigest,fromBase64url,verifyChatRecipients} from "@osp/sdk";
 import {createChatServer} from "./server.js";
 const chain=toBase64url(new Uint8Array(32).fill(9)),signers=[1,2,3].map(n=>new Signer({privateKey:n.toString(16).padStart(64,"0")}));
 async function fixture(){
@@ -22,8 +22,16 @@ async function fixture(){
     return {signer,crypto,api};
   }
   const alice=await login(signers[0]!),bob=await login(signers[1]!);
-  return {app,store,ledger,alice,bob,login,close:async()=>{await app.close();rmSync(path,{recursive:true,force:true});}};
+  return {app,store,ledger,records,alice,bob,login,close:async()=>{await app.close();rmSync(path,{recursive:true,force:true});}};
 }
+type Fixture=Awaited<ReturnType<typeof fixture>>;
+async function propose(f:Fixture,g:any){const bytes=await encodeChatCommand(chain,f.ledger.contract,f.alice.signer.getAddress(),g,Date.now()+300000);const response=await f.alice.api("/groups/propose",{group:g,statement:toBase64url(bytes),signature:await signChatCommand(bytes,f.alice.signer)});assert.equal(response.statusCode,200,response.body);}
+async function wire(f:Fixture,g:any,channel=g.channels[0],action:"message"|"reaction"="message",target?:string){
+  const a=f.alice,response=await a.api(`/groups/${g.id}/channels/${channel.id}/recipients?delivery=2`);assert.equal(response.statusCode,200,response.body);const recipients=response.json();
+  await verifyChatRecipients(recipients,f.records.get(g.id),{chainId:chain,contract:f.ledger.contract});
+  return encryptChatEvent(a.crypto,chain,a.signer,recipients,{id:chatId(),group:g.id,channel:channel.id,sender:a.signer.getAddress(),device:a.crypto.device.id,action,createdAt:Date.now(),...(target&&{target})},action==="message"?{content:{text:"Still chatting"}}:{reaction:"❤️",active:true},async device=>(await a.api("/claim",{group:g.id,channel:channel.id,device:device.id,claim:chatId()})).json().key);
+}
+function seed(f:Fixture,g:any){g.revision=1;f.store.setGroup(g);f.records.set(g.id,{revision:1,state:chatLedgerState(g)});}
 test("offline delivery is durable, encrypted, idempotent, and does not use the ledger",async()=>{
   const f=await fixture();try{
     const {alice:a,bob:b}=f;const res=await a.api("/direct",{peer:b.signer.getAddress()});assert.equal(res.statusCode,200,res.body);const g=res.json().group,c=g.channels[0];
@@ -67,5 +75,50 @@ test("revoked devices lose API access and key claims cannot cross channel bounda
     const {alice:a,bob:b}=f;const g=newChatGroup(a.signer.getAddress(),"Only Alice",[]);f.store.setGroup({...g,revision:1});
     assert.equal((await b.api("/claim",{group:g.id,channel:g.channels[0]!.id,device:a.crypto.device.id,claim:chatId()})).statusCode,404);
     assert.equal((await a.api(`/devices/${a.crypto.device.id}`,undefined,"DELETE")).statusCode,200);assert.equal((await a.api("/groups")).statusCode,401);
+  }finally{await f.close();}
+});
+test("members keep sending, reacting and reading throughout a delayed addition; new access starts after confirmation",async()=>{
+  const f=await fixture();let release!:()=>void;const gate=new Promise<void>(r=>release=r),apply=f.ledger.apply;
+  f.ledger.apply=async job=>{await gate;await apply(job);};
+  try{
+    const {alice:a,bob:b}=f,carol=await f.login(signers[2]!),g=newChatGroup(a.signer.getAddress(),"Live group",[b.signer.getAddress()]);seed(f,g);
+    const first=await wire(f,g);assert.equal((await a.api("/events",first)).statusCode,200);
+    const next=structuredClone(g);next.members.push({account:carol.signer.getAddress(),tags:[]});await propose(f,next);
+    const snapshot=await b.api("/groups"),shown=snapshot.json().groups[0];assert.equal(snapshot.headers["cache-control"],"private, no-store");assert.equal(shown.pending,false);assert.equal(shown.updating,true);assert.equal(shown.members.length,2);
+    const continued=await wire(f,g);assert.equal(continued.epoch,first.epoch);assert.equal(continued.groupSession,first.groupSession);
+    assert.equal((await a.api("/events",continued)).statusCode,200);
+    assert.equal((await a.api("/events",await wire(f,g,g.channels[0],"reaction",first.id))).statusCode,200);
+    const path=`/groups/${g.id}/channels/${g.channels[0]!.id}`;
+    assert.equal((await b.api(`${path}/events`)).json().events.length,3);
+    assert.equal((await b.api(`${path}/typing`,{})).statusCode,200);
+    assert.equal((await b.api(`${path}/read`,{sequence:f.store.lastSequence()})).statusCode,200);
+    assert.equal((await carol.api(`${path}/events`)).statusCode,404);
+    release();await new Promise(r=>setImmediate(r));assert.equal(f.store.group(g.id)?.revision,2);
+    assert.equal((await carol.api(`${path}/events`)).json().events.length,0);
+    const after=await wire(f,g);assert.notEqual(after.epoch,first.epoch);assert.equal(after.recipients.length,3);
+    assert.equal((await a.api("/events",after)).statusCode,200);
+    const received=(await carol.api(`${path}/events`)).json().events;assert.equal(received.length,1);assert.equal((await decryptChatEvent(carol.crypto,chain,received[0])).content?.text,"Still chatting");
+  }finally{release();await new Promise(r=>setImmediate(r));await f.close();}
+});
+test("pending restrictions reject old audiences immediately without pausing other channels or retained members",async()=>{
+  const f=await fixture();let release!:()=>void;const gate=new Promise<void>(r=>release=r),apply=f.ledger.apply;f.ledger.apply=async job=>{await gate;await apply(job);};
+  try{
+    const {alice:a,bob:b}=f,g=newChatGroup(a.signer.getAddress(),"Rooms",[b.signer.getAddress()]);g.channels.push(newChatChannel(a.signer.getAddress(),"Other room"));seed(f,g);
+    const stale=await wire(f,g),unaffected=await wire(f,g,g.channels[1]);
+    const next=structuredClone(g);next.channels[0]!.permissions.view={everyone:false,tags:[],people:[a.signer.getAddress()]};await propose(f,next);
+    assert.equal((await a.api("/events",stale)).statusCode,409);
+    assert.equal((await a.api("/events",unaffected)).statusCode,200);
+    const restricted=await wire(f,g);assert.equal(restricted.recipients.length,1);assert.notEqual(restricted.groupSession,stale.groupSession);assert.equal((await a.api("/events",restricted)).statusCode,200);
+    assert.equal((await b.api(`/groups/${g.id}/channels/${g.channels[0]!.id}/events`)).statusCode,403);
+    assert.equal((await b.api(`/groups/${g.id}/channels/${g.channels[1]!.id}/events`)).statusCode,200);
+    assert.equal((await b.api("/groups")).json().groups[0].channels.length,1);
+  }finally{release();await new Promise(r=>setImmediate(r));await f.close();}
+});
+test("an administrative retry does not take existing conversations offline",async()=>{
+  const f=await fixture();f.ledger.apply=async()=>{throw Error("RPC temporarily unavailable");};
+  try{
+    const g=newChatGroup(f.alice.signer.getAddress(),"Before",[f.bob.signer.getAddress()]);seed(f,g);await propose(f,{...g,name:"After"});await new Promise(r=>setImmediate(r));
+    const group=(await f.alice.api("/groups")).json().groups[0];assert.equal(group.pending,false);assert.equal(group.updating,true);assert.equal(group.name,"After");assert.match(group.failure,/RPC/);
+    assert.equal((await f.alice.api("/events",await wire(f,g))).statusCode,200);
   }finally{await f.close();}
 });

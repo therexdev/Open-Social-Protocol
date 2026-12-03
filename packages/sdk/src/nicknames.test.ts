@@ -37,7 +37,7 @@ describe("nickname selection", () => {
     const read = provider.readContract.bind(provider);
     const reads = vi.spyOn(provider, "readContract").mockImplementation(async operation =>
       operation.entry_point === NICKNAME_ENTRIES.owner
-        ? empty as Awaited<ReturnType<typeof read>>
+        ? empty as unknown as Awaited<ReturnType<typeof read>>
         : read(operation));
     expect(await lookupNickname(client, "mike-milas")).toBeUndefined();
     expect(await prepareHandle(client, account, "mike-milas")).toEqual([nicknameMintOperation(account, "mike-milas")]);
@@ -53,7 +53,7 @@ describe("nickname selection", () => {
   });
   it.each([undefined, null, [], "", { result: null }, { result: 123 }])("rejects a malformed or missing RPC result (%j)", async response => {
     const { client, provider } = clientWith();
-    vi.spyOn(provider, "readContract").mockResolvedValue(response as Awaited<ReturnType<typeof provider.readContract>>);
+    vi.spyOn(provider, "readContract").mockResolvedValue(response as unknown as Awaited<ReturnType<typeof provider.readContract>>);
     await expect(prepareHandle(client, account, "mike-milas")).rejects.toThrow("handle service did not respond");
   });
   it("preserves an availability rejection after a valid empty owner result", async () => {

@@ -43,11 +43,11 @@ export interface ChatMessage extends ChatContent {
   edited?: boolean; deleted?: boolean; reactions: Record<string, string[]>;
   state: "queued" | "sending" | "sent" | "failed"; error?: string;
 }
-export interface ChatRecipients { group: ChatGroup; channel: ChatChannel; devices: ChatDevice[]; epoch: string; unavailable: string[] }
+export interface ChatRecipients { group: ChatGroup; channel: ChatChannel; devices: ChatDevice[]; epoch: string; unavailable: string[]; deliveryVersion?: 2; transition?: { statement: string; signature: string } }
 export const chatRule = (everyone = false): ChatRule => ({ everyone, people: [], tags: [] });
 export const chatId = () => toBase64url(randomBytes(32));
 export const chatDigest = (v: unknown) => toBase64url(sha256(utf8(canonicalJson(v))));
-export const chatDeliveryEpoch = (group:ChatGroup,channel:string,devices:ChatDevice[]) => chatDigest({group:group.id,channel,revision:group.revision,devices:[...devices].sort((a,b)=>a.id.localeCompare(b.id)).map(d=>[d.id,d.account,d.identityKey])});
+export const chatDeliveryEpoch = (group:ChatGroup,channel:string,devices:ChatDevice[],version:1|2=1) => chatDigest({group:group.id,channel,...(version===2?{deliveryVersion:2}:{revision:group.revision}),devices:[...devices].sort((a,b)=>a.id.localeCompare(b.id)).map(d=>[d.id,d.account,d.identityKey])});
 export const chatScope = (chainId: string) => ({ chainId, contract: "osp.instant-chat.v1" });
 export const signChat = (chainId: string, purpose: string, value: unknown, signer: SignerInterface) => signPrivateStatement(chatScope(chainId), purpose, value, signer);
 export const verifyChat = (chainId: string, purpose: string, value: unknown, signature: string, account: string) => verifyPrivateStatement(chatScope(chainId), purpose, value, signature, account);

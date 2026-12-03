@@ -50,7 +50,7 @@ function header(e: ChatEventHeader): ChatEventHeader { return { id: e.id, group:
 /** Caller atomically saves the mutated crypto file AND exact outbox bytes before HTTP. */
 export async function encryptChatEvent(file: ChatCryptoFile, chainId: string, signer: SignerInterface, recipients: ChatRecipients,
   head: ChatEventHeader, body: ChatPlainEvent, claim: (device: ChatDevice) => Promise<ChatPrekey>): Promise<ChatWireEvent> {
-  if(head.group!==recipients.group.id||head.channel!==recipients.channel.id||recipients.epoch!==chatDeliveryEpoch(recipients.group,recipients.channel.id,recipients.devices))throw Error("The encryption audience or permission version changed.");
+  if(head.group!==recipients.group.id||head.channel!==recipients.channel.id||recipients.epoch!==chatDeliveryEpoch(recipients.group,recipients.channel.id,recipients.devices,recipients.deliveryVersion??1))throw Error("The encryption audience or permission version changed.");
   const lib = await chatOlm(), pickleKey = fromBase64url(file.pickleKey), slot = `${head.group}:${head.channel}`;
   const prior = file.outgoing[slot];
   const rotate = !prior || prior.epoch !== recipients.epoch || prior.count >= 100 || Date.now() - prior.createdAt > 60 * 60_000;

@@ -3,7 +3,7 @@ import { Signer } from "koilib";
 import { newChatGroup, newChatChannel, chatRule, channelCan, chatCan, canChangeChatGroup, chatId, chatDigest, chatDeliveryEpoch, type ChatRecipients, type ChatWireEvent } from "./model.js";
 import { createChatCrypto, encryptChatEvent, decryptChatEvent, encryptChatFile, decryptChatFile } from "./crypto.js";
 import { encodeChatCommand, decodeChatCommand, signChatCommand, chatCommandDigest, chatLedgerState, verifyPreparedChatCommand, verifyChatRecipients, chatAudienceKey } from "./ledger.js";
-import { fromBase64url } from "../encoding.js";
+import { fromBase64url, toBase64url } from "../encoding.js";
 const chain = "EiBZK_GGVP0H_fXVAM3j6EAuz3-B-l3ejxRSewi7qIBfSA==";
 const a = Signer.fromSeed("chat-alice"), b = Signer.fromSeed("chat-bob"), c = Signer.fromSeed("chat-carol");
 describe("custom group permissions", () => {
@@ -52,7 +52,7 @@ describe("encrypted relay messages", () => {
     await expect(decryptChatEvent(bob,chain,{...next,channel:chatId()})).rejects.toThrow("signature");
     const bytes=new TextEncoder().encode("private image"), encrypted=encryptChatFile(bytes,"test.png","image/png");
     expect(decryptChatFile(encrypted.ciphertext,encrypted.attachment)).toEqual(bytes);
-    encrypted.ciphertext[0]^=1; expect(()=>decryptChatFile(encrypted.ciphertext,encrypted.attachment)).toThrow("changed");
+    encrypted.ciphertext[0]=encrypted.ciphertext[0]!^1; expect(()=>decryptChatFile(encrypted.ciphertext,encrypted.attachment)).toThrow("changed");
   });
   it("refuses hidden changes in prepared administration and altered recipient permissions",async()=>{
     const g=newChatGroup(a.getAddress(),"Builders",[b.getAddress()]);g.revision=3;
@@ -80,5 +80,39 @@ describe("encrypted relay messages", () => {
     expect(decoded.actor).toBe(a.getAddress()); expect(decoded.group_id).toBe(g.id);
     expect(new TextDecoder().decode(bytes)).not.toContain("Private name");
     const sig=await signChatCommand(bytes,a); expect(Signer.recoverAddress(chatCommandDigest(bytes),fromBase64url(sig))).toBe(a.getAddress());
+  });
+  it("keeps confirmed members delivering across a signed addition and rejects premature or forged access",async()=>{
+    const g=newChatGroup(a.getAddress(),"Builders",[b.getAddress()]);g.revision=2;
+    const alice=await createChatCrypto(chain,a,"A"),carol=await createChatCrypto(chain,c,"C");
+    const next=structuredClone(g);next.members.push({account:c.getAddress(),tags:[]});
+    const domain={chainId:chain,contract:c.getAddress()};
+    const bytes=await encodeChatCommand(chain,domain.contract,a.getAddress(),next,Date.now()+600000);
+    const transition={statement:toBase64url(bytes),signature:await signChatCommand(bytes,a)};
+    const recipients:ChatRecipients={group:g,channel:g.channels[0]!,devices:[alice.device],epoch:chatDeliveryEpoch(g,g.channels[0]!.id,[alice.device],2),deliveryVersion:2,unavailable:[],transition};
+    const before={revision:2,state:chatLedgerState(g)},included={revision:3,state:chatLedgerState(next),command_hash:toBase64url(chatCommandDigest(bytes))};
+    await expect(verifyChatRecipients(recipients,before,domain)).resolves.toBeUndefined();
+    await expect(verifyChatRecipients(recipients,included,domain)).resolves.toBeUndefined();
+    await expect(verifyChatRecipients({...recipients,devices:[carol.device]},before,domain)).rejects.toThrow("outside");
+    await expect(verifyChatRecipients({...recipients,devices:[carol.device]},included,domain)).rejects.toThrow("outside");
+    await expect(verifyChatRecipients(recipients,before,{...domain,contract:b.getAddress()})).rejects.toThrow("could not be verified");
+    await expect(verifyChatRecipients({...recipients,transition:{...transition,signature:await signChatCommand(bytes,b)}},before,domain)).rejects.toThrow("could not be verified");
+    await expect(verifyChatRecipients(recipients,{...included,command_hash:"wrong"},domain)).rejects.toThrow("refreshed");
+    const unauthorized=await encodeChatCommand(chain,domain.contract,b.getAddress(),next,Date.now()+600000);
+    await expect(verifyChatRecipients({...recipients,transition:{statement:toBase64url(unauthorized),signature:await signChatCommand(unauthorized,b)}},before,domain)).rejects.toThrow("not authorized");
+  });
+  it("applies signed revocations immediately and rotates only when a channel's delivery audience changes",async()=>{
+    const g=newChatGroup(a.getAddress(),"Builders",[b.getAddress()]);g.revision=2;
+    const alice=await createChatCrypto(chain,a,"A"),bob=await createChatCrypto(chain,b,"B"),devices=[alice.device,bob.device],channel=g.channels[0]!;
+    const epoch=chatDeliveryEpoch(g,channel.id,devices,2),renamed=structuredClone(g);renamed.name="New name";renamed.revision++;
+    expect(chatDeliveryEpoch(renamed,channel.id,devices,2)).toBe(epoch);
+    expect(chatDeliveryEpoch(renamed,channel.id,devices)).not.toBe(chatDeliveryEpoch(g,channel.id,devices));
+    const next=structuredClone(g);next.channels[0]!.permissions.view={everyone:false,tags:[],people:[a.getAddress()]};
+    const domain={chainId:chain,contract:c.getAddress()},bytes=await encodeChatCommand(chain,domain.contract,a.getAddress(),next,Date.now()+600000);
+    const recipients:ChatRecipients={group:g,channel,devices,epoch,deliveryVersion:2,unavailable:[],transition:{statement:toBase64url(bytes),signature:await signChatCommand(bytes,a)}};
+    await expect(verifyChatRecipients(recipients,{revision:2,state:chatLedgerState(g)},domain)).rejects.toThrow("removed");
+    const restricted={...recipients,devices:[alice.device],epoch:chatDeliveryEpoch(g,channel.id,[alice.device],2)};
+    expect(restricted.epoch).not.toBe(epoch);
+    await expect(verifyChatRecipients(restricted,{revision:2,state:chatLedgerState(g)},domain)).resolves.toBeUndefined();
+    expect(chatAudienceKey(restricted)).not.toBe(chatAudienceKey({...restricted,transition:undefined}));
   });
 });
