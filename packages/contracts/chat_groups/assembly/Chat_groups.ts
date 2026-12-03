@@ -12,11 +12,11 @@ export class Chat_groups {
   config: Storage.Obj<chat_groups.get_status_result> = new Storage.Obj<chat_groups.get_status_result>(this.id, 2, chat_groups.get_status_result.decode, chat_groups.get_status_result.encode, null);
   set_identity_contract(args: chat_groups.set_identity_contract_arguments): chat_groups.set_identity_contract_result {
     System.requireAuthority(authority.authorization_type.contract_call, this.id);
-    this.config.put(new chat_groups.get_status_result(1, Util.requireAddress(args.address, "identity")));
+    this.config.put(new chat_groups.get_status_result(2, Util.requireAddress(args.address, "identity")));
     return new chat_groups.set_identity_contract_result();
   }
   get_status(args: chat_groups.get_status_arguments): chat_groups.get_status_result {
-    const c = this.config.get(); return c != null ? c! : new chat_groups.get_status_result();
+    const c = this.config.get(); return c != null ? new chat_groups.get_status_result(2, c!.identity) : new chat_groups.get_status_result();
   }
   get_group(args: chat_groups.get_group_arguments): chat_groups.get_group_result {
     return new chat_groups.get_group_result(this.groups.get(this.id32(args.id)));
@@ -46,6 +46,7 @@ export class Chat_groups {
   }
   validate(g: chat_groups.group_state): void {
     Util.requireAddress(g.owner, "owner"); this.id32(g.metadata_hash);
+    if (!Util.isEmpty(g.admission_authority)) Util.requireAddress(g.admission_authority, "admission authority");
     System.require(g.members.length > 0 && g.members.length <= 128, "group needs 1-128 members");
     System.require(g.channels.length > 0 && g.channels.length <= 32, "group needs 1-32 channels");
     System.require(g.tags.length <= 32, "too many tags");
@@ -76,7 +77,7 @@ export class Chat_groups {
     System.require(!old.closed, "group closed");
     if (this.same(old.owner, actor)) return;
     System.require(this.member(old, actor) != null, "group member required");
-    System.require(this.same(old.owner, next.owner) && this.same(old.metadata_hash, next.metadata_hash) && old.closed == next.closed && this.equalRule(old.create_channels, next.create_channels), "owner permission required");
+    System.require((Util.isEmpty(old.admission_authority) && Util.isEmpty(next.admission_authority) || this.same(old.admission_authority, next.admission_authority)) && this.same(old.owner, next.owner) && this.same(old.metadata_hash, next.metadata_hash) && old.closed == next.closed && this.equalRule(old.create_channels, next.create_channels), "owner permission required");
     System.require(old.tags.length == next.tags.length, "owner manages tags");
     for (let i = 0; i < old.tags.length; i++) System.require(Arrays.equal(Protobuf.encode(old.tags[i], chat_groups.member_tag.encode), Protobuf.encode(next.tags[i], chat_groups.member_tag.encode)), "owner manages tags");
     const leaving = this.member(next, actor) == null;
@@ -96,6 +97,17 @@ export class Chat_groups {
       if (replacement == null || !this.equalRoom(c, replacement!)) System.require(this.allowed(old, actor, c.view) && this.allowed(old, actor, c.manage), "cannot manage this channel");
     }
     for (let i = 0; i < next.channels.length; i++) if (this.room(old, next.channels[i].id!) == null) System.require(this.allowed(old, actor, old.create_channels), "cannot create channels");
+  }
+  authorizeAdmission(old: chat_groups.group_state, next: chat_groups.group_state, actor: Uint8Array, signature: Uint8Array | null, digest: Uint8Array): void {
+    System.require(!old.closed && !Util.isEmpty(old.admission_authority), "joining is not enabled");
+    System.require(signature != null && signature!.length == 65, "admission signature required");
+    const key = System.recoverPublicKey(signature!, digest);
+    System.require(key != null && this.same(Crypto.addressFromPublicKey(key!), old.admission_authority), "invalid admission signature");
+    // Compare the entire serialized state, including all present/future permissions.
+    // An admission can only append this applicant with zero tags.
+    const expected = Protobuf.decode<chat_groups.group_state>(Protobuf.encode(old, chat_groups.group_state.encode), chat_groups.group_state.decode);
+    expected.members.push(new chat_groups.member(actor, []));
+    System.require(Arrays.equal(Protobuf.encode(expected, chat_groups.group_state.encode), Protobuf.encode(next, chat_groups.group_state.encode)), "admission can only add the applicant without tags");
   }
   apply(args: chat_groups.apply_arguments): chat_groups.apply_result {
     const statement = Util.requireBytes(args.statement, 60 * 1024, "statement"), signature = Util.requireBytes(args.signature, 65, "signature");
@@ -119,7 +131,8 @@ export class Chat_groups {
     this.validate(next);
     System.require(command.previous_revision < 0xffffffff, "revision exhausted");
     if (old == null) { System.require(command.previous_revision == 0 && this.same(next.owner, actor) && !next.closed, "invalid group creation"); }
-    else { System.require(command.previous_revision == old!.revision, "group changed; reload"); this.authorizeChange(old!.state!, next, actor); }
+    else { System.require(command.previous_revision == old!.revision, "group changed; reload"); if (this.member(old!.state!, actor) == null) this.authorizeAdmission(old!.state!, next, actor, args.admission_signature, digest);
+      else this.authorizeChange(old!.state!, next, actor); }
     const result = new chat_groups.group_record(command.previous_revision + 1, next, commandHash, System.getHeadInfo().head_topology!.height + 1);
     this.groups.put(id, result);
     System.event("osp.chat_groups.changed", Protobuf.encode(new chat_groups.changed_event(id, result), chat_groups.changed_event.encode), [actor]);

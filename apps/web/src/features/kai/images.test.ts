@@ -13,3 +13,13 @@ it("recovers the original image request after a lost response without a second i
  expect(call.mock.calls[1]).toEqual(["/images/generations",{model:original.model,prompt:original.prompt},original.id]);
  expect(client.state.pendingImage).toBeUndefined();expect(client.state.lastImage?.prompt).toBe("A friendly robot");expect(store.save).toHaveBeenCalled();
 });
+
+it("gallery reads are account-scoped API calls, cache concurrent reads, and deletion clears the latest image",async()=>{
+ const id="a".repeat(64),state:KaiState={deviceId:"device",messages:[],usePurchased:false,search:false},client=new KaiClient({} as never,{} as never,{save:vi.fn().mockResolvedValue(undefined)} as never,state);
+ client.capabilities={imageGalleryVersion:1} as never;vi.spyOn(client,"authenticate").mockResolvedValue(undefined as never);
+ const meta={id,prompt:"A green robot",model:"akash-flux2-klein-4b",createdAt:1800000000000},call=vi.spyOn(client,"call").mockResolvedValue({images:[meta],nextCursor:null});
+ expect((await client.listImages()).images).toEqual([meta]);expect(call).toHaveBeenCalledWith("/images/list",{});
+ call.mockResolvedValue({...meta,b64:"iVBORw0KGgo="});const [a,b]=await Promise.all([client.readImage(id),client.readImage(id)]);expect(a).toEqual(b);expect(call.mock.calls.filter(c=>c[0]==="/images/read")).toHaveLength(1);
+ client.state.lastImage={...meta,dataUri:a.dataUri} as never;call.mockResolvedValue({ok:true});await client.deleteImage(id);expect(client.state.lastImage).toBeUndefined();expect(call).toHaveBeenCalledWith("/images/delete",{id});
+ expect(call.mock.calls.some(c=>c[0]==="/images/generations")).toBe(false);
+});

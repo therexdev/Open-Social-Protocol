@@ -12,3 +12,9 @@ if (typeof requestAnimationFrame === "undefined") {
   globalThis.requestAnimationFrame = callback => setTimeout(() => callback(performance.now()), 0) as unknown as number;
   globalThis.cancelAnimationFrame = handle => clearTimeout(handle);
 }
+
+// Unit/UI fixtures must never fall through to the live sponsor or indexer.
+// Tests provide their own injected transport; the separate live workflow is opt-in.
+if (!process.env.OSP_LIVE_UI_CHECKPOINT && !process.env.OSP_LIVE_UI_RESTORE) {
+  globalThis.fetch = async () => { throw new Error("Network disabled in frontend unit tests; inject a fixture transport."); };
+}

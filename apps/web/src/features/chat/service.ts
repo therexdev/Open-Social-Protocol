@@ -1,11 +1,11 @@
 import {
   chatId, chatDigest, createChatCrypto, replenishChatPrekeys, signChat, encryptChatEvent, decryptChatEvent,
-  encryptChatFile,decryptChatFile,encodeChatCommand,signChatCommand,toBase64url,fromBase64url,verifyPreparedChatCommand,verifyChatRecipients,directChatGroup,chatAudienceKey,chatRecordMatches,
+  encryptChatFile,decryptChatFile,encodeChatCommand,signChatCommand,toBase64url,fromBase64url,verifyPreparedChatCommand,verifyChatRecipients,verifyChatAdmission,directChatGroup,chatAudienceKey,chatRecordMatches,
   CHAT_MAX_TEXT,type Identity,type ChatGroup,type ChatChannel,type ChatMessage,type ChatWireEvent,type ChatPlainEvent,type ChatAction,type ChatRecipients,type ChatAttachment,type ChatPrekey,
 } from "@osp/sdk";
 import { ChatLocalStore,roomKey,type ChatFile,type ChatPending,type ChatRoomCache } from "./store";
 import {deriveAesKey,encryptJson,decryptJson,type EncryptedRecord} from "../../vault/encryptedStore";
-export interface RelayGroup extends ChatGroup {counts?:Record<string,{last:number;unread:number}>;pending?:boolean;updating?:boolean;failure?:string;preferences?:{muted?:boolean;archived?:boolean;pinned?:boolean}}
+export interface RelayGroup extends ChatGroup {joinRequests?:number;counts?:Record<string,{last:number;unread:number}>;pending?:boolean;updating?:boolean;failure?:string;preferences?:{muted?:boolean;archived?:boolean;pinned?:boolean}}
 export interface ChatSnapshot {groups:RelayGroup[];rooms:Record<string,ChatRoomCache>;ready:boolean;connected:boolean;error:string;pending:number;blocked:string[];deviceId?:string}
 export const emptyChatSnapshot=():ChatSnapshot=>({groups:[],rooms:{},ready:false,connected:false,error:"",pending:0,blocked:[]});
 export class ChatApiError extends Error {constructor(public status:number,public code:string,message:string){super(message);}}
@@ -13,7 +13,7 @@ export class ChatService {
   snapshot=emptyChatSnapshot();private alive=true;private token="";private authJob?:Promise<void>;private syncing=false;private again=false;private flushing=false;
   private active?:{group:string;channel:string};private timer?:ReturnType<typeof setInterval>;private stream?:AbortController;
   private roomJobs=new Map<string,Promise<void>>();private roomAgain=new Set<string>();private keysJob?:Promise<void>;
-  private health?:{chainId:string;groupContract:string;maxFileBytes:number};private typingAt=0;private verifiedEpochs=new Set<string>();
+  private health?:{chainId:string;groupContract:string;maxFileBytes:number;groupDiscoveryVersion?:number;admissionAuthority?:string};private typingAt=0;private verifiedEpochs=new Set<string>();
   constructor(readonly me:Identity,readonly chainId:string,readonly base:string,readonly store:ChatLocalStore,readonly onChange:(s:ChatSnapshot)=>void,private readonly fetchFn:typeof fetch=fetch,private readonly chainRecord?:(contract:string,group:string)=>Promise<any>){this.fetchFn=fetchFn.bind(globalThis);}
   check(){this.store.check();if(!this.alive)throw Error("Messaging stopped");}
   private emit(patch:Partial<ChatSnapshot>={}){if(!this.alive)return;this.snapshot={...this.snapshot,...patch};this.onChange(this.snapshot);}
@@ -215,11 +215,30 @@ export class ChatService {
     if(!this.chainRecord||!this.health||!await chatRecordMatches(group,await this.chainRecord(this.health.groupContract,id)))throw Error("These settings do not match the confirmed group record. Refresh before editing.");
     return group;
   }
+  get discoveryReady(){return this.health?.groupDiscoveryVersion===1;}
   async saveGroup(group:ChatGroup){
     if(!this.health)await this.connect();
+    if(group.discovery){
+      if(!this.discoveryReady)throw Error("Group discovery is being updated. Please try again shortly.");
+      group={...group,admissionAuthority:group.discovery.approval==="automatic"&&(group.discovery.listed||group.discovery.links)?this.health!.admissionAuthority:undefined};
+    }
     const statement=await encodeChatCommand(this.chainId,this.health!.groupContract,this.me.account,group,Date.now()+12*60*60_000);
     const signature=await signChatCommand(statement,this.me.signer);
     await this.api("/groups/propose",{group,statement:toBase64url(statement),signature});await this.sync();
+  }
+  async joinGroup(id:string,invite?:string):Promise<{state:string;id:string}>{
+    const prepared=await this.api(`/groups/${encodeURIComponent(id)}/join`,{invite});
+    if(prepared.state!=="prepared")return prepared;
+    if(!this.chainRecord||!this.health)throw Error("Group verification is unavailable. Please reconnect.");
+    const record=await this.chainRecord(this.health.groupContract,id),bytes=fromBase64url(prepared.statement);
+    await verifyPreparedChatCommand(bytes,{chainId:this.chainId,contract:this.health.groupContract,actor:this.me.account,group:id},record,{join:true});
+    if(!await verifyChatAdmission(bytes,prepared.admissionSignature,record.state))throw Error("The group invitation could not be verified. Nothing was signed.");
+    const result=await this.api(`/groups/${encodeURIComponent(id)}/apply-join`,{proposal:prepared.proposal,signature:await signChatCommand(bytes,this.me.signer)});await this.sync();return result;
+  }
+  async approveJoin(id:string,account:string){
+    const group=await this.adminGroup(id),requests=await this.api(`/groups/${encodeURIComponent(id)}/requests`);
+    if(!requests.requests.some((r:any)=>r.account===account&&r.status==="pending"))throw Error("This request is no longer waiting for approval.");
+    if(!group.members.some(m=>m.account===account))group.members.push({account,tags:[]});await this.saveGroup(group);
   }
   async saveChannel(group:ChatGroup,channel:ChatChannel){
     if(group.owner===this.me.account){const full=await this.adminGroup(group.id);const index=full.channels.findIndex(c=>c.id===channel.id);if(index>=0)full.channels[index]=channel;else full.channels.push(channel);return this.saveGroup(full);}

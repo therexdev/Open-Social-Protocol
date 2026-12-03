@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "2026-12-03-kai-image-cards-0.9.5",
+  "release": "2026-12-03-saved-images-discovery-0.9.6",
   "mainnetAccountsDefault": 1,
   "accountsConfigSmoke": 1,
   "imageGenerationVersion": 1,
@@ -160,5 +160,9 @@
   "kaiConnectionRecovery": 1,
   "imagePostCards": 1,
   "imageCaptionOverlay": 1,
-  "containedPageHeader": 1
+  "containedPageHeader": 1,
+  "imageGalleryVersion": 1,
+  "groupDiscoveryVersion": 1,
+  "stableConversationViewport": 1,
+  "sendBubbleMotion": 1
 }

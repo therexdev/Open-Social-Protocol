@@ -41,7 +41,7 @@ export function MessageComposer({ disabled, onSend }: {
     <div className="message-compose-tools">
       <MediaCapture kind="voice" value={voice} onChange={setVoice} disabled={disabled || sending} onBusyChange={setCapturing}/>
       <Button type="submit" variant="primary" busy={sending} disabled={disabled || capturing || tooLarge || (!text.trim() && !voice)}>
-        <Icon name="send" size={18}/> Send message
+        <Icon name="sendUp" size={18}/> Send message
       </Button>
     </div>
     {tooLarge && <Notice kind="error">The encrypted recording exceeds the upload limit. Remove it and record a shorter message.</Notice>}

@@ -55,3 +55,16 @@
   .chat-message-meta{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){.chat-action-orbit .post-action-bubble{animation:none}.chat-action-orbit .post-action-disc{transition:none}}
+
+/* Conversation scrolling belongs to the lists, never to the page underneath. */
+.chat-inbox,.chat-topics,.chat-conversation{min-height:0}.chat-conversation-list,.chat-topics,.chat-info{overscroll-behavior-y:contain}.chat-composer textarea{touch-action:manipulation}.chat-send svg{stroke-width:2.4}.chat-room-header,.chat-composer-area,.chat-inbox-header,.chat-inbox-footer{flex-shrink:0}
+@media(max-width:760px){
+  html.conversation-viewport,html.conversation-viewport body,html.conversation-viewport #root{height:100%;min-height:0;overflow:hidden;overscroll-behavior:none}
+  .app.app-chat{position:fixed;left:0;right:0;top:var(--conversation-top,0px);height:var(--conversation-height,100dvh);min-height:0;overflow:hidden;padding:0!important}
+  .app.app-chat .app-workspace{height:100%;min-height:0;box-sizing:border-box;display:flex;flex-direction:column;padding-bottom:calc(76px + env(safe-area-inset-bottom))!important}
+  .app.app-chat.chat-room-open .app-workspace,.app.app-chat.chat-keyboard-open .app-workspace{padding-bottom:0!important}
+  .app.app-chat.chat-keyboard-open .mobile-nav,.app.app-chat.chat-keyboard-open .mobile-install-prompt{display:none!important}
+  .app.app-chat .content-grid,.app.app-chat .main,.app.app-chat .route-content{display:flex;flex-direction:column;flex:1;min-height:0;height:auto;overflow:hidden;padding:0!important;margin:0!important}
+  .app.app-chat .chat-workspace,.app.app-chat.chat-room-open .chat-workspace{height:auto;min-height:0;flex:1;margin:0;overflow:hidden}
+  .app.app-chat .chat-info{position:absolute;height:100%;max-height:100%;inset:0;overflow-y:auto}
+}

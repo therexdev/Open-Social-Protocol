@@ -29,6 +29,7 @@ export class Chat_groups {
   apply(args: chat_groups.apply_arguments): chat_groups.apply_result {
     // const statement = args.statement;
     // const signature = args.signature;
+    // const admission_signature = args.admission_signature;
 
     // YOUR CODE HERE
 

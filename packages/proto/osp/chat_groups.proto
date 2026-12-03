@@ -25,6 +25,8 @@ message group_state {
   repeated channel channels = 5;
   access_rule create_channels = 6;
   bool closed = 7;
+  // Owner-authorized relay may countersign a registered applicant joining with no tags.
+  bytes admission_authority = 8 [(koinos.btype) = ADDRESS];
 }
 message command {
   bytes chain_id = 1;
@@ -51,7 +53,7 @@ message get_status_arguments {}
 message get_status_result { uint32 version = 1; bytes identity = 2 [(koinos.btype) = ADDRESS]; }
 // @description Apply an owner-authenticated group administration command through any payer
 // @read-only false
-message apply_arguments { bytes statement = 1; bytes signature = 2; }
+message apply_arguments { bytes statement = 1; bytes signature = 2; bytes admission_signature = 3; }
 message apply_result { group_record value = 1; }
 // @description Read group ownership, members and channel permissions
 // @read-only true

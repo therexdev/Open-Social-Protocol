@@ -1,0 +1,3 @@
+.send-flight{z-index:1200!important;overflow:hidden!important;isolation:isolate;contain:layout paint;box-shadow:inset 0 1px 3px #ffffffc9,0 9px 28px #087c6c20!important;will-change:transform;border:1px solid #b7dcd0!important;min-width:0!important;max-width:none!important}
+.send-flight::after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(ellipse at 26% 12%,#fff9,transparent 45%),linear-gradient(120deg,#b1ece722,transparent 50%,#cdbfed25);pointer-events:none;mix-blend-mode:soft-light}
+@media(prefers-reduced-motion:reduce){.send-flight{display:none!important}}

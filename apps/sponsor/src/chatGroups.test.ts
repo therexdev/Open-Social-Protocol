@@ -96,6 +96,17 @@ it("requires both public addresses to enable chat sponsorship", () => {
   expect(loadConfig({ OSP_CHAT_GROUPS_CONTRACT: contract, OSP_CHAT_RELAY_ACCOUNT: relay.getAddress() }).chatGroups).toEqual({ contract, relay: relay.getAddress() });
 });
 
+it("preserves the admission countersignature through the existing shared sponsor",async()=>{
+  const f=await fixture();
+  const admissionSignature=await signChatCommand(f.statement,relay);
+  const operation=(await f.groups.functions.apply!({statement:toBase64url(f.statement),signature:f.signature,admission_signature:admissionSignature},{onlyOperation:true})).operation!;
+  const signed=await relay.signTransaction(await f.sponsor.prepare(relay.getAddress(),[operation]));
+  const result=await f.sponsor.sponsor(signed);
+  expect(result.transaction.operations![0]).toEqual(operation);
+  expect(result.transaction.header!.payer).toBe(payer.getAddress());
+  expect(f.provider.sent).toHaveLength(1);
+});
+
 it("resumes the saved relay transaction after an interrupted sponsor request without a new nonce or duplicate charge", async () => {
   const f = await fixture();
   const ledger = new KoinosChatLedger(f.deployment.chainId, contract, ["https://unused.test"], f.deployment.contracts.identity.address, identityAbi, relay.getPrivateKey("wif"), "https://sponsor.test");

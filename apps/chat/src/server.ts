@@ -10,6 +10,7 @@ import {
   decodeChatCommand, encodeChatCommand, chatCommandDigest, fromBase64url, toBase64url,
   chatRecordMatches, type ChatGroup, type ChatDevice, type ChatWireEvent, type ChatRecipients,
 } from "@osp/sdk";
+import { registerDiscovery } from "./discovery.js";
 import { ChatStore } from "./store.js";
 import type { ChatLedger, AdminJob } from "./ledger.js";
 
@@ -80,7 +81,7 @@ export async function createChatServer(options:ChatServerOptions){
     const members=g.members.filter(m=>allowed(g,c,m.account,"view")&&!store.get("SELECT 1 FROM left_groups WHERE account=? AND grp=?",m.account,g.id));
     const devices=store.devices(members.map(m=>m.account)).sort((a,b)=>a.id.localeCompare(b.id));
     const job=store.pending(g.id) as AdminJob|undefined;
-    return {group:g,channel:c,devices,epoch:chatDeliveryEpoch(g,cid,devices,version),...(version===2&&{deliveryVersion:2 as const}),...(job?.statement&&{transition:{statement:job.statement,signature:job.signature}}),unavailable:members.filter(m=>!devices.some(d=>d.account===m.account)).map(m=>m.account)};
+    return {group:g,channel:c,devices,epoch:chatDeliveryEpoch(g,cid,devices,version),...(version===2&&{deliveryVersion:2 as const}),...(job?.statement&&{transition:{statement:job.statement,signature:job.signature,...(job.admissionSignature&&{admissionSignature:job.admissionSignature})}}),unavailable:members.filter(m=>!devices.some(d=>d.account===m.account)).map(m=>m.account)};
   }
   function publicGroup(g:ChatGroup,s:Session){
     const next=store.pending(g.id)?.group as ChatGroup|undefined;
@@ -93,7 +94,7 @@ export async function createChatServer(options:ChatServerOptions){
       counts[c.id]={last:Number(last),unread:Number(unread)};
     }
     const row=store.get("SELECT pending,failure FROM groups WHERE id=?",g.id);
-    return {...g,...(next&&{name:next.name,description:next.description,picture:next.picture,avatar:next.avatar,members:g.members.filter(m=>next.members.some(n=>n.account===m.account))}),channels,counts,pending:!!row?.pending&&(g.revision===0||!!store.pending(g.id)?.external),updating:!!row?.pending,failure:row?.failure??undefined,preferences:JSON.parse(store.get("SELECT value FROM preferences WHERE account=? AND grp=?",s.account,g.id)?.value??"{}")};
+    return {...g,...(g.owner===s.account&&{joinRequests:Number(store.get("SELECT COUNT(*) AS n FROM join_requests WHERE grp=? AND status='pending'",g.id).n)}),...(next&&{name:next.name,description:next.description,picture:next.picture,avatar:next.avatar,members:g.members.filter(m=>next.members.some(n=>n.account===m.account))}),channels,counts,pending:!!row?.pending&&(g.revision===0||!!store.pending(g.id)?.external),updating:!!row?.pending,failure:row?.failure??undefined,preferences:JSON.parse(store.get("SELECT value FROM preferences WHERE account=? AND grp=?",s.account,g.id)?.value??"{}")};
   }
   async function processJob(gid:string){
     if(closed||activeJobs.size)return;
@@ -105,7 +106,8 @@ export async function createChatServer(options:ChatServerOptions){
       await options.ledger.apply(job,(txId,transaction)=>{if(closed)throw Error("Service is stopping");job.txId=txId;job.transaction=transaction;store.run("UPDATE groups SET pending=? WHERE id=?",JSON.stringify(job),gid);});
       if(closed)return;
       const previous=store.group(gid)!;const next={...job.group,revision:job.group.revision+1};
-      store.setGroup(next);notify([...new Set([...previous.members,...next.members].map(m=>m.account))]);
+      store.setGroup(next);
+      notify([...new Set([...previous.members,...next.members].map(m=>m.account))]);
     }catch(e){
       if(closed)return;
       const message=e instanceof Error?e.message:"Group update failed";
@@ -114,8 +116,9 @@ export async function createChatServer(options:ChatServerOptions){
     }finally{activeJobs.delete(gid);}
   }
   const base="/api/chat/v1";
-  app.get("/healthz",async()=>({ok:true,service:"osp-chat",version:1,liveGroupUpdates:1,deliveryVersion:2,chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",storage:options.writeObject?"r2":"encrypted-disk"}));
-  app.get(`${base}/health`,async()=>({ok:true,version:1,liveGroupUpdates:1,deliveryVersion:2,chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",maxFileBytes:maxFile}));
+  app.get("/healthz",async()=>({ok:true,service:"osp-chat",version:1,liveGroupUpdates:1,deliveryVersion:2,groupAdmissionSupport:1,...((options.ledger.contractVersion??1)>=2&&{groupDiscoveryVersion:1,admissionAuthority:options.ledger.admissionAuthority}),chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",storage:options.writeObject?"r2":"encrypted-disk"}));
+  app.get(`${base}/health`,async()=>({ok:true,version:1,liveGroupUpdates:1,deliveryVersion:2,groupAdmissionSupport:1,...((options.ledger.contractVersion??1)>=2&&{groupDiscoveryVersion:1,admissionAuthority:options.ledger.admissionAuthority}),chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",maxFileBytes:maxFile}));
+  registerDiscovery(app,{base,store,ledger:options.ledger,now,auth,notify,limit,processJob});
   app.post(`${base}/challenge`,async(req)=>{
     limit(`challenge:${req.ip}`,60);const b=req.body as any;
     if(!account(b?.account))error(400,"invalid_account","Enter a valid Open Social account.");
@@ -182,6 +185,7 @@ export async function createChatServer(options:ChatServerOptions){
     const g=b?.group as ChatGroup;
     try{validateChatGroup(g);}catch(e){error(400,"invalid_group",(e as Error).message);}
     if(g.kind!=="group")error(400,"invalid_group","Direct conversation settings cannot be changed.");
+    if(g.discovery?.approval==="automatic"&&(g.discovery.listed||g.discovery.links)&&((options.ledger.contractVersion??1)<2||g.admissionAuthority!==options.ledger.admissionAuthority))error(400,"invalid_join_authority","Automatic joining needs the updated group service.");
     const previous=store.group(g.id);
     if(previous?(!canChangeChatGroup(previous,g,s.account)||previous.revision!==g.revision):(g.owner!==s.account||g.revision!==0))error(403,"permission_denied","You cannot make this group change.");
     if(store.pending(g.id)){const job=store.pending(g.id);if(job.statement===b.statement)return {pending:true,id:g.id};error(409,"permissions_pending","Another group change is still confirming.");}
@@ -194,8 +198,13 @@ export async function createChatServer(options:ChatServerOptions){
     }catch{error(403,"invalid_signature","The group change could not be authenticated.");}
     limit(`group-admin:${s.account}`,60,3600000);
     for(const m of g.members)if(!previous?.members.some(old=>old.account===m.account)){
-      if(store.blocked(s.account,m.account)||store.get("SELECT 1 FROM left_groups WHERE account=? AND grp=?",m.account,g.id))error(403,"add_blocked","A selected member does not allow this group addition.");
+      if(store.blocked(s.account,m.account)||(store.get("SELECT 1 FROM left_groups WHERE account=? AND grp=?",m.account,g.id)&&!store.get("SELECT 1 FROM join_requests WHERE account=? AND grp=? AND status='pending'",m.account,g.id)))error(403,"add_blocked","A selected member does not allow this group addition.");
       if(!await options.ledger.registered(m.account))error(400,"unregistered","All group members must have registered Open Social accounts.");
+    }
+    const latest=store.group(g.id);
+    if(store.pending(g.id)||latest?.revision!==previous?.revision)error(409,"settings_saving","Another group change is saving. Please retry in a moment.");
+    for(const m of g.members)if(!previous?.members.some(old=>old.account===m.account)){
+      if(store.blocked(s.account,m.account)||(store.get("SELECT 1 FROM left_groups WHERE account=? AND grp=?",m.account,g.id)&&!store.get("SELECT 1 FROM join_requests WHERE account=? AND grp=? AND status='pending'",m.account,g.id)))error(403,"add_blocked","A selected member no longer allows this group addition.");
     }
     const job:AdminJob={actor:s.account,group:g,statement:b.statement,signature:b.signature,createdAt:now()};
     if(!previous)store.run("INSERT INTO groups(id,config,pending) VALUES(?,?,?)",g.id,JSON.stringify({...g,members:[g.members.find(m=>m.account===s.account)!]}),JSON.stringify(job));

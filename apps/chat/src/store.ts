@@ -9,6 +9,7 @@ export class ChatStore {
     if(path!==":memory:") mkdirSync(dirname(path),{recursive:true,mode:0o700});
     this.db = new DatabaseSync(path);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
+      CREATE TABLE IF NOT EXISTS join_requests(grp TEXT NOT NULL,account TEXT NOT NULL,status TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(grp,account));
       CREATE TABLE IF NOT EXISTS groups(id TEXT PRIMARY KEY, config TEXT NOT NULL, pending TEXT, failure TEXT);
       CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, account TEXT NOT NULL, record TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
       CREATE INDEX IF NOT EXISTS devices_account ON devices(account,active);
@@ -41,6 +42,10 @@ export class ChatStore {
     this.atomic(()=>{
       const after=this.lastSequence();
       this.run("INSERT INTO groups(id,config) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET config=excluded.config,pending=NULL,failure=NULL",g.id,JSON.stringify(g));
+      for(const m of g.members) {
+        const r=this.get("SELECT status FROM join_requests WHERE grp=? AND account=?",g.id,m.account);
+        if(r&&["pending","joining"].includes(r.status)){this.run("DELETE FROM left_groups WHERE grp=? AND account=?",g.id,m.account);this.run("UPDATE join_requests SET status='joined' WHERE grp=? AND account=?",g.id,m.account);}
+      }
       const active=new Set<string>();
       for(const c of g.channels) for(const m of g.members) if(channelCan(g,c,m.account,"view")) {
         active.add(`${c.id}:${m.account}`);

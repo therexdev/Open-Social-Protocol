@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { KaiMarkdown } from "./KaiMarkdown";
 import { Icon } from "../../components/Icon";
@@ -7,32 +7,20 @@ import { useKai } from "./useKai";
 import { SavedChats } from "./SavedChats";
 import { ImagesPanel } from "./ImagesPanel";
 
-/** Follow the visible viewport on mobile, including the on-screen keyboard. */
-function useChatViewport() {
-  useEffect(() => {
-    const app=document.querySelector<HTMLElement>(".app-kai"), viewport=window.visualViewport;
-    if(!app)return;
-    const update=()=>{
-      app.style.setProperty("--kai-viewport-height",`${viewport?.height ?? window.innerHeight}px`);
-      app.style.setProperty("--kai-viewport-top",`${viewport?.offsetTop ?? 0}px`);
-      app.classList.toggle("kai-keyboard-open",!!viewport && window.innerHeight-viewport.height>100);
-    };
-    update();viewport?.addEventListener("resize",update);viewport?.addEventListener("scroll",update);window.addEventListener("resize",update);
-    return()=>{viewport?.removeEventListener("resize",update);viewport?.removeEventListener("scroll",update);window.removeEventListener("resize",update);app.classList.remove("kai-keyboard-open");app.style.removeProperty("--kai-viewport-height");app.style.removeProperty("--kai-viewport-top");};
-  },[]);
-}
-
+import {captureSendOrigin,animateSentBubble,type SendOrigin} from "../conversation/sendMotion";
+import {useConversationViewport,keepComposerFocus} from "../conversation/viewport";
 export function KaiPage() {
   const [imagesOpen,setImagesOpen]=useState(false);
   const {client,overview,error,setError,loading,refresh,redraw,version}=useKai();
   const [text,setText]=useState(""),[busy,setBusy]=useState(false),[chosen,setChosen]=useState(""),[linked,setLinked]=useState(false),[savedOpen,setSavedOpen]=useState(false);
+  const sendOrigin=useRef<SendOrigin|undefined>(undefined),flight=useRef<(()=>void)|undefined>(undefined),pendingBubble=useRef<HTMLElement>(null);
   const conversation=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null),follow=useRef(true);
   const available=overview?.models?.filter(m=>m.available) || [];
   const model=(available.some(m=>m.model===chosen) ? chosen : "") || available.find(m=>/gpt.*oss/i.test(m.model))?.model || available[0]?.model || "";
   const pending=client?.state.pendingChat;
   const requestBusy=busy||!!client?.chatBusy;
   const activeChatId=client?.state.activeChatId;
-  useChatViewport();
+  useConversationViewport("kai");
   useEffect(()=>{setText(client?.state.draft || "");setChosen(client?.state.model || "");setSavedOpen(false);follow.current=true;},[client,activeChatId]);
   useEffect(()=>{
     if(!client || busy)return;
@@ -41,9 +29,14 @@ export function KaiPage() {
   },[text,client,activeChatId,busy,setError]);
   useEffect(()=>{if(!imagesOpen && follow.current && conversation.current)conversation.current.scrollTop=conversation.current.scrollHeight;},[version,busy,imagesOpen]);
   useEffect(()=>{const el=input.current;if(el&&!imagesOpen){el.style.height="auto";el.style.height=`${Math.min(el.scrollHeight,144)}px`;}},[text,imagesOpen]);
+  useLayoutEffect(()=>{
+    if(pending?.id&&sendOrigin.current){if(conversation.current)conversation.current.scrollTop=conversation.current.scrollHeight;flight.current?.();flight.current=animateSentBubble(sendOrigin.current,pendingBubble.current);sendOrigin.current=undefined;}
+    return()=>{flight.current?.();flight.current=undefined;};
+  },[pending?.id]);
   async function send(continuation?:string) {
     const message=continuation??text.trim();
     if(!client || busy || (!message&&!client.state.pendingChat))return;
+    sendOrigin.current=client.state.pendingChat||continuation?undefined:captureSendOrigin(input.current);
     setBusy(true);setError("");follow.current=true;
     try {
       const task=client.chat(message,model,linked);redraw();setText("");
@@ -70,7 +63,7 @@ export function KaiPage() {
     <div hidden={imagesOpen} ref={conversation} className="kai-conversation" role="log" aria-label="Conversation with KAI" aria-live="polite" onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;}}>
       {!client?.state.messages.length && !pending && <div className="kai-welcome"><span className="kai-orb" aria-hidden="true"><Icon name="kai" size={36}/></span><h2>What’s on your mind?</h2><p>A little curiosity can go a long way.</p><div className="kai-starters">{["Help me write my first post","Explain Koinos in simple terms","Brainstorm ideas for my community"].map(s=><button key={s} onClick={()=>{setText(s);if(client)client.state.draft=s;input.current?.focus();}}>{s}<Icon name="arrow" size={16}/></button>)}</div></div>}
       {client?.state.messages.map((m,i)=><article className={`kai-message kai-${m.role}`} key={i}><strong className="kai-speaker">{m.role==="user"?"You":"KAI"}</strong>{m.role==="assistant"?<KaiMarkdown text={m.content}/>:<p>{m.content}</p>}</article>)}
-      {pending && <article className="kai-message kai-user"><strong className="kai-speaker">You</strong><p>{pending.messages.at(-1)?.content}</p></article>}
+      {pending && <article ref={pendingBubble} className="kai-message kai-user"><strong className="kai-speaker">You</strong><p>{pending.messages.at(-1)?.content}</p></article>}
       {busy && <div className="kai-thinking" role="status"><Icon name="kai"/><span>KAI is thinking<span className="kai-dots" aria-hidden="true">…</span></span></div>}
       {!pending&&client?.state.messages.at(-1)?.finishReason==="length"&&<div className="kai-truncated"><span>KAI reached the reply limit.</span><Button variant="ghost" disabled={requestBusy||!model} onClick={()=>void send("Continue your previous answer from where it stopped. Do not repeat the parts already provided.")}>Continue</Button></div>}
     </div>
@@ -78,11 +71,11 @@ export function KaiPage() {
       {pending && !busy && <div className="kai-pending"><span>Your message is saved. Retry to recover its reply.</span><Button variant="ghost" onClick={()=>{void client!.cancelChat().then(redraw).catch(e=>setError(e.message));}}>Cancel request</Button></div>}
       <form className="kai-compose" onSubmit={e=>{e.preventDefault();void send();}}>
         <label className="visually-hidden" htmlFor="kai-message">Message KAI</label>
-        <textarea ref={input} id="kai-message" value={text} onChange={e=>{setText(e.target.value);if(client)client.state.draft=e.target.value;}} placeholder="Message KAI…" rows={1} maxLength={1000000} disabled={requestBusy||!!pending} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();void send();}}}/>
+        <textarea ref={input} id="kai-message" value={text} onChange={e=>{setText(e.target.value);if(client)client.state.draft=e.target.value;}} placeholder="Message KAI…" rows={1} maxLength={1000000} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();void send();}}}/>
         <div className="kai-compose-tools">
           <div className="kai-model-control"><label className="visually-hidden" htmlFor="kai-model">Model</label><select id="kai-model" value={model} onChange={e=>setChosen(e.target.value)} disabled={requestBusy||!!pending||!available.length}>{!available.length&&<option value="">{loading?"Loading models…":"Models unavailable"}</option>}{available.map(m=><option key={m.model} value={m.model}>{m.label||m.displayName||m.model}</option>)}</select></div>
           {client?.state.linkedToken && <details className="kai-options"><summary aria-label="Chat options"><Icon name="settings" size={18}/></summary><label><input type="checkbox" checked={linked} disabled={requestBusy||!!pending} onChange={e=>setLinked(e.target.checked)}/>Use my linked KAI account</label></details>}
-          <Button className="kai-send" type="submit" variant="primary" busy={busy} disabled={requestBusy||!client||!model||(!text.trim()&&!pending)} aria-label={pending?"Retry saved message":"Send message"} title={pending?"Retry saved message":"Send message"}><Icon name={pending?"refresh":"up"}/></Button>
+          <Button onPointerDown={e=>keepComposerFocus(e,input.current)} className="kai-send" type="submit" variant="primary" busy={busy} disabled={requestBusy||!client||!model||(!text.trim()&&!pending)} aria-label={pending?"Retry saved message":"Send message"} title={pending?"Retry saved message":"Send message"}><Icon name={pending?"refresh":"sendUp"}/></Button>
         </div>
       </form>
       <p className="kai-disclaimer">KAI can make mistakes. Check important information.</p>

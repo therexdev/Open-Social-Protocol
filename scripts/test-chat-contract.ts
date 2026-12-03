@@ -25,7 +25,7 @@ async function call(method:string,args:any={},actor=a.getAddress(),authorized=[o
 const group=newChatGroup(a.getAddress(),"Chat",[b.getAddress(),c.getAddress()]);
 async function apply(g:any,signer=a,overrides:any={}){const bytes=await encodeChatCommand(chain,owner.getAddress(),signer.getAddress(),g,now+600000);return call("apply",{statement:toBase64url(bytes),signature:await signChatCommand(bytes,signer),...overrides},signer.getAddress(),[]);}
 await assert.rejects(call("set_identity_contract",{address:identity},a.getAddress(),[]));
-await call("set_identity_contract",{address:identity});assert.equal((await call("get_status")).version,1);
+await call("set_identity_contract",{address:identity});assert.equal((await call("get_status")).version,2);
 const first=await apply(group);assert.equal(first.value.revision,1);assert.equal(first.value.block,"101");
 assert.equal((await apply(group)).value.revision,1,"same signed operation is idempotent");
 group.revision=1;const noPower=structuredClone(group);noPower.name="Forged";await assert.rejects(apply(noPower,b),/owner permission required/);
@@ -41,6 +41,21 @@ const extra=structuredClone(group);extra.channels.push(newChatChannel(b.getAddre
 group.createChannels={...chatRule(),tags:[tag.id]};await apply(group);group.revision=4;
 group.channels.push(newChatChannel(b.getAddress(),"Research"));await apply(group,b);group.revision=5;
 const leave={...group,members:group.members.filter(m=>m.account!==b.getAddress())};await apply(leave,b);leave.revision=6;
-await assert.rejects(apply({...leave,name:"Outside"},b),/group member required/);
+await assert.rejects(apply({...leave,name:"Outside"},b),/joining is not enabled/);
 const record=await call("get_group",{id:group.id});assert.equal(record.value.revision,6);assert.equal(record.value.state.members.length,2);assert.equal(record.value.state.channels.length,2);
+// Upgrade-compatible records without admission_authority remain closed to outsiders.
+const relay=Signer.fromSeed("admission-relay"),d=Signer.fromSeed("applicant");
+(leave as any).admissionAuthority=relay.getAddress();await apply(leave);leave.revision=7;
+const joiner={...leave,members:[...leave.members,{account:d.getAddress(),tags:[]}]};
+async function admit(next:any,countersigner=relay){const bytes=await encodeChatCommand(chain,owner.getAddress(),d.getAddress(),next,now+600000);return apply(next,d,{admission_signature:await signChatCommand(bytes,countersigner)});}
+await assert.rejects(apply(joiner,d),/admission signature required/);
+await assert.rejects(admit(joiner,a),/invalid admission signature/);
+for(const change of [
+ (g:any)=>{g.owner=d.getAddress();},(g:any)=>{g.members.at(-1).tags=[tag.id];},
+ (g:any)=>{g.channels[0].name="Stolen room";},(g:any)=>{g.name="Renamed by applicant";},
+ (g:any)=>{g.admissionAuthority=d.getAddress();},(g:any)=>{g.members.shift();},
+ (g:any)=>{g.members.push({account:b.getAddress(),tags:[]});},(g:any)=>{g.closed=true;}
+]){const modified=structuredClone(joiner);change(modified);await assert.rejects(admit(modified));}
+assert.equal((await admit(joiner)).value.revision,8);assert.equal((await admit(joiner)).value.revision,8,"admission replay cannot add another member");
+const joined=(await call("get_group",{id:group.id})).value;assert.deepEqual(joined.state.members.at(-1).tags,[]);assert.equal(joined.state.owner,a.getAddress());
 console.log(`Chat release WASM: ${checks} successful calls; signature, expiry, revision, rollback, tags, delegated channels, escalation and self-leave checked.`);

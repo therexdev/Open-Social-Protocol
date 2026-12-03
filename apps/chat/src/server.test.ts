@@ -9,7 +9,7 @@ import {createChatServer} from "./server.js";
 const chain=toBase64url(new Uint8Array(32).fill(9)),signers=[1,2,3].map(n=>new Signer({privateKey:n.toString(16).padStart(64,"0")}));
 async function fixture(){
   const path=mkdtempSync(join(tmpdir(),"osp-chat-test-"));const records=new Map<string,any>();
-  const ledger={chainId:chain,contract:signers[2]!.getAddress(),registered:async()=>true,record:async(id:string)=>records.get(id),apply:async(job:any)=>{records.set(job.group.id,{revision:job.group.revision+1,state:chatLedgerState(job.group),command_hash:toBase64url(chatCommandDigest(fromBase64url(job.statement)))});}};
+  const ledger={contractVersion:2,admissionAuthority:signers[2]!.getAddress(),signAdmission:async(bytes:Uint8Array)=>signChatCommand(bytes,signers[2]!),chainId:chain,contract:signers[2]!.getAddress(),registered:async()=>true,record:async(id:string)=>records.get(id),apply:async(job:any)=>{records.set(job.group.id,{revision:job.group.revision+1,state:chatLedgerState(job.group),command_hash:toBase64url(chatCommandDigest(fromBase64url(job.statement)))});}};
   const {app,store}=await createChatServer({db:join(path,"db.sqlite"),files:join(path,"files"),ledger,origins:["https://opensocial.online"],checkChain:false});
   await app.ready();
   async function login(signer:Signer){
@@ -25,6 +25,26 @@ async function fixture(){
   return {app,store,ledger,records,alice,bob,login,close:async()=>{await app.close();rmSync(path,{recursive:true,force:true});}};
 }
 type Fixture=Awaited<ReturnType<typeof fixture>>;
+test("the service can be installed before the contract upgrade without interrupting existing direct chats",async()=>{
+  const f=await fixture();try{
+    f.ledger.contractVersion=1;
+    const health=(await f.app.inject({url:"/healthz"})).json();assert.equal(health.groupAdmissionSupport,1);assert.equal(health.groupDiscoveryVersion,undefined);
+    assert.equal((await f.alice.api("/direct",{peer:f.bob.signer.getAddress()})).statusCode,200);
+    assert.equal((await f.alice.api("/discover")).statusCode,503);
+  }finally{await f.close();}
+});
+test("a block arriving during account verification prevents an unsolicited group addition",async()=>{
+  const f=await fixture();let release!:()=>void,entered!:()=>void;const gate=new Promise<void>(r=>release=r),checking=new Promise<void>(r=>entered=r);
+  f.ledger.registered=async()=>{entered();await gate;return true;};
+  try{
+    const g=newChatGroup(f.alice.signer.getAddress(),"Live",[]);seed(f,g);
+    const next={...g,members:[...g.members,{account:f.bob.signer.getAddress(),tags:[]}]};
+    const bytes=await encodeChatCommand(chain,f.ledger.contract,f.alice.signer.getAddress(),next,Date.now()+300000);
+    const pending=f.alice.api("/groups/propose",{group:next,statement:toBase64url(bytes),signature:await signChatCommand(bytes,f.alice.signer)});
+    await checking;await f.bob.api("/blocks",{peer:f.alice.signer.getAddress(),blocked:true});release();
+    assert.equal((await pending).statusCode,403);assert.equal(f.store.pending(g.id),undefined);assert.equal(f.store.group(g.id)!.members.length,1);
+  }finally{release();await f.close();}
+});
 async function propose(f:Fixture,g:any){const bytes=await encodeChatCommand(chain,f.ledger.contract,f.alice.signer.getAddress(),g,Date.now()+300000);const response=await f.alice.api("/groups/propose",{group:g,statement:toBase64url(bytes),signature:await signChatCommand(bytes,f.alice.signer)});assert.equal(response.statusCode,200,response.body);}
 async function wire(f:Fixture,g:any,channel=g.channels[0],action:"message"|"reaction"="message",target?:string){
   const a=f.alice,response=await a.api(`/groups/${g.id}/channels/${channel.id}/recipients?delivery=2`);assert.equal(response.statusCode,200,response.body);const recipients=response.json();
@@ -121,4 +141,49 @@ test("an administrative retry does not take existing conversations offline",asyn
     const group=(await f.alice.api("/groups")).json().groups[0];assert.equal(group.pending,false);assert.equal(group.updating,true);assert.equal(group.name,"After");assert.match(group.failure,/RPC/);
     assert.equal((await f.alice.api("/events",await wire(f,g))).statusCode,200);
   }finally{await f.close();}
+});
+
+test("discoverable automatic joins require both signatures, preserve live chat and isolate restricted history",async()=>{
+ const f=await fixture();let release!:()=>void;const gate=new Promise<void>(r=>release=r),apply=f.ledger.apply;f.ledger.apply=async job=>{await gate;await apply(job);};
+ try{
+  const a=f.alice,b=f.bob,g=newChatGroup(a.signer.getAddress(),"Open builders",[]);g.description="Build things";g.discovery={listed:true,links:true,approval:"automatic"};g.admissionAuthority=f.ledger.admissionAuthority;
+  const privateRoom=newChatChannel(a.signer.getAddress(),"Secret staff");privateRoom.permissions.view={...chatRule(),people:[a.signer.getAddress()]};g.channels.push(privateRoom);seed(f,g);
+  const list=(await b.api("/discover?q=builders")).json();assert.equal(list.groups.length,1);assert.equal(list.groups[0].channels,undefined);assert.equal(list.groups[0].owner,undefined);
+  const old=await wire(f,g);assert.equal((await a.api("/events",old)).statusCode,200);
+  const prepared=(await b.api(`/groups/${g.id}/join`,{})).json();assert.equal(prepared.state,"prepared");
+  assert.equal((await b.api(`/groups/${g.id}/apply-join`,{proposal:prepared.proposal,signature:await signChatCommand(fromBase64url(prepared.statement),a.signer)})).statusCode,403);
+  const res=await b.api(`/groups/${g.id}/apply-join`,{proposal:prepared.proposal,signature:await signChatCommand(fromBase64url(prepared.statement),b.signer)});assert.equal(res.statusCode,200,res.body);
+  assert.equal((await b.api(`/groups/${g.id}/channels/${g.channels[0]!.id}/events`)).statusCode,404);
+  assert.equal((await a.api("/events",await wire(f,g))).statusCode,200,"existing members keep posting during admission");
+  release();await new Promise(r=>setImmediate(r));
+  const joined=(await b.api("/groups")).json().groups[0];assert.equal(joined.channels.length,1);assert.deepEqual(joined.members.find((m:any)=>m.account===b.signer.getAddress()).tags,[]);
+  assert.equal((await b.api(`/groups/${g.id}/channels/${privateRoom.id}/events`)).statusCode,403);assert.equal((await b.api(`/groups/${g.id}/channels/${g.channels[0]!.id}/events`)).json().events.length,0);
+ }finally{release();await new Promise(r=>setImmediate(r));await f.close();}
+});
+test("hidden invite links are revocable; manual requests are owner-controlled, blocked accounts are excluded",async()=>{
+ const f=await fixture();try{
+  const a=f.alice,b=f.bob,g=newChatGroup(a.signer.getAddress(),"Hidden",[]);g.discovery={listed:false,links:true,approval:"manual"};seed(f,g);
+  assert.equal((await b.api("/discover")).json().groups.length,0);assert.equal((await b.api(`/groups/${g.id}/join`,{})).statusCode,404);
+  assert.equal((await b.api(`/groups/${g.id}/invite`,{})).statusCode,404);
+  const link=(await a.api(`/groups/${g.id}/invite`,{})).json().token;assert.equal((await b.api(`/invites/${link}`)).statusCode,200);
+  const asked=await b.api(`/groups/${g.id}/join`,{invite:link});assert.equal(asked.json().state,"pending");assert.equal(f.store.group(g.id)!.members.length,1);
+  assert.equal((await b.api(`/groups/${g.id}/requests`)).statusCode,404);assert.equal((await a.api(`/groups/${g.id}/requests`)).json().requests.length,1);
+  await a.api(`/groups/${g.id}/requests/decline`,{account:b.signer.getAddress()});assert.equal((await b.api(`/groups/${g.id}/join`,{invite:link})).statusCode,403);
+  await a.api(`/groups/${g.id}/invite`,{});assert.equal((await b.api(`/invites/${link}`)).statusCode,404);
+  const next={...g,discovery:{...g.discovery!,listed:true}};seed(f,next);await a.api("/blocks",{peer:b.signer.getAddress(),blocked:true});assert.equal((await b.api("/discover")).json().groups.length,0);
+ }finally{await f.close();}
+});
+test("owner approval permits a voluntary return but never an unsolicited re-add after leaving",async()=>{
+ const f=await fixture();try{
+  const a=f.alice,b=f.bob,g=newChatGroup(a.signer.getAddress(),"Return",[]);g.discovery={listed:true,links:false,approval:"manual"};seed(f,g);
+  f.store.run("INSERT INTO left_groups(account,grp) VALUES(?,?)",b.signer.getAddress(),g.id);
+  assert.equal((await b.api(`/groups/${g.id}/join`,{})).json().state,"pending");
+  await propose(f,{...g,members:[...g.members,{account:b.signer.getAddress(),tags:[]}]});await new Promise(r=>setImmediate(r));
+  assert.equal((await b.api("/groups")).json().groups.length,1);assert.equal((await a.api(`/groups/${g.id}/requests`)).json().requests.length,0);
+  const leave=(await b.api(`/groups/${g.id}/prepare-leave`,{})).json();
+  assert.equal((await b.api(`/groups/${g.id}/apply-channel`,{proposal:leave.proposal,signature:await signChatCommand(fromBase64url(leave.statement),b.signer)})).statusCode,200);
+  await new Promise(r=>setImmediate(r));
+  assert.equal((await b.api(`/groups/${g.id}/join`,{})).json().state,"pending");
+  assert.equal((await a.api(`/groups/${g.id}/requests`)).json().requests.length,1,"a previously approved member can request to return again");
+ }finally{await f.close();}
 });

@@ -363,6 +363,12 @@ export namespace chat_groups {
         writer.uint32(56);
         writer.bool(message.closed);
       }
+
+      const unique_name_admission_authority = message.admission_authority;
+      if (unique_name_admission_authority !== null) {
+        writer.uint32(66);
+        writer.bytes(unique_name_admission_authority);
+      }
     }
 
     static decode(reader: Reader, length: i32): group_state {
@@ -403,6 +409,10 @@ export namespace chat_groups {
             message.closed = reader.bool();
             break;
 
+          case 8:
+            message.admission_authority = reader.bytes();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -419,6 +429,7 @@ export namespace chat_groups {
     channels: Array<channel>;
     create_channels: access_rule | null;
     closed: bool;
+    admission_authority: Uint8Array | null;
 
     constructor(
       owner: Uint8Array | null = null,
@@ -427,7 +438,8 @@ export namespace chat_groups {
       tags: Array<member_tag> = [],
       channels: Array<channel> = [],
       create_channels: access_rule | null = null,
-      closed: bool = false
+      closed: bool = false,
+      admission_authority: Uint8Array | null = null
     ) {
       this.owner = owner;
       this.metadata_hash = metadata_hash;
@@ -436,6 +448,7 @@ export namespace chat_groups {
       this.channels = channels;
       this.create_channels = create_channels;
       this.closed = closed;
+      this.admission_authority = admission_authority;
     }
   }
 
@@ -783,6 +796,12 @@ export namespace chat_groups {
         writer.uint32(18);
         writer.bytes(unique_name_signature);
       }
+
+      const unique_name_admission_signature = message.admission_signature;
+      if (unique_name_admission_signature !== null) {
+        writer.uint32(26);
+        writer.bytes(unique_name_admission_signature);
+      }
     }
 
     static decode(reader: Reader, length: i32): apply_arguments {
@@ -800,6 +819,10 @@ export namespace chat_groups {
             message.signature = reader.bytes();
             break;
 
+          case 3:
+            message.admission_signature = reader.bytes();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -811,13 +834,16 @@ export namespace chat_groups {
 
     statement: Uint8Array | null;
     signature: Uint8Array | null;
+    admission_signature: Uint8Array | null;
 
     constructor(
       statement: Uint8Array | null = null,
-      signature: Uint8Array | null = null
+      signature: Uint8Array | null = null,
+      admission_signature: Uint8Array | null = null
     ) {
       this.statement = statement;
       this.signature = signature;
+      this.admission_signature = admission_signature;
     }
   }
 

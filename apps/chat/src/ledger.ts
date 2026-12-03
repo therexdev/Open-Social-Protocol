@@ -2,14 +2,18 @@ import { Contract, Signer, Transaction,type TransactionJson } from "koilib";
 import { CHAT_GROUPS_ABI, JsonRpcProvider, SponsorClient, chatRecordMatches, chatCommandDigest, fromBase64url, toBase64url, assertNotReverted,assertReceiptKnown,type ChatGroup } from "@osp/sdk";
 export interface ChatLedger {
   funding?: "shared-sponsor" | "dedicated";
+  contractVersion?:number; admissionAuthority?:string; signAdmission?:(statement:Uint8Array)=>Promise<string>;
   chainId:string; contract:string;
   registered(account:string):Promise<boolean>;
   record(id:string):Promise<any>;
   apply(job:AdminJob, checkpoint:(txId:string,transaction?:TransactionJson)=>void):Promise<void>;
 }
-export interface AdminJob { actor:string; group:ChatGroup; statement:string; signature:string; txId?:string; transaction?:TransactionJson;createdAt:number }
+export interface AdminJob { actor:string; group:ChatGroup; statement:string; signature:string; admissionSignature?:string; txId?:string; transaction?:TransactionJson;createdAt:number }
 export class KoinosChatLedger implements ChatLedger {
   readonly provider:JsonRpcProvider; readonly groups:Contract; readonly identity:Contract; readonly payer:Signer;
+  contractVersion=1;
+  get admissionAuthority(){return this.payer.getAddress();}
+  async signAdmission(statement:Uint8Array){return toBase64url(await this.payer.signHash(chatCommandDigest(statement)));}
   private tail:Promise<unknown>=Promise.resolve();
   private identities=new Map<string,{time:number;valid:boolean}>();
   readonly sponsor?: SponsorClient;
@@ -23,7 +27,8 @@ export class KoinosChatLedger implements ChatLedger {
   async ready(){
     if(await this.provider.getChainId()!==this.chainId)throw Error("Chat service RPC is on the wrong chain");
     const {result}=await this.groups.functions.get_status!({});
-    if(Number(result?.version)!==1 || result?.identity!==this.identity.getId())throw Error("Deploy and initialize the chat_groups contract before starting this service");
+    if(![1,2].includes(Number(result?.version)) || result?.identity!==this.identity.getId())throw Error("Deploy and initialize the chat_groups contract before starting this service");
+    this.contractVersion=Number(result!.version);
   }
   async registered(account:string){
     const cached=this.identities.get(account);if(cached&&Date.now()-cached.time<30_000)return cached.valid;
@@ -52,7 +57,7 @@ export class KoinosChatLedger implements ChatLedger {
           }
           await this.waitForRecord(job,digest);
         }else if(this.sponsor){
-          const op=(await this.groups.functions.apply!({statement:job.statement,signature:job.signature},{onlyOperation:true})).operation!;
+          const op=(await this.groups.functions.apply!({statement:job.statement,signature:job.signature,...(job.admissionSignature&&{admission_signature:job.admissionSignature})},{onlyOperation:true})).operation!;
           const unsigned=await this.sponsor.prepare(this.payer.getAddress(),[op]);
           const transaction=await this.payer.signTransaction(unsigned);
           // Persist the exact relay-signed transaction before any broadcast. The
@@ -74,7 +79,7 @@ export class KoinosChatLedger implements ChatLedger {
             return available;
           };
           const budget=await readBudget();
-          const op=(await this.groups.functions.apply!({statement:job.statement,signature:job.signature},{onlyOperation:true})).operation!;
+          const op=(await this.groups.functions.apply!({statement:job.statement,signature:job.signature,...(job.admissionSignature&&{admission_signature:job.admissionSignature})},{onlyOperation:true})).operation!;
           const tx=new Transaction({signer:this.payer,provider:this.provider,options:{payer},transaction:{operations:[op]}});
           await tx.prepare({chainId:this.chainId,rcLimit:budget.toString()});await tx.sign();
           const simulated=await this.provider.sendTransaction(tx.transaction,false);assertReceiptKnown(tx.transaction,simulated.receipt);assertNotReverted(tx.transaction,simulated.receipt);
@@ -89,7 +94,8 @@ export class KoinosChatLedger implements ChatLedger {
       }
       current=await this.record(job.group.id);
       if(!current||current.command_hash!==digest||!await chatRecordMatches(expected,current))throw Error("Group configuration did not match its chain record");
-      // Grants take effect only after irreversibility; relay blocks the group while changing permissions.
+      // Grants take effect only after irreversibility; existing authorized members
+      // continue messaging using the intersection of old and pending recipients.
       const deadline=Date.now()+240000;
       while(BigInt((await this.provider.getHeadInfo()).last_irreversible_block)<BigInt(current.block)){
         if(Date.now()>deadline)throw Error("Group confirmation is taking longer than expected");

@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import {keepComposerFocus} from "../conversation/viewport";
+import {captureSendOrigin,animateSentBubble,type SendOrigin} from "../conversation/sendMotion";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { PostView } from "../../api/indexer";
 import type { OpenedContent } from "../../api/decrypt";
@@ -25,12 +27,19 @@ export default function PostKaiPanel({ post, content, name }: { post: PostView; 
   const panel = useRef<HTMLElement>(null), input = useRef<HTMLTextAreaElement>(null), mounted = useRef(true), sending = useRef(false), title = useId();
   useEffect(() => { mounted.current = true; if (window.matchMedia?.("(min-width: 761px) and (hover: hover) and (pointer: fine)").matches) input.current?.focus({ preventScroll: true }); return () => { mounted.current = false; }; }, []);
   const chat = client?.state.savedChats?.find(chat => chat.id === chatId && !chat.deleted);
+  const origin=useRef<SendOrigin|undefined>(undefined),pendingBubble=useRef<HTMLElement>(null),messages=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if(!chat?.pendingChat||!origin.current)return;
+    if(messages.current)messages.current.scrollTop=messages.current.scrollHeight;
+    const stop=animateSentBubble(origin.current,pendingBubble.current);origin.current=undefined;return stop;
+  },[chat?.pendingChat?.id]);
   const models = overview?.models.filter(model => model.available) ?? [];
   const model = models.find(model => model.model === chosen)?.model || models.find(model => /gpt.*oss/i.test(model.model))?.model || models[0]?.model || "";
   const privatePost = post.audience !== 0 || !!post.collectionId;
   async function send() {
     if (!client || !session || sending.current || client.chatBusy || !model || (privatePost && !consent) || (!text.trim() && !chat?.pendingChat)) return;
     const question = text.trim();
+    origin.current=chat?.pendingChat?undefined:captureSendOrigin(input.current);
     sending.current = true; setBusy(true); setProblem("");
     try {
       let id = experience.chats.get(key);
@@ -57,9 +66,9 @@ export default function PostKaiPanel({ post, content, name }: { post: PostView; 
         message = postContextPrompt(post, content, message, replies);
       }
       const task = client.chat(message, model); redraw();
-      if (mounted.current) setText("");
+      if (mounted.current) setText(current=>current.trim()===question?"":current);
       await task; redraw(); void refresh();
-    } catch (cause) { if (mounted.current) { setProblem((cause as Error).message); if (!client.state.pendingChat) setText(question); } }
+    } catch (cause) { if (mounted.current) { setProblem((cause as Error).message); if (!client.state.pendingChat) setText(current=>current||question); } }
     finally { sending.current = false; if (mounted.current) setBusy(false); redraw(); }
   }
   return <section ref={panel} className="post-kai-panel" aria-labelledby={title} data-no-swipe>
@@ -73,9 +82,9 @@ export default function PostKaiPanel({ post, content, name }: { post: PostView; 
         { label: "Summarize replies", prompt: "Summarize the main points in the available replies.", replies: true }, { label: "Ask a question", prompt: "" }].map(action =>
         <button type="button" key={action.label} disabled={busy || !!chat?.pendingChat} onClick={() => { setText(action.prompt); setIncludeReplies(!!action.replies); input.current?.focus(); }}>{action.label}</button>)}
     </div></>}
-    <div className="post-kai-messages" role="log" aria-label="KAI discussion about this post" aria-live="polite">
+    <div ref={messages} className="post-kai-messages" role="log" aria-label="KAI discussion about this post" aria-live="polite">
       {chat?.messages.map((message, index) => <article key={index} className={`post-kai-message post-kai-${message.role}`}><strong>{message.role === "assistant" ? "KAI" : "You"}</strong>{message.role === "assistant" ? <KaiMarkdown text={message.content}/> : <p>{index === 0 ? message.content.split("\n\nUser question:\n").at(-1) : message.content}</p>}</article>)}
-      {chat?.pendingChat && <article className="post-kai-message post-kai-user"><strong>You</strong><p>{chat.pendingChat.messages.at(-1)?.content.split("\n\nUser question:\n").at(-1)}</p></article>}
+      {chat?.pendingChat && <article ref={pendingBubble} className="post-kai-message post-kai-user"><strong>You</strong><p>{chat.pendingChat.messages.at(-1)?.content.split("\n\nUser question:\n").at(-1)}</p></article>}
       {busy && <Spinner label="KAI is thinking"/>}
     </div>
     {privatePost && <label className="post-kai-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)}/>Share this private post’s text and any requested replies with KAI for this conversation.</label>}
@@ -85,11 +94,11 @@ export default function PostKaiPanel({ post, content, name }: { post: PostView; 
     <form className="post-kai-compose" onSubmit={event => { event.preventDefault(); void send(); }}>
       <label className="visually-hidden" htmlFor={`${title}-input`}>Ask about this post</label>
       <textarea id={`${title}-input`} ref={input} placeholder="Ask about this post…" value={text} rows={2} maxLength={12000}
-        disabled={busy || !!chat?.pendingChat} onChange={event => setText(event.target.value)}/>
+        onChange={event => setText(event.target.value)}/>
       <div><label className="visually-hidden" htmlFor={`${title}-model`}>KAI model</label><select id={`${title}-model`} value={model} disabled={busy || !!chat?.pendingChat} onChange={event => setChosen(event.target.value)}>
         {!models.length && <option value="">{loading ? "Loading models…" : "Models unavailable"}</option>}{models.map(model => <option key={model.model} value={model.model}>{model.label || model.displayName || model.model}</option>)}
-      </select><Button type="submit" variant="primary" aria-label={chat?.pendingChat ? "Retry post question" : "Send post question"} busy={busy}
-        disabled={!client || !model || client.chatBusy || (privatePost && !consent) || (!text.trim() && !chat?.pendingChat)}><Icon name={chat?.pendingChat ? "refresh" : "up"}/></Button></div>
+      </select><Button onPointerDown={e=>keepComposerFocus(e,input.current)} type="submit" variant="primary" aria-label={chat?.pendingChat ? "Retry post question" : "Send post question"} busy={busy}
+        disabled={!client || !model || client.chatBusy || (privatePost && !consent) || (!text.trim() && !chat?.pendingChat)}><Icon name={chat?.pendingChat ? "refresh" : "sendUp"}/></Button></div>
     </form>
   </section>;
 }

@@ -45,7 +45,7 @@ function RequireAccount({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (status === "loading") return <Spinner label="Opening your vault" />;
   if (status === "empty")
-    return <Navigate to="/welcome" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/welcome" replace state={{ from: location.pathname + location.search }} />;
   if (status === "locked") return <UnlockScreen />;
   return <>{children}</>;
 }

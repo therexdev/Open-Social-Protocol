@@ -18,6 +18,7 @@ export interface ChatChannel { id: string; name: string; permissions: Record<Cha
 export interface ChatGroup {
   id: string; owner: string; name: string; description: string; members: ChatMember[];
   tags: ChatTag[]; channels: ChatChannel[]; createChannels: ChatRule; revision: number;
+  discovery?: { listed: boolean; links: boolean; approval: "automatic" | "manual" }; admissionAuthority?: string;
   closed?: boolean; kind: "group" | "direct"; avatar?: ChatAttachment; picture?:string;
 }
 export interface ChatAttachment { id: string; name: string; mime: string; size: number; key: string; nonce: string; digest: string; width?: number; height?: number }
@@ -43,7 +44,7 @@ export interface ChatMessage extends ChatContent {
   edited?: boolean; deleted?: boolean; reactions: Record<string, string[]>;
   state: "queued" | "sending" | "sent" | "failed"; error?: string;
 }
-export interface ChatRecipients { group: ChatGroup; channel: ChatChannel; devices: ChatDevice[]; epoch: string; unavailable: string[]; deliveryVersion?: 2; transition?: { statement: string; signature: string } }
+export interface ChatRecipients { group: ChatGroup; channel: ChatChannel; devices: ChatDevice[]; epoch: string; unavailable: string[]; deliveryVersion?: 2; transition?: { statement: string; signature: string; admissionSignature?: string } }
 export const chatRule = (everyone = false): ChatRule => ({ everyone, people: [], tags: [] });
 export const chatId = () => toBase64url(randomBytes(32));
 export const chatDigest = (v: unknown) => toBase64url(sha256(utf8(canonicalJson(v))));
@@ -86,6 +87,8 @@ export function validateChatGroup(group: ChatGroup): void {
   const unique = (xs: string[]) => new Set(xs).size === xs.length;
   const require = (v: unknown, message: string) => { if (!v) throw new Error(message); };
   require(id(group.id) && address(group.owner), "Invalid group identity");
+  require(!group.admissionAuthority || address(group.admissionAuthority), "Invalid join authority");
+  if (group.discovery !== undefined) require(group.kind === "group" && group.discovery && typeof group.discovery.listed === "boolean" && typeof group.discovery.links === "boolean" && ["automatic", "manual"].includes(group.discovery.approval), "Invalid group joining settings");
   require(group.kind === "group" || group.kind === "direct", "Invalid group type");
   require(Number.isInteger(group.revision)&&group.revision>=0&&group.revision<0xffffffff&&(group.closed===undefined||typeof group.closed==="boolean"),"Invalid group revision or state");
   require(typeof group.name === "string" && group.name.trim().length > (group.kind === "direct" ? -1 : 0) && group.name.length <= 100, "Enter a group name of 1–100 characters");
@@ -113,7 +116,7 @@ export function canChangeChatGroup(before: ChatGroup, next: ChatGroup, actor: st
   if (before.owner === actor) return true;
   if (!before.members.some(m => m.account === actor)) return false;
   const equal = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
-  const except = (g: ChatGroup) => ({ owner: g.owner, name: g.name, description: g.description, avatar: g.avatar, picture:g.picture, tags: g.tags, createChannels: g.createChannels, closed: !!g.closed });
+  const except = (g: ChatGroup) => ({ owner: g.owner, discovery:g.discovery, admissionAuthority:g.admissionAuthority, name: g.name, description: g.description, avatar: g.avatar, picture:g.picture, tags: g.tags, createChannels: g.createChannels, closed: !!g.closed });
   if (!equal(except(before), except(next))) return false;
   if (!equal(before.members, next.members)) return equal(before.channels, next.channels) && equal(before.members.filter(m => m.account !== actor), next.members);
   for (const c of before.channels) {
