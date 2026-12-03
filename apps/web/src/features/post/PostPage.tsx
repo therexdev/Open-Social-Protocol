@@ -5,6 +5,7 @@ import { Link, useLocation, useParams, useSearchParams } from "react-router-dom"
 import { AUDIENCE, LIFECYCLE } from "@osp/sdk";
 import type { PostView } from "../../api/indexer";
 import { useServices } from "../../api/services";
+import { useLiveRefresh } from "../../api/liveUpdates";
 import { Button, Card, ConfirmDialog, Empty, Notice, Spinner } from "../../components/ui";
 import { submitAction } from "../../tx/submit";
 import { bytesOf, toBase64url } from "../../util/bytes";
@@ -122,7 +123,8 @@ export function PostPage() {
     return () => window.clearInterval(timer);
   }, [waiting, load]);
 
-  const replies = usePagedPosts((cursor) => indexer.replies(postId, { ...(cursor && { cursor }), ...(viewer && { viewer }), limit: 20 }), [indexer, postId, viewer]);
+  const replies = usePagedPosts((cursor) => indexer.replies(postId, { ...(cursor && { cursor }), ...(viewer && { viewer }), limit: 20 }), [indexer, postId, viewer], { indexer });
+  useLiveRefresh(indexer, () => load(true));
 
   const remove = async () => {
     if (!submit || !post) return;

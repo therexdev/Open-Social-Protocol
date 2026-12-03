@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Link } from "react-router-dom";
 import { useToasts } from "../stores/toasts";
 import { useUsagePrompt } from "../stores/usagePrompt";
 import { UsageLimitDialog } from "./UsageLimitDialog";
@@ -27,6 +28,7 @@ export function Toasts() {
           <div className="toast-main">
             <strong>{toast.title}</strong>
             {toast.message && <p>{toast.message}</p>}
+            {toast.href && <Link to={toast.href} onClick={() => dismiss(toast.id)}>View</Link>}
             {toast.details && toast.details.length > 0 && (
               <Details summary="Details">
                 <ul className="toast-details">

@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { useServices } from "../../api/services";
 import { useVault } from "../../vault/context";
 import { safeLocalStorage } from "../../util/webStorage";
+import { subscribeLiveUpdates } from "../../api/liveUpdates";
+import { useToasts } from "../../stores/toasts";
 
 const storage = safeLocalStorage();
 
@@ -24,7 +26,7 @@ export function setSeenCursor(account: string, cursor: string): void {
   window.dispatchEvent(new CustomEvent("osp:seen", { detail: { account, cursor } }));
 }
 
-export function useNotificationsBadge(pollMs = 60_000): number {
+export function useNotificationsBadge(pollMs?: number): number {
   const account = useVault((s) => s.account);
   const status = useVault((s) => s.status);
   const { indexer } = useServices();
@@ -37,24 +39,36 @@ export function useNotificationsBadge(pollMs = 60_000): number {
     let cancelled = false;
     let busy = false;
     let latest: { id: string; timestamp: string }[] = [];
+    let lastId: string | undefined;
+    const visible = () => document.visibilityState !== "hidden";
     setUnread(0);
     const recount = () => {
       const seen = getSeenCursor(account);
       setUnread(latest.filter(n => isNewerCursor(n.id, seen) && (seen !== undefined || Number(n.timestamp) > Date.now() - 7 * 86_400_000)).length);
     };
     const refresh = async () => {
-      if (busy || document.visibilityState === "hidden") return;
+      if (busy || !visible()) return;
       busy = true;
       try {
         const since = getSeenCursor(account);
         const page = await indexer.notifications(account, { ...(since && { since }), limit: 100 });
-        if (!cancelled) { latest = page.items; recount(); } // Re-read the cursor after the request: Activity may have cleared it in flight.
+        if (!cancelled) {
+          latest = page.items; recount(); // Activity may have cleared the cursor in flight.
+          const fresh = page.items.filter(n => lastId !== undefined && isNewerCursor(n.id, lastId) && isNewerCursor(n.id, getSeenCursor(account)) && n.actor !== account && ["friend_request", "friend_accepted", "reaction", "reply", "appreciation"].includes(n.kind));
+          if (fresh.length && visible() && !window.location.pathname.startsWith("/notifications")) {
+            const friend = fresh.length === 1 && fresh[0]!.kind === "friend_request";
+            useToasts.getState().push({ id: `activity:${account}`, kind: "info", title: friend ? "New friend request" : "New activity", message: friend ? "Someone sent you a friend request." : `${fresh.length} new ${fresh.length === 1 ? "notification" : "notifications"}.`, href: friend ? "/friends" : "/notifications" });
+          }
+          for (const n of page.items) if (isNewerCursor(n.id, lastId)) lastId = n.id;
+          lastId ??= "0";
+        }
       } catch {
-        if (!cancelled) setUnread(0);
+        // A brief connection failure must not erase an existing unread badge.
       } finally { busy = false; }
     };
     void refresh();
-    const timer = window.setInterval(refresh, pollMs);
+    const timer = pollMs ? window.setInterval(refresh, pollMs) : undefined;
+    const stop = subscribeLiveUpdates(indexer, () => { void refresh(); });
     const onSeen = (event: Event) => {
       if ((event as CustomEvent<{ account: string }>).detail?.account === account) recount();
     };
@@ -64,6 +78,7 @@ export function useNotificationsBadge(pollMs = 60_000): number {
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      stop();
       window.removeEventListener("osp:seen", onSeen);
       window.removeEventListener("storage", onStorage);
     };

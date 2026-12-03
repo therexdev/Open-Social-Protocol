@@ -681,6 +681,7 @@ a { text-underline-offset: 3px; }
 .feed-panels { touch-action: pan-y pinch-zoom; min-height: 300px; }
 .feed-pagination { margin-top: 1.25rem; justify-content: center; min-height: 44px; }
 .feed-pagination .btn { font-size: .8rem; color: var(--muted); }
+.live-posts-button { position: sticky; top: 100px; z-index: 12; display: flex; margin: .75rem auto; box-shadow: 0 4px 16px #0002; }
 .feed-load-more { display: flex; justify-content: center; min-height: 1px; margin-top: 1rem; }
 .feed-item { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 360px; }
 .feed-item-placeholder { min-height: 320px; }

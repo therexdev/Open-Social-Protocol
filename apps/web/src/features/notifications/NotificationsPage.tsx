@@ -9,6 +9,7 @@ import { errorMessage, timeAgo } from "../../util/format";
 import { useVault } from "../../vault/context";
 import { useProfileName } from "../profile/useProfileName";
 import { getSeenCursor, isNewerCursor, setSeenCursor } from "./badge";
+import { subscribeLiveUpdates } from "../../api/liveUpdates";
 
 function wording(n: NotificationView): string {
   switch (n.kind) {
@@ -101,9 +102,8 @@ export function NotificationsPage() {
     setLoading(true);
     void load();
     const refresh = () => void load();
-    const timer = window.setInterval(refresh, 30_000);
-    document.addEventListener("visibilitychange", refresh);
-    return () => { cancelled = true; window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+    const stop = subscribeLiveUpdates(indexer, refresh);
+    return () => { cancelled = true; stop(); };
   }, [account, indexer]);
 
   return (

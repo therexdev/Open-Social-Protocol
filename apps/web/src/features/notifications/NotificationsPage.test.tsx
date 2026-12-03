@@ -4,8 +4,9 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NotificationsPage } from "./NotificationsPage";
 import { getSeenCursor, setSeenCursor, useNotificationsBadge } from "./badge";
+import { useToasts } from "../../stores/toasts";
 
-const test = vi.hoisted(() => ({ account: "alice", indexer: { configured: true, notifications: vi.fn() } }));
+const test = vi.hoisted(() => ({ account: "alice", indexer: { configured: true, notifications: vi.fn(), watchPrivateUpdates: vi.fn() } }));
 vi.mock("../../api/services", () => ({ useServices: () => ({ indexer: test.indexer }) }));
 vi.mock("../../vault/context", () => ({ useVault: (pick: (s: object) => unknown) => pick({ account: test.account, status: "unlocked" }) }));
 vi.mock("../profile/useProfileName", () => ({ useProfileName: () => "Friend" }));
@@ -18,6 +19,7 @@ async function render(activity = true) {
 }
 beforeEach(() => {
   localStorage.clear(); test.account = "alice"; test.indexer.notifications.mockReset();
+  test.indexer.watchPrivateUpdates.mockReset(); useToasts.getState().clear();
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -78,4 +80,25 @@ it("marks new Activity as read while visible, but waits until a hidden tab is vi
   visibility.mockReturnValue("visible");
   await act(async () => document.dispatchEvent(new Event("visibilitychange")));
   expect(getSeenCursor("alice")).toBe("4");
+});
+
+it("delivers a friend request and one notice from a live signal, preserves the badge through an outage, then updates Activity", async () => {
+  let changed!: () => void;
+  test.indexer.watchPrivateUpdates.mockImplementation(fn => { changed = fn; return () => {}; });
+  test.indexer.notifications.mockResolvedValue(page()); await render(false);
+  const request = page("11"); request.items[0]!.kind = "friend_request";
+  test.indexer.notifications.mockResolvedValue(request);
+  await act(async () => changed());
+  expect(container.querySelector("output")?.textContent).toBe("1");
+  expect(useToasts.getState().toasts).toMatchObject([{ title: "New friend request", href: "/friends" }]);
+  await act(async () => changed()); expect(useToasts.getState().toasts).toHaveLength(1);
+  test.indexer.notifications.mockRejectedValue(new Error("offline")); await act(async () => changed());
+  expect(container.querySelector("output")?.textContent).toBe("1");
+  test.indexer.notifications.mockResolvedValue(request); await render();
+  expect(container.textContent).toContain("sent you a friend request");
+  expect(getSeenCursor("alice")).toBe("11");
+  test.indexer.notifications.mockResolvedValue(page("12")); await act(async () => changed());
+  expect(container.textContent).toContain("reacted to your publication");
+  expect(getSeenCursor("alice")).toBe("12");
+  expect(test.indexer.watchPrivateUpdates).toHaveBeenCalledTimes(1);
 });

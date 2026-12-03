@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { isMusicFeedItem, type TimelineItem, type PostView } from "../../api/indexer";
+import { isMusicFeedItem, type TimelineItem, type PostView, type IndexerClient } from "../../api/indexer";
+import { useLiveRefresh } from "../../api/liveUpdates";
 import { useServices } from "../../api/services";
 import { Button, Empty, Notice } from "../../components/ui";
 import { errorMessage } from "../../util/format";
@@ -17,7 +18,7 @@ import { FeedLoadMore } from "./FeedLoadMore";
 
 type Tab = "public" | "friends";
 
-export function usePagedPosts<T extends { postId: string } = PostView>(load: (cursor?: string) => Promise<{ items: T[]; nextCursor: string | null }>, deps: unknown[]) {
+export function usePagedPosts<T extends { postId: string } = PostView>(load: (cursor?: string) => Promise<{ items: T[]; nextCursor: string | null }>, deps: unknown[], live?: { indexer: IndexerClient; active?: boolean; deferNew?: () => boolean }) {
   const version = useRef(0);
   const inFlight = useRef<object | undefined>(undefined);
   const failedPage = useRef(false);
@@ -25,20 +26,34 @@ export function usePagedPosts<T extends { postId: string } = PostView>(load: (cu
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | undefined>();
-  const refresh = useCallback(async (quiet = false) => {
+  const [newCount, setNewCount] = useState(0);
+  const currentItems = useRef(items); currentItems.current = items;
+  const deferNew = useRef(live?.deferNew); deferNew.current = live?.deferNew;
+  const refresh = useCallback(async (quiet = false, automatic = false) => {
     if (quiet && inFlight.current) return;
     const request = ++version.current;
     const token = {}; inFlight.current = token;
     failedPage.current = false;
-    setLoading(true);
-    setError(undefined);
+    if (!quiet) { setLoading(true); setError(undefined); }
     try {
       const page = await load();
       if (request !== version.current) return;
-      setItems(previous => quiet ? [...page.items, ...previous.filter(p => !page.items.some(n => n.postId === p.postId))] : page.items);
-      if (!quiet) setCursor(page.nextCursor);
+      const previous = currentItems.current;
+      const buffered = automatic && previous.length > 0 && deferNew.current?.();
+      const connected = page.items.some(n => previous.some(p => p.postId === n.postId));
+      if (buffered) {
+        const updates = new Map(page.items.map(p => [p.postId, p]));
+        setItems(previous.map(p => updates.get(p.postId) ?? p));
+        setNewCount(page.items.filter(n => !previous.some(p => p.postId === n.postId)).length);
+      } else {
+        // If the entire head is new, restart pagination there so no posts in the gap are skipped.
+        setItems(quiet && connected ? [...page.items, ...previous.filter(p => !page.items.some(n => n.postId === p.postId))] : page.items);
+        if (!quiet || !connected) setCursor(page.nextCursor);
+        setNewCount(0);
+      }
+      setError(undefined);
     } catch (e) {
-      if (request === version.current) setError(errorMessage(e));
+      if (request === version.current && !automatic) setError(errorMessage(e));
     } finally {
       if (inFlight.current === token) inFlight.current = undefined;
       if (request === version.current) setLoading(false);
@@ -67,6 +82,7 @@ export function usePagedPosts<T extends { postId: string } = PostView>(load: (cu
   useEffect(() => {
     setItems([]);
     setCursor(null);
+    setNewCount(0);
     void refresh();
     return () => { version.current++; inFlight.current = undefined; };
   }, [refresh]);
@@ -84,7 +100,8 @@ export function usePagedPosts<T extends { postId: string } = PostView>(load: (cu
       window.removeEventListener("online", retry);
     };
   }, [error, refresh, more]);
-  return { items, loading, error, refresh, more, hasMore: cursor !== null };
+  useLiveRefresh(live?.indexer, () => refresh(true, true), live?.active !== false);
+  return { items, loading, error, refresh, more, newCount, hasMore: cursor !== null };
 }
 
 export function FeedSkeleton() {
@@ -96,7 +113,7 @@ function FeedPanel({ scope, viewer, active }: { scope: Tab; viewer: string | und
   const feed = usePagedPosts<TimelineItem>(async cursor => {
     if (scope === "friends" && !viewer) return { items: [], nextCursor: null };
     return indexer.timeline({ scope, ...(viewer && { viewer }), ...(cursor && { cursor }), limit: 5, deferContent: true });
-  }, [indexer, scope, viewer]);
+  }, [indexer, scope, viewer], { indexer, active, deferNew: () => window.scrollY > 200 || !!document.querySelector("dialog[open]") });
   const publishing = usePublishing();
   const pending = publishing.posts.filter(d => !d.galleryOnly && !d.collectionId && !d.replyTo && (scope !== "public" || d.audience === 0));
   const hasPending = pending.length > 0;
@@ -112,6 +129,7 @@ function FeedPanel({ scope, viewer, active }: { scope: Tab; viewer: string | und
     {!indexer.configured && <Empty>Configure an indexer in Settings to load posts.</Empty>}
     {indexer.configured && !feed.loading && feed.items.length === 0 && !hasPending && !feed.error && !(scope === "friends" && !viewer) && <Empty>{scope === "friends" ? "Nothing from your friends yet. Posts you and your friends publish appear here." : "No posts yet. Be the first to say hello."}</Empty>}
     <PendingPosts posts={pending} indexed={feed.items.filter((item): item is PostView => !isMusicFeedItem(item))}/>
+    {feed.newCount > 0 && <Button className="live-posts-button" onClick={() => { void feed.refresh(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>New posts available · Show latest</Button>}
     <PromotedFeed items={feed.items} viewer={viewer} scope={scope} active={active} onChanged={() => void feed.refresh(true)}/>
     {feed.loading && feed.items.length === 0 && !hasPending && <FeedSkeleton/>}
     <FeedLoadMore active={active} hasMore={feed.hasMore} loading={feed.loading} error={feed.error} more={feed.more}/>

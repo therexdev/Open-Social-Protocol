@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { LIFECYCLE } from "@osp/sdk";
 import { useServices } from "../../api/services";
+import { subscribeLiveUpdates } from "../../api/liveUpdates";
 import { Icon } from "../../components/Icon";
 import { Button, Empty, Notice, Spinner } from "../../components/ui";
 import { useVault } from "../../vault/context";
@@ -31,16 +32,18 @@ export default function ConversationSheet({ target, onClose }: { target: Convers
   const opened = usePostContent(post);
   const snippet = opened ? "content" in opened ? opened.content.text : "message" in opened ? opened.message : "This post is unavailable." : "Opening the original post…";
   const pending = publishing.posts.filter(draft => draft.replyTo === post.postId && !draft.edit);
-  const replies = usePagedPosts(cursor => indexer.replies(post.postId, { viewer, ...(cursor && { cursor }), limit: 10 }), [indexer, post.postId, viewer]);
+  const replies = usePagedPosts(cursor => indexer.replies(post.postId, { viewer, ...(cursor && { cursor }), limit: 10 }), [indexer, post.postId, viewer], { indexer });
   useEffect(() => {
-    let alive = true;
+    let alive = true, request = 0;
     setChecking(true); setError("");
-    void indexer.post(target.post.postId, viewer).then(found => {
-      if (!alive) return;
-      if (found?.postId === target.post.postId) setPost(found);
+    const refresh = () => { const version = ++request; return indexer.post(target.post.postId, viewer).then(found => {
+      if (!alive || version !== request) return;
+      if (found?.postId === target.post.postId) { setPost(found); setError(""); }
       else setError("This conversation is no longer available.");
-    }).catch(cause => { if (alive) setError(errorMessage(cause)); }).finally(() => { if (alive) setChecking(false); });
-    return () => { alive = false; };
+    }).catch(cause => { if (alive && version === request) setError(errorMessage(cause)); }).finally(() => { if (alive && version === request) setChecking(false); }); };
+    void refresh();
+    const stop = subscribeLiveUpdates(indexer, () => { void refresh(); });
+    return () => { alive = false; stop(); };
   }, [indexer, target.post.postId, viewer, checkVersion]);
   useEffect(() => {
     const el = dialog.current, previous = document.activeElement as HTMLElement | null;

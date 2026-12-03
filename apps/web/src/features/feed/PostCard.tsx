@@ -28,6 +28,7 @@ import { Avatar, Icon } from "../../components/Icon";
 import { AccountLink, Button, Details } from "../../components/ui";
 import { useProfileName } from "../profile/useProfileName";
 import { usePostContent } from "./usePostContent";
+import { useLivePostStats } from "./useLivePostStats";
 import type { OpenedContent, PostContent } from "../../api/decrypt";
 import { PostText } from "./PostText";
 
@@ -127,9 +128,10 @@ export function PostCard(props: PostCardProps) {
 }
 
 /** Reuse verified, locally opened content when a tag result has already read it. */
-export function OpenedPostCard({ post, onChanged, expanded = false, content, reel }: PostCardProps & { content: PostContent | undefined }) {
-  const name = useProfileName(post.author);
+export function OpenedPostCard({ post: original, onChanged, expanded = false, content, reel }: PostCardProps & { content: PostContent | undefined }) {
   const navigate = useNavigate(), article = useRef<HTMLElement>(null);
+  const post = useLivePostStats(original, article);
+  const name = useProfileName(post.author);
   // A plaintext envelope is by definition an everyone post, whatever the indexer's audience field says.
   const audience = content?.status === "plain" ? AUDIENCE.EVERYONE : post.audience;
   const { resolved } = useServices();

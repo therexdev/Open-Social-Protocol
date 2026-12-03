@@ -10,6 +10,8 @@ import type { CallContractOperationJson, OperationJson } from "@osp/sdk";
 import { utils } from "koilib";
 import { actorField, deviceMaySign, type Allowlist } from "./policy.js";
 import { decodeNicknameMint, nicknameRegistry, NICKNAME_ENTRIES } from "@osp/sdk";
+import { CHAT_GROUPS_ABI, chatCommandDigest, decodeChatCommand, fromBase64url } from "@osp/sdk";
+import { Serializer } from "koilib";
 
 export const STATUS_FOR_CATEGORY: Readonly<Record<SponsorErrorCategory, number>> = {
   quota_exceeded: 429,
@@ -44,6 +46,8 @@ export interface ValidationLimits {
 }
 
 export interface ValidationContext {
+  chatGroups?: { contract: string; relay: string };
+  now?: () => number;
   /** Sponsor (payer) address. */
   sponsor: string;
   chainId: string;
@@ -156,6 +160,13 @@ function inspectOperations(operations: unknown, payee: string, ctx: ValidationCo
       throw new SponsorRefusal("too_large", `operation ${index}: ${allowed.contract}.${allowed.method} args are ${bytes} bytes (limit ${ctx.limits.maxBytesPerOp})`);
     }
     const operation: CallContractOperationJson = { contract_id: call.contract_id, entry_point: call.entry_point, args: typeof call.args === "string" ? call.args : "" };
+    if (allowed.contract === "chat_groups") {
+      if (!ctx.chatGroups || call.contract_id !== ctx.chatGroups.contract || payee !== ctx.chatGroups.relay || allowed.method !== "apply" || call.entry_point !== CHAT_GROUPS_ABI.methods.apply!.entry_point || operations.length !== 1) {
+        throw new SponsorRefusal("method_not_allowed", "Chat sponsorship requires one group update from the configured relay");
+      }
+      out.push({ index, contract: "chat_groups", method: "apply", entryPoint: call.entry_point, contractId: call.contract_id, argsBytes: bytes, actor: undefined, operation });
+      continue;
+    }
     if (allowed.contract === "nicknames") {
       // One claim, atomically accompanied by the signing account's profile write.
       // No transfers, approvals, administrative calls, foreign recipients or bulk minting.
@@ -251,12 +262,37 @@ async function resolveOwners(inspected: InspectedOperations, payee: string, ctx:
   }
 }
 
+/** The relay signs the outer transaction for its own nonce, while the member signs
+ * the exact group command. Charge that verified member's normal daily allowance. */
+async function resolveChatActors(inspected: InspectedOperations, ctx: ValidationContext): Promise<void> {
+  for (const op of inspected.operations) {
+    if (op.contract !== "chat_groups") continue;
+    let actor: string, signer: string;
+    try {
+      const serializer = new Serializer(CHAT_GROUPS_ABI.koilib_types as never);
+      const args = await serializer.deserialize(fromBase64url(op.operation.args!), "chat_groups.apply_arguments") as { statement: string; signature: string };
+      const statement = fromBase64url(args.statement), signature = fromBase64url(args.signature);
+      const command = await decodeChatCommand(statement);
+      const now = (ctx.now ?? Date.now)();
+      if (statement.length > 60 * 1024 || signature.length !== 65 || command.chain_id !== ctx.chainId || command.contract_id !== ctx.chatGroups?.contract || !isAddress(command.actor) || !command.state || Number(command.expires_at) <= now || Number(command.expires_at) > now + 86_400_000) throw Error("invalid command");
+      actor = command.actor;
+      signer = Signer.recoverAddress(chatCommandDigest(statement), signature);
+    } catch { throw new SponsorRefusal("invalid_signature", "The chat group command is invalid, expired or signed for another network"); }
+    let owner: string | undefined;
+    try { owner = await ctx.ownerOf?.(actor); }
+    catch { throw new SponsorRefusal("temporarily_unavailable", "Cannot verify the group member's current account owner"); }
+    if (!owner || signer !== owner) throw new SponsorRefusal("invalid_signature", "The group member's current owner must sign the exact group change");
+    op.actor = actor;
+  }
+}
+
 /**
  * Validates operations for `payee`: shape, allowlist, byte ceiling and actor binding.
  * Shared by `/v1/prepare` and `/v1/sponsor`. Only the optional owner lookup is async.
  */
 export async function validateOperations(operations: unknown, payee: string, ctx: ValidationContext): Promise<ValidatedOperation[]> {
   const inspected = inspectOperations(operations, payee, ctx);
+  await resolveChatActors(inspected, ctx);
   await resolveOwners(inspected, payee, ctx);
   return inspected.operations;
 }
@@ -365,6 +401,7 @@ export async function validateTransaction(input: unknown, ctx: ValidationContext
   }
 
   // Only now, with a payee signature in hand, consult the chain for recovered identities.
+  await resolveChatActors(inspected, ctx);
   await resolveOwners(inspected, payee, ctx);
   return { transaction, payee, operations, signers };
 }

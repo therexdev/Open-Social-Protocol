@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "2026-12-03-messages-images-signin-fix-0.9.2",
+  "release": "2026-12-03-live-social-updates-0.9.3",
   "mainnetAccountsDefault": 1,
   "accountsConfigSmoke": 1,
   "imageGenerationVersion": 1,
@@ -147,5 +147,9 @@
   "unifiedProviderButtons": 1,
   "viewportBoundedMoreMenu": 1,
   "publicPrivacyPolicy": 1,
-  "fullHeightDesktopSidebar": 1
+  "fullHeightDesktopSidebar": 1,
+  "liveSocialUpdates": 1,
+  "liveNotificationNotices": 1,
+  "visiblePostEngagement": 1,
+  "chatGroupRetry": 1
 }

@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadDeployment, type Deployment } from "@osp/sdk";
+import { isAddress, loadDeployment, type Deployment } from "@osp/sdk";
 import { loadMediaConfig, type MediaConfig } from "./media.js";
 
 /** Reported by `/healthz` and the discovery document. */
@@ -28,6 +28,8 @@ export const DEFAULTS = {
 } as const;
 
 export interface SponsorConfig {
+  /** Opt-in chat administration: a pinned contract and the relay's public signing address. */
+  chatGroups?: { contract: string; relay: string };
   media?: MediaConfig;
   /** Deployment network name (`deployments/<network>.json`). */
   network: string;
@@ -102,6 +104,8 @@ function boolean(env: Env, key: string, fallback: boolean): boolean {
 
 /** Builds the configuration from environment variables (defaults documented in README.md). */
 export function loadConfig(env: Env = process.env): SponsorConfig {
+  const chatContract = text(env, "OSP_CHAT_GROUPS_CONTRACT"), chatRelay = text(env, "OSP_CHAT_RELAY_ACCOUNT");
+  if ((chatContract || chatRelay) && (!isAddress(chatContract) || !isAddress(chatRelay))) throw new ConfigError("Set both OSP_CHAT_GROUPS_CONTRACT and OSP_CHAT_RELAY_ACCOUNT to valid public addresses");
   const network = text(env, "OSP_NETWORK") ?? DEFAULTS.network;
   if (!/^[a-z0-9_-]+$/i.test(network)) throw new ConfigError(`OSP_NETWORK must be a simple name, got "${network}"`);
   const port = integer(env, "OSP_SPONSOR_PORT", DEFAULTS.port, 0);
@@ -123,6 +127,7 @@ export function loadConfig(env: Env = process.env): SponsorConfig {
   if (mana > 10000) throw new ConfigError("OSP_SPONSOR_DAILY_MANA must be at most 10000");
   if (network === "mainnet" && mana === 0) throw new ConfigError("Mainnet sponsorship requires a daily Mana allowance");
   return {
+    ...(chatContract && chatRelay && { chatGroups: { contract: chatContract, relay: chatRelay } }),
     ...(mana > 0 && { dailyManaRc: String(BigInt(mana) * 100000000n) }),
     media: loadMediaConfig(env),
     autoSettleRewards: boolean(env, "OSP_AUTO_SETTLE_REWARDS", network === "harbinger"),

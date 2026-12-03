@@ -194,6 +194,7 @@ export class ChatService {
     }finally{this.flushing=false;if(this.alive){const remaining=await this.store.queue(ds=>ds.length).catch(()=>0);if(remaining)queueMicrotask(()=>void this.flush());}}
   }
   async retry(message:string){await this.store.edit(async d=>{const p=d.outbox.find(p=>p.header.id===message);if(p){p.nextAttempt=0;p.error=undefined;}});void this.flush();}
+  async retryGroup(id:string){await this.api(`/groups/${encodeURIComponent(id)}/retry`,{});await this.sync();}
   async direct(peer:string):Promise<RelayGroup>{const result=await this.api("/direct",{peer});await this.sync();return result.group;}
   async adminGroup(id:string):Promise<ChatGroup>{
     const group=(await this.api(`/groups/${encodeURIComponent(id)}/admin`)).group as ChatGroup;

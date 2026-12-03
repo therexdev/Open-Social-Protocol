@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GraphView } from "../../api/indexer";
 import { useServices } from "../../api/services";
+import { useLiveRefresh } from "../../api/liveUpdates";
 import { Button, ConfirmDialog } from "../../components/ui";
 import { useSettings } from "../../stores/settings";
 import { useVault } from "../../vault/context";
@@ -32,11 +33,9 @@ export function useGraph(account: string | undefined) {
   useEffect(() => {
     setGraph(undefined);
     void refresh();
-    const tick = () => { if (document.visibilityState !== "hidden") void refresh(); };
-    const timer = window.setInterval(tick, 15_000);
-    window.addEventListener("focus", tick);
-    return () => { version.current++; window.clearInterval(timer); window.removeEventListener("focus", tick); };
+    return () => { version.current++; };
   }, [refresh]);
+  useLiveRefresh(indexer, refresh, !!account);
   return { graph, error, loading, refresh };
 }
 

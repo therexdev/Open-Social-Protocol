@@ -448,7 +448,7 @@ export function PhotoGallery({
         limit: 30,
         ...(cursor && { cursor }),
       }),
-    [indexer, owner, viewer]
+    [indexer, owner, viewer], { indexer }
   );
   return (
     <div className="stack">
@@ -659,7 +659,7 @@ function GroupFeed({ collection }: { collection: Collection }) {
         viewer,
         ...(cursor && { cursor }),
       }),
-    [indexer, collection.id, viewer]
+    [indexer, collection.id, viewer], { indexer }
   );
   return (
     <>

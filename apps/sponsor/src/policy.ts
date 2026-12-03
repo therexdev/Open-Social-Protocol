@@ -125,7 +125,7 @@ export function actorField(contract: ContractName, method: string, args: Record<
 }
 
 export interface AllowedMethod {
-  contract: ContractName | "native" | "nicknames";
+  contract: ContractName | "native" | "nicknames" | "chat_groups";
   address: string;
   method: string;
   entryPoint: number;

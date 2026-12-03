@@ -1,6 +1,7 @@
 import { Contract, Signer, Transaction,type TransactionJson } from "koilib";
-import { CHAT_GROUPS_ABI, JsonRpcProvider, chatRecordMatches, chatCommandDigest, fromBase64url, toBase64url, assertNotReverted,assertReceiptKnown,type ChatGroup } from "@osp/sdk";
+import { CHAT_GROUPS_ABI, JsonRpcProvider, SponsorClient, chatRecordMatches, chatCommandDigest, fromBase64url, toBase64url, assertNotReverted,assertReceiptKnown,type ChatGroup } from "@osp/sdk";
 export interface ChatLedger {
+  funding?: "shared-sponsor" | "dedicated";
   chainId:string; contract:string;
   registered(account:string):Promise<boolean>;
   record(id:string):Promise<any>;
@@ -11,8 +12,11 @@ export class KoinosChatLedger implements ChatLedger {
   readonly provider:JsonRpcProvider; readonly groups:Contract; readonly identity:Contract; readonly payer:Signer;
   private tail:Promise<unknown>=Promise.resolve();
   private identities=new Map<string,{time:number;valid:boolean}>();
-  constructor(readonly chainId:string,readonly contract:string,rpc:string[],identityAddress:string,identityAbi:any,wif:string){
+  readonly sponsor?: SponsorClient;
+  get funding(): "shared-sponsor" | "dedicated" { return this.sponsor ? "shared-sponsor" : "dedicated"; }
+  constructor(readonly chainId:string,readonly contract:string,rpc:string[],identityAddress:string,identityAbi:any,wif:string,sponsorUrl?:string){
     this.provider=new JsonRpcProvider(rpc);this.payer=Signer.fromWif(wif);this.payer.provider=this.provider;
+    if(sponsorUrl)this.sponsor=new SponsorClient({endpoint:sponsorUrl,expectedChainId:chainId});
     this.groups=new Contract({id:contract,abi:CHAT_GROUPS_ABI as never,provider:this.provider,signer:this.payer});
     this.identity=new Contract({id:identityAddress,abi:identityAbi,provider:this.provider});
   }
@@ -38,16 +42,44 @@ export class KoinosChatLedger implements ChatLedger {
         if(job.txId){
           // A saved broadcast might still be pending. Never replace it with a new nonce.
           if(job.transaction){
-            try{const sent=await this.provider.sendTransaction(job.transaction,true);assertReceiptKnown(job.transaction,sent.receipt);assertNotReverted(job.transaction,sent.receipt);}
+            try{
+              const signers=await Signer.recoverAddresses(job.transaction);
+              const needsSponsor=job.transaction.header?.payer!==this.payer.getAddress()&&!signers.includes(job.transaction.header?.payer??"");
+              const sent=needsSponsor&&this.sponsor?await this.sponsor.sponsor(job.transaction):await this.provider.sendTransaction(job.transaction,true);
+              checkpoint(job.txId,sent.transaction);assertReceiptKnown(job.transaction,sent.receipt);assertNotReverted(job.transaction,sent.receipt);
+            }
             catch{/* Lost ACK, duplicate and already-mined responses reconcile below using the signed command hash. */}
           }
           await this.waitForRecord(job,digest);
-        }else{
+        }else if(this.sponsor){
           const op=(await this.groups.functions.apply!({statement:job.statement,signature:job.signature},{onlyOperation:true})).operation!;
-          const tx=new Transaction({signer:this.payer,provider:this.provider,options:{payer:this.payer.getAddress()},transaction:{operations:[op]}});
-          await tx.prepare();await tx.sign();
+          const unsigned=await this.sponsor.prepare(this.payer.getAddress(),[op]);
+          const transaction=await this.payer.signTransaction(unsigned);
+          // Persist the exact relay-signed transaction before any broadcast. The
+          // relay owns its nonce, but needs no KOIN and never gets the sponsor key.
+          checkpoint(transaction.id!,transaction);
+          const sent=await this.sponsor.sponsor(transaction);
+          checkpoint(transaction.id!,sent.transaction);
+          assertReceiptKnown(transaction,sent.receipt);assertNotReverted(transaction,sent.receipt);
+          await this.waitForRecord(job,digest);
+        }else{
+          const payer=this.payer.getAddress();
+          const readBudget=async()=>{
+            const value=await this.provider.getAccountRc(payer);
+            if(!/^\d+$/.test(String(value))||BigInt(value)>0xffffffffffffffffn)throw Error("The chat payer's Mana could not be read. Please retry.");
+            const available=BigInt(value);
+            // A protobuf zero is reported by Koinos as a missing rc_limit field.
+            // Check before signing or simulating, not only after simulation.
+            if(available===0n)throw Error(`Group creation is waiting for the chat service's Mana. Fund its dedicated payer (${payer}) with KOIN, then retry. Your account does not need to pay.`);
+            return available;
+          };
+          const budget=await readBudget();
+          const op=(await this.groups.functions.apply!({statement:job.statement,signature:job.signature},{onlyOperation:true})).operation!;
+          const tx=new Transaction({signer:this.payer,provider:this.provider,options:{payer},transaction:{operations:[op]}});
+          await tx.prepare({chainId:this.chainId,rcLimit:budget.toString()});await tx.sign();
           const simulated=await this.provider.sendTransaction(tx.transaction,false);assertReceiptKnown(tx.transaction,simulated.receipt);assertNotReverted(tx.transaction,simulated.receipt);
-          const measured=BigInt(simulated.receipt.rc_used),available=BigInt(await this.provider.getAccountRc(this.payer.getAddress()));
+          if(!/^\d+$/.test(String(simulated.receipt.rc_used??"")))throw Error("Group simulation returned no measured Mana usage. Please retry.");
+          const measured=BigInt(simulated.receipt.rc_used),available=await readBudget();
           if(measured>available||!available)throw Error("The chat payer needs more Mana to save group settings.");
           const limit=(measured*110n+99n)/100n+10000n;tx.transaction.header!.rc_limit=String(limit<available?limit:available);tx.transaction.id=Transaction.computeTransactionId(tx.transaction.header!);tx.transaction.signatures=[];await tx.sign();
           checkpoint(tx.transaction.id!,tx.transaction);

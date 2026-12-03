@@ -9,6 +9,8 @@ export interface Toast {
   kind: ToastKind;
   title: string;
   message?: string;
+  /** Internal destination for an incoming activity notice. */
+  href?: string;
   /** Technical details shown only inside an expander (transaction id, payer, ...). */
   details?: string[];
   /** Public identifier used to reconcile a pending notice after a status check. */

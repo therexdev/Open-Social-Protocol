@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { PostView } from "../../api/indexer";
+import type { IndexerClient } from "../../api/indexer";
 import { usePagedPosts } from "./FeedPage";
 
 let root: Root | undefined;
@@ -65,4 +66,24 @@ it("does not let an old page completion unlock duplicate requests on the new acc
   await act(async () => { void feed.more(); }); expect(next).toHaveBeenCalledTimes(2);
   await act(async () => { finishNew(page("new-tail", null)); await newRequest; });
   expect(container.textContent).toBe("new-headnew-tail");
+});
+
+it("updates from remote wakeups, buffers new posts while reading, and keeps pagination connected after a large gap", async () => {
+  let changed!: () => void;
+  const indexer = { configured: true, watchPrivateUpdates: (fn: () => void) => { changed = fn; return () => {}; } } as IndexerClient;
+  const item = (postId: string, replyCount = 0) => ({ postId, replyCount } as PostView);
+  const load = vi.fn().mockResolvedValue({ items: [item("one"), item("two")], nextCursor: "older" });
+  let reading = true, feed!: ReturnType<typeof usePagedPosts<PostView>>;
+  function View() { feed = usePagedPosts<PostView>(load, [load], { indexer, deferNew: () => reading }); return <>{feed.items.map(p => `${p.postId}:${p.replyCount},`)}</>; }
+  container = document.createElement("div"); root = createRoot(container);
+  await act(async () => root!.render(<View/>));
+  load.mockResolvedValue({ items: [item("new"), item("one", 3)], nextCursor: "new-older" });
+  await act(async () => changed());
+  expect(container.textContent).toBe("one:3,two:0,"); expect(feed.newCount).toBe(1);
+  expect(feed.loading).toBe(false);
+  reading = false; await act(async () => changed());
+  expect(container.textContent).toBe("new:0,one:3,two:0,"); expect(feed.newCount).toBe(0);
+  load.mockResolvedValue({ items: [item("newer")], nextCursor: "gap" });
+  await act(async () => changed()); await act(async () => feed.more());
+  expect(load.mock.calls.at(-1)).toEqual(["gap"]);
 });

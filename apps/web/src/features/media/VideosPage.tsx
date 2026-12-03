@@ -47,7 +47,7 @@ function VideoCandidate({ post, report, refresh }: {
 function VideoFeed({ scope, viewer }: { scope: "public" | "friends"; viewer?: string }) {
   const { indexer } = useServices();
   const muted = useSettings(s => s.muted);
-  const feed = usePagedPosts(cursor => loadVideoPage(query => indexer.feed(query), { scope, viewer, cursor }), [indexer, scope, viewer]);
+  const feed = usePagedPosts(cursor => loadVideoPage(query => indexer.feed(query), { scope, viewer, cursor }), [indexer, scope, viewer], { indexer, deferNew: () => true });
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const report = useCallback((id: string, found: boolean) => setChecked(previous => previous[id] === found ? previous : { ...previous, [id]: found }), []);
   const candidates = feed.items.filter(post => !muted.includes(post.author));
@@ -62,6 +62,7 @@ function VideoFeed({ scope, viewer }: { scope: "public" | "friends"; viewer?: st
       event.currentTarget.scrollBy({ top: event.currentTarget.clientHeight * (["ArrowDown", "PageDown"].includes(event.key) ? 1 : -1), behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     }}>
     {scope === "friends" && !viewer && <Notice>Unlock your account to see your friends’ videos. <Link to="/welcome">Unlock account</Link></Notice>}
+    {feed.newCount > 0 && <Button onClick={() => { void feed.refresh(); list.current?.scrollTo({ top: 0 }); }}>New posts available · Show latest</Button>}
     {feed.error && <Notice kind="error">{feed.error} <Button onClick={() => void (feed.hasMore ? feed.more() : feed.refresh())}>Retry</Button></Notice>}
     <div className="reels-list" role="list">{candidates.map(post => <VideoCandidate key={version(post)} post={post} report={report} refresh={refresh}/>)}</div>
     {(feed.loading || checking) && <Spinner label="Finding videos"/>}

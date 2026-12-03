@@ -33,6 +33,9 @@ describe("product loading and account changes", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
     expect(container.textContent).toContain("Loaded new-post");
     expect(container.textContent).not.toContain("Checking automatically");
+    // The missing-post retry stops; one shared live-update fallback remains.
+    expect(vi.getTimerCount()).toBe(1);
+    await act(async () => root!.unmount()); root = undefined;
     expect(vi.getTimerCount()).toBe(0);
   });
 

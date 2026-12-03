@@ -28,7 +28,7 @@ function VideoPost({ post, report, refresh }: {
 export function VideoSection({ owner }: { owner: string }) {
   const { indexer } = useServices();
   const viewer = useVault(s => s.session?.identity.account);
-  const posts = usePagedPosts(cursor => indexer.accountPosts(owner, { viewer, cursor, limit: 20, media: "video" }), [indexer, owner, viewer]);
+  const posts = usePagedPosts(cursor => indexer.accountPosts(owner, { viewer, cursor, limit: 20, media: "video" }), [indexer, owner, viewer], { indexer });
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [view, setView] = useState<"tiles" | "list">(() => {
     try { return localStorage.getItem("osp.video.view") === "list" ? "list" : "tiles"; } catch { return "tiles"; }

@@ -9,7 +9,7 @@ const secret=(key:string)=>env[`${key}_FILE`]?readFileSync(env[`${key}_FILE`]!,"
 const manifest=JSON.parse(readFileSync(resolve(env.OSP_CHAT_DEPLOYMENT??"deployments/chat-groups/mainnet.json"),"utf8"));
 const wif=secret("OSP_CHAT_PAYER_WIF");if(!wif)throw Error("Configure a dedicated OSP_CHAT_PAYER_WIF_FILE; do not share a payer with another signing service.");
 const rpc=(env.OSP_CHAT_RPC??manifest.rpc.join(",")).split(",").map((s:string)=>s.trim()).filter(Boolean);
-const ledger=new KoinosChatLedger(manifest.chainId,manifest.contract,rpc,manifest.identity,identityAbi,wif);
+const ledger=new KoinosChatLedger(manifest.chainId,manifest.contract,rpc,manifest.identity,identityAbi,wif,env.OSP_CHAT_SPONSOR_URL?.trim());
 await ledger.ready();
 const publicUrl=env.OSP_MEDIA_R2_PUBLIC_URL?.replace(/\/+$/,"");
 let s3:S3Client|undefined,writeObject:((b:Uint8Array,d:string)=>Promise<string>)|undefined,readObject:((location:string)=>Promise<Uint8Array>)|undefined;
@@ -22,5 +22,5 @@ if(env.OSP_CHAT_STORAGE==="r2"){
 }
 const {app}=await createChatServer({db:env.OSP_CHAT_DB??"data/chat-mainnet.sqlite",files:env.OSP_CHAT_FILES??"data/chat-files",ledger,origins:(env.OSP_CHAT_ORIGINS??"https://opensocial.online,https://www.opensocial.online").split(",").map(s=>s.trim()),maxFileBytes:Number(env.OSP_CHAT_MAX_FILE_BYTES??268435456),writeObject,readObject});
 await app.listen({host:env.OSP_CHAT_HOST??"127.0.0.1",port:Number(env.OSP_CHAT_PORT??8792)});
-console.log(`Open Social chat listening on ${env.OSP_CHAT_HOST??"127.0.0.1"}:${env.OSP_CHAT_PORT??8792}; payer ${ledger.payer.getAddress()}; encrypted attachments: ${s3?"R2":"disk"}`);
+console.log(`Open Social chat listening on ${env.OSP_CHAT_HOST??"127.0.0.1"}:${env.OSP_CHAT_PORT??8792}; payer ${ledger.payer.getAddress()}; funding: ${ledger.funding}; encrypted attachments: ${s3?"R2":"disk"}`);
 const shutdown=async()=>{await app.close();s3?.destroy();process.exit(0);};process.on("SIGTERM",shutdown);process.on("SIGINT",shutdown);

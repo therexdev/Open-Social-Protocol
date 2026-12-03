@@ -43,7 +43,7 @@ export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccou
     query.addEventListener("change", changed); return () => query.removeEventListener("change", changed);
   }, []);
   const tabOrder: typeof tab[] = mobileTabs ? ["posts", "groups", "about", "photos", "music", "videos"] : ["posts", "photos", "music", "videos", "groups", "about"];
-  const posts = usePagedPosts((cursor) => indexer.accountPosts(account, { ...(cursor && { cursor }), ...(viewer && { viewer }), limit: 20 }), [indexer, account, viewer]);
+  const posts = usePagedPosts((cursor) => indexer.accountPosts(account, { ...(cursor && { cursor }), ...(viewer && { viewer }), limit: 20 }), [indexer, account, viewer], { indexer });
   const mine = me === account;
   const view = info?.view;
 

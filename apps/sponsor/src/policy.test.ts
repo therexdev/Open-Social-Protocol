@@ -29,7 +29,7 @@ describe("default allowlist", () => {
     expect(names.some((n) => n.startsWith("sponsorship."))).toBe(false);
     expect(names.some((n) => n.startsWith("registry."))).toBe(false);
     for (const entry of entries) {
-      if (entry.contract === "native" || entry.contract === "nicknames") throw new Error("External contract is not enabled on the fixture network");
+      if (entry.contract === "native" || entry.contract === "nicknames" || entry.contract === "chat_groups") throw new Error("External contract is not enabled on the fixture network");
       expect(ABIS[entry.contract].methods[entry.method]?.read_only).toBe(false);
       expect(entry.address).toBe(deployment.contracts[entry.contract].address);
     }
@@ -78,7 +78,7 @@ describe("allowlist override", () => {
 describe("actor fields", () => {
   it("names the signing account for every default-allowlisted method", () => {
     for (const entry of defaultAllowlist(deployment)) {
-      if (entry.contract === "native" || entry.contract === "nicknames") throw new Error("External contract is not enabled on the fixture network");
+      if (entry.contract === "native" || entry.contract === "nicknames" || entry.contract === "chat_groups") throw new Error("External contract is not enabled on the fixture network");
       expect(ACTOR_FIELDS[entry.contract]?.[entry.method], `${entry.contract}.${entry.method}`).not.toBeUndefined();
     }
     expect(actorField("publications", "publish", {})).toBe("author");

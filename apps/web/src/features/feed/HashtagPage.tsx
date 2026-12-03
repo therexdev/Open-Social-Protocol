@@ -28,10 +28,10 @@ function TagResults({ tag, viewer, scope }: { tag: string; viewer?: string; scop
   const { indexer } = useServices();
   const publicFeed = usePagedPosts(cursor => scope === "friends"
     ? Promise.resolve({ items: [], nextCursor: null })
-    : indexer.feed({ scope: "public", viewer, cursor, limit: 20 }), [indexer, viewer, scope]);
+    : indexer.feed({ scope: "public", viewer, cursor, limit: 20 }), [indexer, viewer, scope], { indexer });
   const friendsFeed = usePagedPosts(cursor => scope === "public" || !viewer
     ? Promise.resolve({ items: [], nextCursor: null })
-    : indexer.feed({ scope: "friends", viewer, cursor, limit: 20 }), [indexer, viewer, scope]);
+    : indexer.feed({ scope: "friends", viewer, cursor, limit: 20 }), [indexer, viewer, scope], { indexer });
   const [results, setResults] = useState<Record<string, Result>>({});
   const report = useCallback((key: string, result: Result) => {
     setResults(previous => previous[key] === result ? previous : { ...previous, [key]: result });

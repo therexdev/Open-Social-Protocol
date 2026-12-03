@@ -118,7 +118,7 @@ describe("private allowance assignments", () => {
         nonce++; inFlight = false;
         h.setGranted(client.contracts.decodeOperation(tx.operations![0]!)!.args);
         if (nonce === 2) finished();
-        return { blockId: `block-${nonce}`, blockNumber: 100 + nonce };
+        return { ...await result.transaction.wait(), blockNumber: 100 + nonce };
       } } };
     };
     try {
@@ -180,7 +180,7 @@ describe("private allowance assignments", () => {
         nonce++; inFlight = false;
         const op = client.contracts.decodeOperation(tx.operations![0]!)!;
         h.setGranted(op.args);
-        return { blockId: `block-${nonce}`, blockNumber: 100 + nonce };
+        return { ...await result.transaction.wait(), blockNumber: 100 + nonce };
       } } };
     };
     try {

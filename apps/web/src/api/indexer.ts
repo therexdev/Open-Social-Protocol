@@ -469,7 +469,8 @@ export class IndexerClient {
   private async get<T>(path: string, hydrate = true, signal?: AbortSignal): Promise<T> {
     if (!this.configured) throw new IndexerError(0, "not_configured", "No indexer is configured. Add one in Settings.");
     if (!this.fetchFn) throw new IndexerError(0, "no_fetch", "fetch is not available");
-    const init: RequestInit = { method: "GET", headers: { accept: "application/json" } };
+    // Mutable social reads must not be satisfied from a stale browser cache.
+    const init: RequestInit = { method: "GET", cache: "no-store", headers: { accept: "application/json" } };
     if (path.startsWith("/v2/private/")) { init.cache = "no-store"; init.referrerPolicy = "no-referrer"; }
     if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") init.signal = AbortSignal.timeout(this.timeoutMs);
     if (signal) init.signal = init.signal ? AbortSignal.any([init.signal, signal]) : signal;

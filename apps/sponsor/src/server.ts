@@ -40,6 +40,7 @@ import { SPONSOR_VERSION, type SponsorConfig } from "./config.js";
 import { buildAllowlist, discoveryPolicy, Allowlist, actorField, deviceMaySign, type PolicyLimits } from "./policy.js";
 import { QuotaStore, type UtilizationReport } from "./quota.js";
 import { SponsorRefusal, validateOperations, validateTransaction, type ValidationContext, type ValidatedTransaction } from "./validate.js";
+import { CHAT_GROUPS_ABI } from "@osp/sdk";
 
 export type ServiceState = "serving" | "not_deployed" | "invalid_deployment" | "no_key";
 
@@ -182,6 +183,7 @@ export class SponsorService {
     if (options.deployment) {
       // The allowlist only needs the deployment; build it even without a key so /healthz can show it.
       this.allowlist = buildAllowlist(options.deployment, c.allowlist);
+      if (c.chatGroups) this.allowlist = new Allowlist([...this.allowlist.entries, { contract: "chat_groups", address: c.chatGroups.contract, method: "apply", entryPoint: CHAT_GROUPS_ABI.methods.apply!.entry_point }]);
       this.provider = options.provider ?? new Provider(options.deployment.rpc);
       this.client = new ProtocolClient({ rpc: this.provider, deployment: options.deployment });
       if (c.autoSettleRewards && this.signer) {
@@ -234,6 +236,8 @@ export class SponsorService {
       allowlist,
       limits: { maxBytesPerOp: this.limits.maxBytesPerOp, maxRcPerOp: this.limits.maxRcPerOp, maxOpsPerTx: this.limits.maxOpsPerTx },
       ownerOf: async (account) => (await client.reads.identity.get_identity({ account }))?.value?.owner,
+      chatGroups: this.config.chatGroups,
+      now: this.now,
     };
   }
 
@@ -486,6 +490,9 @@ export class SponsorService {
     const { client } = this.serving();
     const roots = new Set<string>();
     for (const op of validated.operations) {
+      // Both the relay transaction signature and the current owner's signed
+      // command were verified before this account is used for quota accounting.
+      if (op.contract === "chat_groups" && op.actor) { roots.add(op.actor); continue; }
       // Native approvals were already validated as part of an exact purchase /
       // music-payment bundle. Charge its account-bound operation below, rather
       // than trying to decode the native token with the protocol ABI or charging

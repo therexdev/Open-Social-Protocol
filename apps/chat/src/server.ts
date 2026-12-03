@@ -102,8 +102,8 @@ export async function createChatServer(options:ChatServerOptions){
     }finally{activeJobs.delete(gid);}
   }
   const base="/api/chat/v1";
-  app.get("/healthz",async()=>({ok:true,service:"osp-chat",version:1,chainId:options.ledger.chainId,groupContract:options.ledger.contract,storage:options.writeObject?"r2":"encrypted-disk"}));
-  app.get(`${base}/health`,async()=>({ok:true,version:1,chainId:options.ledger.chainId,groupContract:options.ledger.contract,maxFileBytes:maxFile}));
+  app.get("/healthz",async()=>({ok:true,service:"osp-chat",version:1,chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",storage:options.writeObject?"r2":"encrypted-disk"}));
+  app.get(`${base}/health`,async()=>({ok:true,version:1,chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",maxFileBytes:maxFile}));
   app.post(`${base}/challenge`,async(req)=>{
     limit(`challenge:${req.ip}`,60);const b=req.body as any;
     if(!account(b?.account))error(400,"invalid_account","Enter a valid Open Social account.");

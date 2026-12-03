@@ -83,6 +83,7 @@ export function nonceValue(n: number): string {
 
 export function fakeProvider(options: FakeProviderOptions = {}): FakeProvider {
   const nonces = { ...(options.nonces ?? {}) };
+  const included = new Map<string, TransactionReceipt>();
   const notImplemented = (name: string) => () => Promise.reject(new Error(`fake provider: ${name} not implemented`));
   const provider: FakeProvider = {
     sent: [],
@@ -92,7 +93,14 @@ export function fakeProvider(options: FakeProviderOptions = {}): FakeProvider {
     getNextNonce: async (account: string) => nonceValue((nonces[account] ?? 0) + 1),
     getAccountRc: async (account: string) => options.rc?.[account] ?? "500000000",
     getTransactionsById: notImplemented("getTransactionsById") as ProviderInterface["getTransactionsById"],
-    getBlocksById: notImplemented("getBlocksById") as ProviderInterface["getBlocksById"],
+    getBlocksById: async ids => ({ block_items: ids.flatMap(blockId => {
+      const receipt = included.get(blockId);
+      return receipt ? [{ block_id: blockId, block_height: "101", block: {}, receipt: {
+        id: blockId, height: "101", disk_storage_used: "0", network_bandwidth_used: "0", compute_bandwidth_used: "0",
+        disk_storage_charged: "0", network_bandwidth_charged: "0", compute_bandwidth_charged: "0",
+        events: [], state_delta_entries: [], transaction_receipts: [receipt],
+      } }] : [];
+    }) }),
     getHeadInfo: notImplemented("getHeadInfo") as ProviderInterface["getHeadInfo"],
     getChainId: async () => options.chainId ?? HARBINGER_CHAIN_ID,
     getBlocks: notImplemented("getBlocks") as ProviderInterface["getBlocks"],
@@ -102,6 +110,7 @@ export function fakeProvider(options: FakeProviderOptions = {}): FakeProvider {
       if (options.sendDelayMs) await new Promise((resolve) => setTimeout(resolve, options.sendDelayMs));
       provider.sent.push({ transaction, broadcast });
       const receipt = fakeReceipt(transaction, options.onSend?.(transaction, broadcast));
+      if (broadcast && transaction.id && !receipt.rpc_error) included.set(`block-for-${transaction.id}`, receipt);
       const withWait = { ...transaction, wait: async () => ({ blockId: `block-for-${transaction.id}`, blockNumber: 101 }) };
       return { receipt, transaction: withWait };
     },
