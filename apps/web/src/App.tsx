@@ -26,6 +26,8 @@ import { HandleProfilePage } from "./features/profile/HandleProfilePage";
 import { RecoveryPage } from "./features/recovery/RecoveryPage";
 import { MessagesPage } from "./features/messages/MessagesPage";
 import { PrivateMessagingProvider } from "./features/messages/PrivateMessagingProvider";
+import {ChatProvider} from "./features/chat/ChatProvider";
+import {ChatPage} from "./features/chat/ChatPage";
 import { TokensPage } from "./features/tokens/TokensPage";
 import { WalletPage } from "./features/wallet/WalletPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
@@ -207,10 +209,11 @@ export function AppRoutes() {
         path="/messages"
         element={
           <RequireAccount>
-            <MessagesPage />
+            <ChatPage />
           </RequireAccount>
         }
       />
+      <Route path="/messages/legacy" element={<RequireAccount><MessagesPage/></RequireAccount>}/>
       <Route
         path="/tokens"
         element={
@@ -251,14 +254,14 @@ export function App({ vault = defaultVault, settings, services }: AppProps) {
         {...(services && { factory: services })}
       >
         <PublishingProvider>
-          <PrivateMessagingProvider>
+          <PrivateMessagingProvider><ChatProvider>
             <AccountEffects />
             <HostedSessionEffects />
             <MusicDeliverySync />
             <PostExperienceProvider>
               <Layout><AppRoutes /></Layout>
             </PostExperienceProvider>
-          </PrivateMessagingProvider>
+          </ChatProvider></PrivateMessagingProvider>
         </PublishingProvider>
       </ServicesProvider>
     </VaultProvider>

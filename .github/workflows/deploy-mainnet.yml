@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref_name != 'codex/instant-group-messaging'
     runs-on: ubuntu-latest
     environment: mainnet
     timeout-minutes: 60
@@ -114,3 +115,54 @@ jobs:
             packages/contracts/build/release
             OpenSocial-Mainnet-Web.zip
             apps/extension/dist
+  chat-groups:
+    if: github.ref_name == 'codex/instant-group-messaging'
+    runs-on: ubuntu-latest
+    environment: mainnet
+    timeout-minutes: 40
+    env:
+      KOINOS_RPC: ${{ vars.KOINOS_MAINNET_RPC }}
+      DEPLOY_ACTION: ${{ inputs.action }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/build.mjs packages/proto packages/sdk
+      - name: Build and test only the new chat contract
+        if: inputs.action != 'accounts'
+        run: |
+          node packages/contracts/scripts/build.mjs release chat_groups
+          node --import tsx scripts/test-chat-contract.ts
+          node --import tsx --test apps/chat/src/server.test.ts
+          npx vitest run packages/sdk/src/chat/chat.test.ts
+      - name: Deploy only chat_groups (existing contracts are untouched)
+        env:
+          KOINOS_MAINNET_DEPLOYER_WIF: ${{ secrets.KOINOS_MAINNET_DEPLOYER_WIF }}
+          OSP_MAINNET_CONTRACT_SEED: ${{ secrets.OSP_MAINNET_CONTRACT_SEED }}
+        run: node --import tsx scripts/deploy-chat-groups.ts --network mainnet --action "$DEPLOY_ACTION"
+      - name: Save confirmed deployment or uncertain checkpoint
+        if: always() && inputs.action == 'deploy'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for path in deployments/chat-groups/mainnet.json deployment-progress/chat-groups/mainnet.json; do
+            if [ -f "$path" ]; then git add "$path"; fi
+          done
+          if ! git diff --cached --quiet; then
+            git commit -m 'Record chat group deployment checkpoint'
+            git push origin HEAD:${{ github.ref_name }}
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always() && inputs.action != 'accounts'
+        with:
+          name: chat-group-deployment
+          if-no-files-found: ignore
+          path: |
+            deployments/chat-groups/mainnet.json
+            deployment-progress/chat-groups/mainnet.json
+            packages/contracts/build/release/chat_groups.*

@@ -28,9 +28,10 @@ const repoRoot = resolve(pkgRoot, "..", "..");
 const schemaDir = resolve(repoRoot, "packages", "proto", "osp");
 const includeDir = join(pkgRoot, "proto-deps");
 
-export const CONTRACTS = ["identity", "relationships", "publications", "communities", "sponsorship", "registry", "messaging", "token"];
+export const CONTRACTS = ["identity", "relationships", "publications", "communities", "sponsorship", "registry", "messaging", "token", "chat_groups"];
 // Schemas a contract needs message classes for (cross-contract calls), besides its own.
 export const DEPENDENCIES = {
+  chat_groups: ["identity"],
   identity: [],
   relationships: ["identity", "token"],
   publications: ["identity", "relationships", "token"],
