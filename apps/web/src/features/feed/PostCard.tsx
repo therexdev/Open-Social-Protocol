@@ -51,7 +51,7 @@ function MediaList({ content, reel }: { content: OpenedContent; reel?: { active:
           ...(item.mediaKey && { encryption: { key: toBase64url(item.mediaKey), nonce: toBase64url(item.nonce) } }),
         }} playbackActive={reel?.active}/></li>;
         const isImage = (item.mime ?? "").startsWith("image/");
-        if ((url?.startsWith("ipfs://") || url?.startsWith("osp-photo://")) && isImage) return <li key={url} className="media-item post-visual-media"><MediaPhoto location={url} hash={toBase64url(item.content_hash)} mime={item.mime} thumbnail={posterReference(item)} alt={item.alt_text} encryption={item.mediaKey ? { key: toBase64url(item.mediaKey), nonce: toBase64url(item.nonce) } : undefined}/></li>;
+        if ((url?.startsWith("ipfs://") || url?.startsWith("osp-photo://")) && isImage) return <li key={url} className="media-item post-visual-media"><MediaPhoto location={url} hash={toBase64url(item.content_hash)} mime={item.mime} size={Number(item.size) || undefined} thumbnail={posterReference(item)} alt={item.alt_text} encryption={item.mediaKey ? { key: toBase64url(item.mediaKey), nonce: toBase64url(item.nonce) } : undefined}/></li>;
         return (
           <li key={index} className={`media-item${isImage ? " post-visual-media" : ""}`}>
             {url ? (

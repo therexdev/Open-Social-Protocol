@@ -6,30 +6,48 @@ export function MasonryFeed({ enabled, children }: { enabled: boolean; children:
   useLayoutEffect(() => {
     const grid = host.current;
     if (!grid) return;
-    const items = Array.from(grid.children) as HTMLElement[];
+    // The normal feed uses browser layout. Do not observe every text/image update
+    // (or keep gallery spans) when there is no masonry layout to maintain.
+    if (!enabled) {
+      for (const item of Array.from(grid.children) as HTMLElement[]) item.style.gridRowEnd = "";
+      return;
+    }
+    const bodies = new Set<Element>();
     let frame = 0;
     const measure = () => {
-      cancelAnimationFrame(frame);
+      if (frame) return;
       frame = requestAnimationFrame(() => {
-        const masonry = enabled && getComputedStyle(grid).display === "grid";
-        for (const item of items) {
+        frame = 0;
+        const masonry = getComputedStyle(grid).display === "grid";
+        // Read all heights before changing any spans. Interleaving these forces
+        // the browser to lay out the whole growing feed once for every card.
+        const spans = (Array.from(grid.children) as HTMLElement[]).map(item => {
           const body = item.firstElementChild;
-          item.style.gridRowEnd = masonry && body ? `span ${Math.ceil(body.getBoundingClientRect().height) + 14}` : "";
+          return { item, span: masonry && body ? `span ${Math.ceil(body.getBoundingClientRect().height) + 14}` : "" };
+        });
+        for (const { item, span } of spans) {
+          if (item.style.gridRowEnd !== span) item.style.gridRowEnd = span;
         }
       });
     };
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : undefined;
     observer?.observe(grid);
-    items.forEach(item => { if (item.firstElementChild) observer?.observe(item.firstElementChild); });
+    const observeBodies = () => {
+      const current = new Set(Array.from(grid.children).flatMap(item => item.firstElementChild ? [item.firstElementChild] : []));
+      let changed = false;
+      for (const body of bodies) if (!current.has(body)) { observer?.unobserve(body); bodies.delete(body); changed = true; }
+      for (const body of current) if (!bodies.has(body)) { observer?.observe(body); bodies.add(body); changed = true; }
+      return changed;
+    };
+    observeBodies();
     // Deferred cards replace their skeletons; observe the new content as well.
     const changes = new MutationObserver(() => {
-      items.forEach(item => { if (item.firstElementChild) observer?.observe(item.firstElementChild); });
-      measure();
+      if (observeBodies() || !observer) measure();
     });
     changes.observe(grid, { childList: true, subtree: true });
     window.addEventListener("resize", measure);
     measure();
     return () => { cancelAnimationFrame(frame); observer?.disconnect(); changes.disconnect(); window.removeEventListener("resize", measure); };
-  }, [enabled, children]);
+  }, [enabled]);
   return <div ref={host} className={`post-list${enabled ? " masonry-feed" : ""}`}>{children}</div>;
 }

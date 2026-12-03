@@ -1,13 +1,17 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { encryptMedia, toBase64url, utf8 } from "@osp/sdk";
+import { contentHash, encryptMedia, photoLocation, ProtocolClient, toBase64url, utf8 } from "@osp/sdk";
 import { MediaPhoto } from "./MediaPhoto";
-const state = vi.hoisted(() => ({ session: {} as unknown }));
+import { configureMediaStorage } from "../api/mediaStorage";
+import { fakeProvider, fixtureDeployment } from "../testing/fixtures";
+import type { Services } from "../api/services";
+const state = vi.hoisted(() => ({ session: {} as unknown, services: undefined as Services | undefined }));
+vi.mock("../api/services", () => ({ useOptionalServices: () => state.services }));
 vi.mock("../vault/context",() => ({ useVault: (selector: (s: typeof state) => unknown) => selector(state) }));
 vi.mock("../stores/settings",() => ({ useSettings: (selector: (s: { ipfsGateways: string[] }) => unknown) => selector({ ipfsGateways: ["https://gateway.test"] }) }));
 let root: Root, container: HTMLDivElement;
-afterEach(async () => { await act(async () => root?.unmount()); container?.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(async () => { state.services = undefined; await act(async () => root?.unmount()); container?.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 it("decrypts only verified image bytes and revokes the displayed private photo when locked", async () => {
   const encrypted = encryptMedia(utf8("image pixels"));
   const fetchFn = vi.fn().mockResolvedValue(new Response(encrypted.ciphertext));
@@ -127,4 +131,48 @@ it("revokes both private preview and full-image URLs when the account locks", as
   state.session = undefined; await act(async () => root.render(<MediaPhoto {...photo.props}/>));
   expect(document.body.querySelector("dialog")).toBeNull(); expect(container.querySelector("img")).toBeNull();
   expect(revoke).toHaveBeenCalledWith("blob:private-thumb"); expect(revoke).toHaveBeenCalledWith("blob:private-full");
+});
+
+
+it("opens a signed hosted image preview without waiting for get_photo and keeps the original on demand", async () => {
+  const original = utf8("full signed R2 photo"), thumb = utf8("small signed R2 preview");
+  const client = new ProtocolClient({ rpc: fakeProvider(), deployment: fixtureDeployment() });
+  const getPhoto = vi.spyOn(client.reads.publications, "get_photo");
+  const endpoint = "https://uploads.example/v1/media", publicUrl = "https://media.example";
+  const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url === endpoint) return new Response(JSON.stringify({ enabled: true, provider: "r2", chainId: client.chainId, contract: client.deployment.contracts.identity.address, publicUrl }));
+    return new Response(new Uint8Array(url.endsWith(toBase64url(contentHash(thumb))) ? thumb : original));
+  });
+  configureMediaStorage(client, endpoint, fetchFn);
+  state.services = { protocol: client } as Services;
+  const location = photoLocation(client.deployment.contracts.publications.address, new Uint8Array(32).fill(98));
+  const preview = photoLocation(client.deployment.contracts.publications.address, new Uint8Array(32).fill(99));
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn().mockReturnValueOnce("blob:hosted-thumb").mockReturnValueOnce("blob:hosted-full") });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+  state.session = {}; container = document.createElement("div"); document.body.append(container); root = createRoot(container);
+  await act(async () => root.render(<MediaPhoto location={location} hash={toBase64url(contentHash(original))} size={original.length} mime="image/jpeg"
+    thumbnail={{ url: preview, contentHash: toBase64url(contentHash(thumb)), size: thumb.length, mime: "image/jpeg" }}/>));
+  expect(container.querySelector("img")?.src).toBe("blob:hosted-thumb");
+  expect(getPhoto).not.toHaveBeenCalled(); expect(fetchFn).toHaveBeenCalledTimes(2);
+  await act(async () => container.querySelector("button")!.click());
+  expect(document.body.querySelector("dialog img")?.getAttribute("src")).toBe("blob:hosted-full");
+  expect(getPhoto).not.toHaveBeenCalled(); expect(fetchFn).toHaveBeenCalledTimes(3);
+});
+
+it.each([undefined, 0])("keeps older photos with absent or zero size on the archive path (%s)", async size => {
+  const bytes = utf8(`legacy photo size ${size}`), client = new ProtocolClient({ rpc: fakeProvider(), deployment: fixtureDeployment() });
+  const getPhoto = vi.spyOn(client.reads.publications, "get_photo").mockResolvedValue({ value: {
+    external_uri: "https://media.example/legacy-photo", size: bytes.length,
+  } } as Awaited<ReturnType<typeof client.reads.publications.get_photo>>);
+  const discovery = vi.fn(); configureMediaStorage(client, "https://uploads.example/v1/media", discovery);
+  const fetchFn = vi.fn().mockResolvedValue(new Response(new Uint8Array(bytes))); vi.stubGlobal("fetch", fetchFn);
+  state.services = { protocol: client } as Services; state.session = {};
+  const location = photoLocation(client.deployment.contracts.publications.address, new Uint8Array(32).fill(size === 0 ? 124 : 125));
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn().mockReturnValue("blob:legacy-size") });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+  container = document.createElement("div"); root = createRoot(container);
+  await act(async () => root.render(<MediaPhoto location={location} hash={toBase64url(contentHash(bytes))} size={size} mime="image/jpeg"/>));
+  expect(container.querySelector("img")?.src).toBe("blob:legacy-size");
+  expect(getPhoto).toHaveBeenCalledTimes(1); expect(fetchFn).toHaveBeenCalledTimes(1); expect(discovery).not.toHaveBeenCalled();
 });

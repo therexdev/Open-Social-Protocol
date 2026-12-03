@@ -104,3 +104,124 @@ it("fails native-token name resolution over as a read without broadcasting a tra
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(fetch.mock.calls[1]![0]).toBe("https://native-backup.test");
 });
+
+it("overlaps slow reads within three slots without increasing the existing start rate", async () => {
+  vi.useFakeTimers(); vi.setSystemTime(0);
+  const starts: number[] = [];
+  let active = 0, peak = 0;
+  vi.stubGlobal("fetch", vi.fn(async () => {
+    starts.push(Date.now()); peak = Math.max(peak, ++active);
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    active--; return reply({ ok: true });
+  }));
+  const provider = new BrowserRpcProvider(["https://slow-reads.test"]);
+  const calls = Array.from({ length: 6 }, (_, index) => provider.call("chain.read_contract", { args: index }));
+  await vi.runAllTimersAsync(); await Promise.all(calls);
+  expect(peak).toBe(3);
+  expect(starts).toEqual([0, 400, 800, 1200, 1600, 2000]);
+  // The former one-at-a-time transport takes 7,200ms for the same six reads.
+  expect(Date.now()).toBe(3200);
+});
+
+it("shares the chain handshake before any concurrent read may use an endpoint", async () => {
+  vi.useFakeTimers(); vi.setSystemTime(0);
+  let handshaken = false;
+  const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+    const { method } = JSON.parse(init.body as string);
+    if (method === "chain.get_chain_id") {
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      handshaken = true; return reply({ chain_id: "mainnet" });
+    }
+    expect(handshaken).toBe(true);
+    return reply({ verified: true });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const a = new BrowserRpcProvider(["https://shared-handshake.test"], "mainnet");
+  const b = new BrowserRpcProvider(["https://shared-handshake.test"], "mainnet");
+  const calls = [a.call("chain.read_contract", { args: 1 }), b.call("chain.read_contract", { args: 2 }), a.call("chain.read_contract", { args: 3 })];
+  await vi.runAllTimersAsync();
+  expect(await Promise.all(calls)).toEqual([{ verified: true }, { verified: true }, { verified: true }]);
+  expect(fetch.mock.calls.filter(([, init]) => JSON.parse(init.body as string).method === "chain.get_chain_id")).toHaveLength(1);
+});
+
+it("keeps writes exclusive and ordered ahead of queued background reads", async () => {
+  vi.useFakeTimers(); vi.setSystemTime(0);
+  let active = 0;
+  const starts: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { method, params } = JSON.parse(init.body as string);
+    if (method === "chain.submit_transaction") expect(active).toBe(0);
+    active++; starts.push(params.id);
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    active--; return reply({ id: params.id });
+  }));
+  const provider = new BrowserRpcProvider(["https://write-priority.test"]);
+  const calls = Array.from({ length: 5 }, (_, index) => provider.call("chain.read_contract", { id: `read-${index}` }));
+  await vi.advanceTimersByTimeAsync(0); // The first three reads have claimed their slots.
+  calls.push(provider.call("chain.submit_transaction", { id: "write-1" }), provider.call("chain.submit_transaction", { id: "write-2" }));
+  await vi.runAllTimersAsync(); await Promise.all(calls);
+  expect(starts).toEqual(["read-0", "read-1", "read-2", "write-1", "write-2", "read-3", "read-4"]);
+});
+
+it("stops queued reads when an overlapping request opens the rate-limit circuit", async () => {
+  vi.useFakeTimers(); vi.setSystemTime(0);
+  const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+    const { params } = JSON.parse(init.body as string);
+    await new Promise(resolve => setTimeout(resolve, params.id === 0 ? 900 : 1200));
+    return params.id === 0 ? new Response("busy", { status: 429, headers: { "retry-after": "30" } }) : reply({ id: params.id });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const provider = new BrowserRpcProvider(["https://overlap-rate.test"]);
+  const calls = Promise.allSettled(Array.from({ length: 7 }, (_, id) => provider.call("chain.read_contract", { id })));
+  await vi.runAllTimersAsync();
+  const results = await calls;
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(results.filter(result => result.status === "fulfilled")).toHaveLength(2);
+  expect(results.filter(result => result.status === "rejected").every(result => result.status === "rejected" && result.reason instanceof RpcUnavailableError)).toBe(true);
+  await expect(provider.call("chain.read_contract", { id: 10 })).rejects.toBeInstanceOf(RpcUnavailableError);
+});
+
+it("opens post checks ahead of optional reads even after asynchronous contract encoding", async () => {
+  vi.useFakeTimers();
+  const starts: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { params } = JSON.parse(init.body as string); starts.push(params.id);
+    return reply({ ok: true });
+  }));
+  const provider = new BrowserRpcProvider(["https://priority-batch.test"], undefined, {
+    readPriority: (_method, params) => (params as { priority?: number }).priority ?? 0,
+  });
+  const calls = [
+    { id: "badge-one", priority: -1 }, { id: "badge-two", priority: -1 },
+    { id: "poll" }, { id: "post-one", priority: 1 }, { id: "post-two", priority: 1 },
+    { id: "unknown" }, { id: "photo", priority: 1 },
+  ].map(params => params.priority === 1
+    ? Promise.resolve().then(() => Promise.resolve()).then(() => provider.call("chain.read_contract", params))
+    : provider.call("chain.read_contract", params));
+  await vi.runAllTimersAsync(); await Promise.all(calls);
+  expect(starts).toEqual(["post-one", "post-two", "photo", "poll", "unknown", "badge-one", "badge-two"]);
+});
+
+it("ages a waiting background read ahead of new critical work after three seconds", async () => {
+  vi.useFakeTimers(); vi.setSystemTime(0);
+  const starts: string[] = [], releases: Array<() => void> = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { params } = JSON.parse(init.body as string); starts.push(params.id);
+    if (params.id.startsWith("blocked")) await new Promise<void>(resolve => { releases.push(resolve); });
+    return reply({ ok: true });
+  }));
+  const provider = new BrowserRpcProvider(["https://priority-aging.test"], undefined, {
+    readPriority: (_method, params) => (params as { priority: number }).priority,
+  });
+  const calls = [
+    ...Array.from({ length: 3 }, (_, index) => ({ id: `blocked-${index}`, priority: 1 })),
+    { id: "waiting-badge", priority: -1 },
+  ].map(params => provider.call("chain.read_contract", params));
+  await vi.advanceTimersByTimeAsync(3000);
+  calls.push(provider.call("chain.read_contract", { id: "fresh-post", priority: 1 }));
+  releases[0]!();
+  await vi.advanceTimersByTimeAsync(400);
+  expect(starts.slice(3)).toEqual(["waiting-badge", "fresh-post"]);
+  releases.slice(1).forEach(release => release());
+  await vi.runAllTimersAsync(); await Promise.all(calls);
+});

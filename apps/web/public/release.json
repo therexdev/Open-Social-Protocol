@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "2026-12-03-email-link-feedback-0.8.2",
+  "release": "2026-12-03-feed-responsiveness-0.8.3",
   "messagingDelivery": 1,
   "textLinks": 1,
   "hashtags": 1,
@@ -120,5 +120,9 @@
   "deferredEditor": 1,
   "deferredShellPrecache": 1,
   "sharedPostReads": 1,
-  "emailLinkFeedback": 1
+  "emailLinkFeedback": 1,
+  "pollLoading": 2,
+  "prioritizedRpcReads": 1,
+  "hostedPhotoDirectRead": 1,
+  "batchedFeedLayout": 1
 }

@@ -3,26 +3,94 @@ import { bytesEqual, contentHash, createContentLoader, HOSTED_FILE_MAX_BYTES, ME
   type MediaUploadStatement, type ProtocolClient } from "@osp/sdk";
 import type { SubmitContext } from "../tx/submit";
 
-const storage = new WeakMap<ProtocolClient, { endpoint: string; fetch: typeof fetch }>();
+type HostedDiscovery = { publicUrl: string; contract: string };
+type Storage = { endpoint: string; fetch: typeof fetch; discovery?: Promise<HostedDiscovery> };
+const storage = new WeakMap<ProtocolClient, Storage>();
+function discoverStorage(client: ProtocolClient, settings: Storage): Promise<HostedDiscovery> {
+  if (!settings.discovery) {
+    const discovery = (async () => {
+      https(settings.endpoint);
+      const response = await settings.fetch(settings.endpoint, { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(15_000) });
+      if (!response.ok) throw Error("Content hosting is temporarily unavailable.");
+      const value = await response.json() as { enabled: boolean; provider: string; chainId: string; contract: string; publicUrl: string };
+      if (!value.enabled || value.provider !== "r2" || value.chainId !== client.chainId || value.contract !== client.deployment.contracts.identity.address) throw Error("Content hosting is not enabled for this network.");
+      return { publicUrl: https(value.publicUrl).href.replace(/\/+$/, ""), contract: value.contract };
+    })();
+    settings.discovery = discovery;
+    void discovery.catch(() => { if (settings.discovery === discovery) settings.discovery = undefined; });
+  }
+  return settings.discovery;
+}
 export function configureMediaStorage(client: ProtocolClient, endpoint: string, fetchFn: typeof fetch = fetch) {
   // Native browser fetch must keep its Window/Worker receiver when stored on settings.
-  const request = fetchFn.bind(globalThis);
-  storage.set(client, { endpoint, fetch: request });
+  const settings: Storage = { endpoint, fetch: fetchFn.bind(globalThis) };
+  storage.set(client, settings);
   let loader: Promise<ReturnType<typeof createContentLoader>> | undefined;
   client.contracts.contentLoader = async reference => {
     if (!loader) {
-      loader = (async () => {
-        https(endpoint);
-        const response = await request(endpoint, { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(15_000) });
-        if (!response.ok) throw Error("Content hosting is temporarily unavailable.");
-        const discovery = await response.json() as { enabled: boolean; provider: string; chainId: string; contract: string; publicUrl: string };
-        if (!discovery.enabled || discovery.provider !== "r2" || discovery.chainId !== client.chainId || discovery.contract !== client.deployment.contracts.identity.address) throw Error("Content hosting is not enabled for this network.");
-        return createContentLoader({ publicUrl: discovery.publicUrl, chainId: client.chainId, identityContract: discovery.contract, fetch: request });
-      })();
+      loader = discoverStorage(client, settings).then(discovery => createContentLoader({ publicUrl: discovery.publicUrl, chainId: client.chainId, identityContract: discovery.contract, fetch: settings.fetch }));
       void loader.catch(() => { loader = undefined; });
     }
     return (await loader)(reference);
   };
+}
+
+/** A verified post already authenticates the photo's size and ciphertext digest.
+ * Read its content-addressed object without another archive RPC. A delayed hedge
+ * keeps old on-chain photos and unavailable hosting on their existing path. */
+export async function loadHostedPhoto(client: ProtocolClient, digest: Uint8Array, size: number, signal: AbortSignal,
+  fallback: (signal: AbortSignal) => Promise<Uint8Array>): Promise<Uint8Array> {
+  if (signal.aborted) throw signal.reason ?? Error("Media loading cancelled.");
+  const settings = storage.get(client);
+  if (!settings) return fallback(signal);
+  if (digest.length !== 32 || !Number.isSafeInteger(size) || size < 1 || size > HOSTED_MEDIA_MAX_BYTES) throw Error("Invalid media size or fingerprint.");
+  const request = new AbortController();
+  const abort = () => request.abort(signal.reason);
+  signal.addEventListener("abort", abort, { once: true });
+  let startFallback!: () => void;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let rejectFallback!: (reason: unknown) => void;
+  const legacy = new Promise<Uint8Array>((resolve, reject) => {
+    rejectFallback = reject;
+    let started = false;
+    startFallback = () => {
+      if (started || request.signal.aborted) return;
+      started = true; clearTimeout(timer);
+      void Promise.resolve().then(() => fallback(request.signal)).then(resolve, reject);
+    };
+    timer = setTimeout(startFallback, 350);
+  });
+  let rejectCancellation!: (reason: unknown) => void;
+  const cancellation = new Promise<never>((_resolve, reject) => { rejectCancellation = reject; });
+  const rejectCancelled = () => {
+    const error = request.signal.reason ?? Error("Media loading cancelled.");
+    rejectFallback(error); rejectCancellation(error);
+  };
+  request.signal.addEventListener("abort", rejectCancelled, { once: true });
+  const hostedController = new AbortController(), hostedSignal = AbortSignal.any([request.signal, hostedController.signal]);
+  let hostedTimer: ReturnType<typeof setTimeout> | undefined;
+  const hostedTimeout = new Promise<never>((_resolve, reject) => {
+    hostedTimer = setTimeout(() => { hostedController.abort(); reject(Error("Hosted photo lookup timed out.")); }, 2000);
+  });
+  const hosted = Promise.race([(async () => {
+    const discovery = await discoverStorage(client, settings);
+    if (hostedSignal.aborted) throw hostedSignal.reason ?? Error("Media loading cancelled.");
+    const namespace = toBase64url(utf8(client.chainId)).replace(/=+$/, "");
+    const location = `${discovery.publicUrl}/osp/${namespace}/${discovery.contract}/${toBase64url(digest)}`;
+    return fetchStoredMedia(location, digest, size, hostedSignal, settings.fetch, () => {
+      // Headers are enough to establish the transport path. Let a large valid
+      // image finish under the normal body deadline instead of restarting it.
+      clearTimeout(timer); clearTimeout(hostedTimer);
+    });
+  })(), hostedTimeout]).catch(error => { startFallback(); throw error; });
+  try { return await Promise.race([Promise.any([hosted, legacy]), cancellation]); }
+  catch (error) {
+    if (signal.aborted) throw signal.reason ?? Error("Media loading cancelled.");
+    throw error instanceof AggregateError ? error.errors[1] : error;
+  } finally {
+    clearTimeout(timer); clearTimeout(hostedTimer); request.abort(); hostedController.abort(); signal.removeEventListener("abort", abort);
+    request.signal.removeEventListener("abort", rejectCancelled);
+  }
 }
 export const usesExternalMedia = (client: ProtocolClient) => storage.has(client);
 
@@ -153,7 +221,8 @@ export async function uploadStoredMedia(ctx: SubmitContext, owner: string, bytes
   assertActive();
   return receipt.url;
 }
-export async function fetchStoredMedia(location: string, digest: Uint8Array, size: number, signal?: AbortSignal, fetchFn: typeof fetch = fetch): Promise<Uint8Array> {
+export async function fetchStoredMedia(location: string, digest: Uint8Array, size: number, signal?: AbortSignal, fetchFn: typeof fetch = fetch,
+  onResponse?: () => void): Promise<Uint8Array> {
   https(location);
   if (!Number.isSafeInteger(size) || size < 1 || size > HOSTED_MEDIA_MAX_BYTES) throw Error("Invalid media size.");
   const controller = new AbortController(), abort = () => controller.abort();
@@ -163,6 +232,8 @@ export async function fetchStoredMedia(location: string, digest: Uint8Array, siz
     if (signal?.aborted) throw Error("Media loading cancelled.");
     const response = await fetchFn(location, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal: controller.signal });
     if (!response.ok) throw Error("The stored media is temporarily unavailable.");
+    if (controller.signal.aborted) throw Error("Media loading cancelled.");
+    onResponse?.();
     const bytes = await readMediaResponse(response, size, controller.signal);
     if (bytes.length !== size || !bytesEqual(contentHash(bytes), digest)) throw Error("Stored media does not match its on-chain fingerprint.");
     return openMedia(bytes, digest);

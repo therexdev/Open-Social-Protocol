@@ -9,7 +9,54 @@ export class RpcUnavailableError extends Error {
 
 // All clients in this browser share an endpoint's pacing and circuit breaker.
 // Never cache completed reads: authorizations and finality must stay current.
-type Gate = { tail: Promise<void>; next: number; retryAt: number; failures: number; chainId?: string; pending: Map<string, Promise<unknown>> };
+export type RpcReadPriority = (method: string, params: unknown) => number;
+type Queued = { read: boolean; priority: number; enqueuedAt: number; start: () => void };
+type Gate = {
+  pacing: Promise<void>; next: number; retryAt: number; failures: number;
+  chainId?: string; chainCheck?: Promise<string>; pending: Map<string, Promise<unknown>>;
+  queue: Queued[]; activeReads: number; writing: boolean; drainScheduled: boolean;
+};
+const MAX_READS = 3;
+const START_GAP_MS = 400;
+const PRIORITY_AGE_MS = 3000;
+
+function requestDrain(gate: Gate): void {
+  if (gate.drainScheduled) return;
+  gate.drainScheduled = true;
+  // Contract encoding and post verification cross several promise continuations.
+  // Gather the whole turn, not just the first microtask, before reserving slots.
+  setTimeout(() => { gate.drainScheduled = false; drain(gate); }, 0);
+}
+
+function drain(gate: Gate): void {
+  if (gate.writing) return;
+  // A submitted action should not wait behind a feed's unopened background reads.
+  // Writes stay exclusive and in order; their unknown outcome is never replayed.
+  const write = gate.queue.findIndex(item => !item.read);
+  if (write >= 0) {
+    if (!gate.activeReads) gate.queue.splice(write, 1)[0]!.start();
+    return;
+  }
+  const now = Date.now();
+  const score = (item: Queued) => item.priority + 2 * Math.floor((now - item.enqueuedAt) / PRIORITY_AGE_MS);
+  // After three seconds a background check catches up with a fresh critical read.
+  // Stable sorting retains FIFO for equal priorities, including unknown RPCs.
+  gate.queue.sort((a, b) => score(b) - score(a));
+  while (gate.activeReads < MAX_READS && gate.queue.length) gate.queue.shift()!.start();
+}
+
+function schedule<T>(gate: Gate, read: boolean, priority: number, run: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    gate.queue.push({ read, priority: Number.isFinite(priority) ? Math.max(-1, Math.min(1, priority)) : 0, enqueuedAt: Date.now(), start: () => {
+      if (read) gate.activeReads++; else gate.writing = true;
+      void Promise.resolve().then(run).then(resolve, reject).finally(() => {
+        if (read) gate.activeReads--; else gate.writing = false;
+        requestDrain(gate);
+      });
+    } });
+    requestDrain(gate);
+  });
+}
 const gates = new Map<string, Gate>();
 const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 const readOnly = new Set(["chain.read_contract", "chain.get_head_info", "chain.get_chain_id", "chain.get_account_nonce", "chain.get_account_rc", "chain.invoke_system_call", "chain.get_resource_limits", "block_store.get_blocks_by_id", "block_store.get_blocks_by_height", "transaction_store.get_transactions_by_id", "mempool.get_pending_transactions"]);
@@ -17,14 +64,14 @@ const readOnly = new Set(["chain.read_contract", "chain.get_head_info", "chain.g
 /** koilib's browser transport otherwise starts every concurrent read immediately,
  * and a CORS-hidden 429 becomes an unhelpful, repeatedly retried TypeError. */
 export class BrowserRpcProvider extends Provider {
-  constructor(nodes: string[], private readonly expectedChainId?: string) {
+  constructor(nodes: string[], private readonly expectedChainId?: string, private readonly options: { readPriority?: RpcReadPriority } = {}) {
     super([...new Set(nodes)]);
   }
 
   override async call<T = unknown>(method: string, params: unknown): Promise<T> {
     const candidates = this.rpcNodes.map((endpoint, index) => {
       let gate = gates.get(endpoint);
-      if (!gate) { gate = { tail: Promise.resolve(), next: 0, retryAt: 0, failures: 0, pending: new Map() }; gates.set(endpoint, gate); }
+      if (!gate) { gate = { pacing: Promise.resolve(), next: 0, retryAt: 0, failures: 0, pending: new Map(), queue: [], activeReads: 0, writing: false, drainScheduled: false }; gates.set(endpoint, gate); }
       return { endpoint, gate, index };
     });
     // Prefer the primary again when its cooldown ends; skip unhealthy nodes.
@@ -36,20 +83,27 @@ export class BrowserRpcProvider extends Provider {
       const key = readOnly.has(method) ? JSON.stringify([this.expectedChainId, method, params]) : undefined;
       let task = key ? gate.pending.get(key) : undefined;
       if (!task) {
-        task = gate.tail.then(async () => {
+        task = schedule(gate, readOnly.has(method), readOnly.has(method) ? this.options.readPriority?.(method, params) ?? 0 : 0, async () => {
           // Each endpoint must identify the intended network before it supplies data.
           if (this.expectedChainId && gate.chainId !== this.expectedChainId) {
-            const chain = await this.request<{ chain_id: string }>(endpoint, gate, "chain.get_chain_id", {});
-            if (chain.chain_id !== this.expectedChainId) {
+            // Concurrent readers share one handshake, but each checks its own network.
+            if (!gate.chainCheck) {
+              const check = this.request<{ chain_id: string }>(endpoint, gate, "chain.get_chain_id", {}).then(chain => {
+                gate.chainId = chain.chain_id;
+                return chain.chain_id;
+              });
+              gate.chainCheck = check;
+              void check.finally(() => { if (gate.chainCheck === check) gate.chainCheck = undefined; }).catch(() => {});
+            }
+            const chainId = await gate.chainCheck;
+            if (chainId !== this.expectedChainId) {
               gate.retryAt = Date.now() + 300_000;
               throw new RpcUnavailableError(gate.retryAt);
             }
-            gate.chainId = chain.chain_id;
-            if (method === "chain.get_chain_id") return chain;
+            if (method === "chain.get_chain_id") return { chain_id: chainId };
           }
           return this.request<T>(endpoint, gate, method, params);
         });
-        gate.tail = task.then(() => {}, () => {});
         if (key) gate.pending.set(key, task);
       }
       try { return structuredClone(await task) as T; }
@@ -64,11 +118,17 @@ export class BrowserRpcProvider extends Provider {
   }
 
   private async request<T>(endpoint: string, gate: Gate, method: string, params: unknown): Promise<T> {
-    // One in-flight RPC per endpoint, with a minimum gap between starts.
-    if (Date.now() < gate.retryAt) throw new RpcUnavailableError(gate.retryAt);
-    await pause(Math.max(0, gate.next - Date.now()));
-    if (Date.now() < gate.retryAt) throw new RpcUnavailableError(gate.retryAt);
-    gate.next = Date.now() + 400;
+    // Serialize just the start reservation, not the entire network round trip.
+    // Retain the existing request-rate ceiling while allowing slow reads to overlap.
+    const start = gate.pacing.then(async () => {
+      if (Date.now() < gate.retryAt) throw new RpcUnavailableError(gate.retryAt);
+      const wait = gate.next - Date.now();
+      if (wait > 0) await pause(wait);
+      if (Date.now() < gate.retryAt) throw new RpcUnavailableError(gate.retryAt);
+      gate.next = Date.now() + START_GAP_MS;
+    });
+    gate.pacing = start.then(() => {}, () => {});
+    await start;
     const unavailable = (retryMs = 0) => {
       const delay = Math.max(retryMs, Math.min(60_000, 5000 * 2 ** Math.min(gate.failures++, 4)));
       gate.retryAt = Math.max(gate.retryAt, Date.now() + delay);
