@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { importIdentity } from "@osp/sdk";
 import { Link } from "react-router-dom";
-import { identityExport, signedAccountRequest, type LinkedAccounts, type AccountLink } from "../../api/hostedAccounts";
+import { AccountsError, identityExport, signedAccountRequest, type LinkedAccounts, type AccountLink } from "../../api/hostedAccounts";
 import { Button, Card, ConfirmDialog, Field, Notice, Spinner } from "../../components/ui";
 import { downloadText, readFileText } from "../../util/download";
 import { errorMessage } from "../../util/format";
@@ -21,6 +21,10 @@ function LinkedAccountPanel() {
   const [linked, setLinked] = useState<LinkedAccounts>(), [busy, setBusy] = useState(false), [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(""), [message, setMessage] = useState(""), [consent, setConsent] = useState(false);
   const [email, setEmail] = useState(""), [password, setPassword] = useState(""), [confirm, setConfirm] = useState("");
+  const [emailSending, setEmailSending] = useState(false);
+  const [emailFeedback, setEmailFeedback] = useState<{ kind: "info" | "error" | "success"; message: string }>();
+  const [emailInvalid, setEmailInvalid] = useState<"email" | "password" | "confirm">();
+  const emailFeedbackId = useId();
   const [backupChecked, setBackupChecked] = useState(false), [remove, setRemove] = useState<AccountLink | "all">();
   const [localPassword, setLocalPassword] = useState(""), [localConfirm, setLocalConfirm] = useState("");
   const assertCurrent = useCallback(() => {
@@ -44,6 +48,32 @@ function LinkedAccountPanel() {
     if (busy) return;
     setBusy(true); setError(""); setMessage("");
     try { await operation(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+  };
+  const clearEmailFeedback = () => { setEmailFeedback(undefined); setEmailInvalid(undefined); };
+  const linkEmail = async () => {
+    if (busy || !session) return;
+    setError(""); setMessage(""); setEmailInvalid(undefined);
+    const address = email.trim();
+    const invalid = (field: "email" | "password" | "confirm", message: string) => {
+      setEmailInvalid(field); setEmailFeedback({ kind: "error", message });
+    };
+    if (!consent) { setEmailFeedback({ kind: "error", message: "Read and accept how online sign-in works first." }); return; }
+    if (!address) return invalid("email", "Enter the email address you want to link.");
+    if (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return invalid("email", "Enter a valid email address.");
+    if (password.length < 12) return invalid("password", "Choose an online password of at least 12 characters.");
+    if (!confirm) return invalid("confirm", "Repeat your online password to confirm it.");
+    if (password !== confirm) return invalid("confirm", "The passwords do not match. Enter the same online password in both fields.");
+    setBusy(true); setEmailSending(true); setEmailFeedback({ kind: "info", message: "Sending confirmation email…" });
+    try {
+      await request("/email/link", "link-email", { email: address, password, identity: identityExport(session.identity) });
+      setPassword(""); setConfirm("");
+      setEmailFeedback({ kind: "success", message: `Check your inbox at ${address}, including spam, for the confirmation link. Open it and enter the online password you just chose to finish linking. Existing sign-in methods continue to work.` });
+    } catch (e) {
+      setEmailFeedback({ kind: "error", message: e instanceof AccountsError && e.code === "rate_limited"
+        ? "Too many attempts. Wait before trying again, and check your inbox or spam folder for an earlier confirmation."
+        : errorMessage(e) });
+    }
+    finally { setBusy(false); setEmailSending(false); }
   };
   const exportBackup = () => {
     try { downloadText(`open-social-identity-${vault.account?.slice(0, 8)}.json`, vault.exportFile()); setMessage("Recovery file downloaded. Keep it private and separate from this device."); }
@@ -96,16 +126,12 @@ function LinkedAccountPanel() {
           try { await request("/google/link", "link-google", { credential, identity: identityExport(session.identity) }); await refresh(); setMessage("Google linked. Sign in with this Google account to open the same wallet on another device."); }
           finally { setBusy(false); }
         }} /> : <p className="hint">Accept above to link Google.</p>)}
-        {config.emailEnabled && <form className="stack" onSubmit={e => { e.preventDefault(); void run(async () => {
-          if (!consent) throw new Error("Read and accept how online sign-in works first.");
-          if (password !== confirm) throw new Error("The passwords do not match.");
-          await request("/email/link", "link-email", { email: email.trim(), password, identity: identityExport(session.identity) });
-          setPassword(""); setConfirm(""); setMessage("Check your email and follow the confirmation link to finish linking. Existing sign-in methods continue to work.");
-        }); }}>
-          <Field label="Email address to link">{id => <input id={id} type="email" autoComplete="email" value={email} required disabled={busy} onChange={e => setEmail(e.target.value)} />}</Field>
-          <Field label="Online password" hint="At least 12 characters. This can be different from your local device passphrase.">{id => <input id={id} type="password" autoComplete="new-password" minLength={12} value={password} required disabled={busy} onChange={e => setPassword(e.target.value)} />}</Field>
-          <Field label="Repeat online password">{id => <input id={id} type="password" autoComplete="new-password" value={confirm} required disabled={busy} onChange={e => setConfirm(e.target.value)} />}</Field>
-          <Button variant="primary" type="submit" disabled={!consent} busy={busy}>Send email confirmation</Button>
+        {config.emailEnabled && <form className="stack" aria-label="Link email account" noValidate onSubmit={e => { e.preventDefault(); void linkEmail(); }}>
+          <Field label="Email address to link">{id => <input id={id} type="email" autoComplete="email" value={email} required disabled={busy} aria-invalid={emailInvalid === "email" || undefined} aria-describedby={emailInvalid === "email" ? emailFeedbackId : undefined} onChange={e => { setEmail(e.target.value); clearEmailFeedback(); }} />}</Field>
+          <Field label="Online password" hint="At least 12 characters. This can be different from your local device passphrase.">{id => <input id={id} type="password" autoComplete="new-password" minLength={12} value={password} required disabled={busy} aria-invalid={emailInvalid === "password" || undefined} aria-describedby={emailInvalid === "password" ? emailFeedbackId : undefined} onChange={e => { setPassword(e.target.value); clearEmailFeedback(); }} />}</Field>
+          <Field label="Repeat online password">{id => <input id={id} type="password" autoComplete="new-password" value={confirm} required disabled={busy} aria-invalid={emailInvalid === "confirm" || undefined} aria-describedby={emailInvalid === "confirm" ? emailFeedbackId : undefined} onChange={e => { setConfirm(e.target.value); clearEmailFeedback(); }} />}</Field>
+          {emailFeedback && <div id={emailFeedbackId}><Notice kind={emailFeedback.kind}>{emailFeedback.message}</Notice></div>}
+          <Button variant="primary" type="submit" disabled={!consent || busy} busy={emailSending}>Send email confirmation</Button>
         </form>}</div>
       </Card>
       {linked && linked.links.length > 0 && <Card title="Receive tokens by email">
