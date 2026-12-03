@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InsufficientManaError, ProtocolClient, SponsorError, identityFromSeed } from "@osp/sdk";
-import { fakeProvider, fixtureDeployment } from "../testing/fixtures";
+import { InsufficientManaError, ProtocolClient, SponsorError, TransactionOutcomeUnknownError, identityFromSeed, type SubmitResult } from "@osp/sdk";
+import { fakeProvider, fakeReceipt, fixtureDeployment } from "../testing/fixtures";
 import { useUsagePrompt } from "../stores/usagePrompt";
 import { useToasts } from "../stores/toasts";
-import { ActionError, NO_SPONSOR_MESSAGE, SubmissionDeferredError, humanizeError, paymentBlocker, submitAction, withAccountSubmission, type SubmitContext } from "./submit";
+import { ActionError, NO_SPONSOR_MESSAGE, SubmissionDeferredError, humanizeError, paymentBlocker, submitAction, withAccountSubmission, type SubmitContext, type SubmissionProgress } from "./submit";
 
 const me = identityFromSeed(new Uint8Array(32).fill(7));
 afterEach(() => { vi.unstubAllGlobals(); useToasts.getState().clear(); useUsagePrompt.setState({ notice: undefined, dismissed: {} }); });
@@ -78,6 +78,76 @@ describe("background sharing and user transaction ordering", () => {
     const operation = await client.ops.relationships.follow({ follower: me.account, target: me.account });
     await submitAction(ctx, [operation], { label: "Following" });
     expect(provider.sent).toHaveLength(1);
+  });
+});
+
+describe("truthful transaction progress", () => {
+  const receipt = (): SubmitResult => ({ transaction: { id: "transaction-123" }, receipt: fakeReceipt({ id: "transaction-123" }), events: [], rcUsed: "1", sponsored: false, refusals: [] });
+  it("distinguishes preparation, sending and acceptance from confirmed block inclusion", async () => {
+    const client = new ProtocolClient({ rpc: fakeProvider(), deployment: fixtureDeployment() });
+    let accept!: () => void, confirm!: () => void, ready!: () => void;
+    const accepted = new Promise<void>(resolve => { accept = resolve; });
+    const confirmed = new Promise<void>(resolve => { confirm = resolve; });
+    const entered = new Promise<void>(resolve => { ready = resolve; });
+    vi.spyOn(client, "submit").mockImplementation(async options => {
+      const result = receipt();
+      await options.beforeBroadcast?.(result.transaction); ready();
+      await accepted; options.onBroadcast?.(result);
+      await confirmed; return { ...result, block: { blockId: "block-77", blockNumber: 77 } };
+    });
+    const progress: SubmissionProgress[] = [];
+    const action = submitAction({ client, signer: me.signer, payment: "self-only" }, [], { label: "Recording answer", success: "Answer recorded", onProgress: value => { progress.push(value); } });
+    expect(progress[0]?.stage).toBe("queued"); await entered;
+    expect(progress.map(p => p.stage)).toEqual(["queued", "preparing", "sending"]);
+    expect(useToasts.getState().toasts[0]).toMatchObject({ kind: "pending", message: "Sending to the network…", details: ["Transaction transaction-123"] });
+    accept(); await accepted; await Promise.resolve();
+    expect(progress.at(-1)?.stage).toBe("confirming");
+    expect(useToasts.getState().toasts[0]?.kind).toBe("pending");
+    confirm(); await action;
+    expect(progress.at(-1)?.stage).toBe("confirmed");
+    expect(useToasts.getState().toasts).toHaveLength(1);
+    expect(useToasts.getState().toasts[0]).toMatchObject({ kind: "success", title: "Answer recorded", message: "Confirmed on the network.", sticky: false });
+    expect(useToasts.getState().toasts[0]?.details).toContain("Confirmed in block 77");
+  });
+
+  it("never calls an accepted transaction confirmed when its caller skips inclusion", async () => {
+    const client = new ProtocolClient({ rpc: fakeProvider(), deployment: fixtureDeployment() });
+    vi.spyOn(client, "submit").mockResolvedValue(receipt());
+    await submitAction({ client, signer: me.signer, payment: "self-only" }, [], { label: "Sending", success: "Recorded", waitForReceipt: false });
+    expect(useToasts.getState().toasts[0]).toMatchObject({ kind: "info", title: "Sending: sent", sticky: true });
+    expect(useToasts.getState().toasts[0]?.message).toContain("confirmation is pending");
+    useToasts.getState().clear();
+    await submitAction({ client, signer: me.signer, payment: "self-only" }, [], { label: "Sending", waitForReceipt: false, quietProgress: true });
+    expect(useToasts.getState().toasts).toHaveLength(0);
+  });
+
+  it("keeps an unknown outcome visible with its transaction ID and does not retry", async () => {
+    const client = new ProtocolClient({ rpc: fakeProvider(), deployment: fixtureDeployment() });
+    const send = vi.spyOn(client, "submit").mockRejectedValue(new TransactionOutcomeUnknownError(receipt().transaction, fakeReceipt({ id: "transaction-123" }, { rpc_error: "timeout" })));
+    const progress = vi.fn();
+    await expect(submitAction({ client, signer: me.signer, payment: "self-only" }, [], { label: "Recording answer", onProgress: progress })).rejects.toBeInstanceOf(ActionError);
+    expect(send).toHaveBeenCalledOnce();
+    expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ stage: "pending", transactionId: "transaction-123" }));
+    expect(useToasts.getState().toasts).toHaveLength(1);
+    expect(useToasts.getState().toasts[0]).toMatchObject({ kind: "info", title: "Recording answer: confirmation pending", sticky: true });
+    expect(useToasts.getState().toasts[0]?.details).toContain("Transaction transaction-123");
+  });
+
+  it("does not let an inline feedback observer fail a successful transaction", async () => {
+    const client = new ProtocolClient({ rpc: fakeProvider(), deployment: fixtureDeployment() });
+    const send = vi.spyOn(client, "submit").mockResolvedValue({ ...receipt(), block: { blockId: "confirmed" } });
+    await expect(submitAction({ client, signer: me.signer, payment: "self-only" }, [], { label: "Following", onProgress: () => { throw Error("unmounted feedback"); } })).resolves.toMatchObject({ block: { blockId: "confirmed" } });
+    expect(send).toHaveBeenCalledOnce(); expect(useToasts.getState().toasts[0]?.kind).toBe("success");
+  });
+
+  it("contains asynchronous feedback failures without delaying or repeating a transaction", async () => {
+    const client = new ProtocolClient({ rpc: fakeProvider(), deployment: fixtureDeployment() });
+    const send = vi.spyOn(client, "submit").mockResolvedValue({ ...receipt(), block: { blockId: "confirmed" } });
+    const observer = vi.fn(async () => { throw Error("feedback disconnected"); });
+    await expect(submitAction({ client, signer: me.signer, payment: "self-only" }, [], { label: "Following", onProgress: observer })).resolves.toMatchObject({ block: { blockId: "confirmed" } });
+    await Promise.resolve();
+    expect(observer).toHaveBeenCalled();
+    expect(send).toHaveBeenCalledOnce(); expect(useToasts.getState().toasts[0]?.kind).toBe("success");
   });
 });
 

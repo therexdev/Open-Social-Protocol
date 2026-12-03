@@ -84,6 +84,7 @@ export function fakeReceipt(tx: TransactionJson, extra: Partial<TransactionRecei
 }
 
 export function fakeProvider(options: FakeProviderOptions = {}): FakeProvider {
+  const broadcastReceipts = new Map<string, TransactionReceipt>();
   const notImplemented = (name: string) => () => Promise.reject(new Error(`fake provider: ${name} not implemented`));
   const provider: FakeProvider = {
     sent: [],
@@ -102,7 +103,12 @@ export function fakeProvider(options: FakeProviderOptions = {}): FakeProvider {
             .filter((b): b is FakeBlock => b !== undefined)
             .map((b) => ({ block_id: b.block_id, block_height: b.block_height, block: {}, receipt: b.receipt as BlockReceipt })),
         })
-      : (notImplemented("getBlocksById") as ProviderInterface["getBlocksById"]),
+      : async (ids: string[]) => ({
+          block_items: ids.flatMap(blockId => {
+            const receipt = broadcastReceipts.get(blockId);
+            return receipt ? [{ block_id: blockId, block_height: "101", block: {}, receipt: { transaction_receipts: [receipt] } as BlockReceipt }] : [];
+          }),
+        }),
     getHeadInfo: notImplemented("getHeadInfo") as ProviderInterface["getHeadInfo"],
     getChainId: async () => options.chainId ?? HARBINGER_CHAIN_ID,
     getBlocks: notImplemented("getBlocks") as ProviderInterface["getBlocks"],
@@ -111,6 +117,7 @@ export function fakeProvider(options: FakeProviderOptions = {}): FakeProvider {
     sendTransaction: async (transaction, broadcast = true) => {
       provider.sent.push({ transaction, broadcast });
       const receipt = fakeReceipt(transaction, options.onSend?.(transaction, broadcast));
+      if (broadcast && transaction.id) broadcastReceipts.set(`block-for-${transaction.id}`, receipt);
       return { receipt, transaction: { ...transaction, wait: async () => ({ blockId: `block-for-${transaction.id ?? ""}`, blockNumber: 101 }) } };
     },
     readContract: async (operation) => {

@@ -18,5 +18,8 @@ it("prioritizes only the intended deployed contract methods using their generate
   expect(priority("chain.read_contract", call("publications", ABIS.publications.methods.get_poll!.entry_point))).toBe(0);
   expect(priority("chain.submit_transaction", call("publications", ABIS.publications.methods.get_post!.entry_point))).toBe(0);
   expect(priority("chain.read_contract", {})).toBe(0);
-  expect(priority("chain.get_head_info", {})).toBe(0);
+  for (const method of ["chain.get_account_nonce", "chain.get_account_rc", "chain.get_head_info",
+    "transaction_store.get_transactions_by_id", "block_store.get_blocks_by_id", "block_store.get_blocks_by_height"])
+    expect(priority(method, {})).toBe(2);
+  expect(priority("chain.submit_transaction", {})).toBe(0);
 });

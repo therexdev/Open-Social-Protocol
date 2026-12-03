@@ -3,7 +3,7 @@ import { ProtocolClient, Signer, addressToBytes, concat, contentReference, conte
 import { ABIS } from "@osp/proto";
 import { fakeProvider, fixtureDeployment } from "../../testing/fixtures";
 import { buildProfileDocument } from "../../api/profiles";
-import { profilePath, resolveHandleProfile, resolveProfileHandle } from "./profileHandle";
+import { consumeProfileRedirect, profilePath, profileRedirectState, readProfileRedirect, resolveHandleProfile, resolveProfileHandle } from "./profileHandle";
 
 const account = Signer.fromSeed("url-account").getAddress(), other = Signer.fromSeed("url-other").getAddress();
 function harness(selected = "mike-milas", owner = account, address = account, hosted = false) {
@@ -54,4 +54,20 @@ it("does not turn a reverse lookup outage into an absent handle", async () => {
   const { client, provider } = harness();
   provider.readContract = vi.fn().mockRejectedValue(Error("offline"));
   await expect(resolveProfileHandle(client, account)).rejects.toThrow("offline");
+});
+it("scopes a redirect handoff to the client and exact handle, expires it, and consumes it once", () => {
+  const client = harness().client, otherClient = harness().client;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+  try {
+    const state = profileRedirectState(client, account, "mike-milas");
+    expect(readProfileRedirect(client, "mike-milas", state)?.account).toBe(account);
+    expect(readProfileRedirect(otherClient, "mike-milas", state)).toBeUndefined();
+    expect(readProfileRedirect(client, "another-handle", state)).toBeUndefined();
+    consumeProfileRedirect(client, state);
+    expect(readProfileRedirect(client, "mike-milas", state)).toBeUndefined();
+    const expired = profileRedirectState(client, account, "mike-milas");
+    clock.mockReturnValue(11_000);
+    expect(readProfileRedirect(client, "mike-milas", expired)).toBeUndefined();
+    expect(profileRedirectState(client, account, "mike-milas", 1000)).toBeUndefined();
+  } finally { clock.mockRestore(); }
 });

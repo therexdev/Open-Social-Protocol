@@ -61,3 +61,14 @@ it("does not partially register an account when the requested handle is taken", 
   expect(submitAction).not.toHaveBeenCalled(); expect(mocks.mark).not.toHaveBeenCalled(); expect(done).not.toHaveBeenCalled();
   expect(box.textContent).toContain("already registered");
 });
+
+it.each(["navigation", "account switch"])("ignores a late registration confirmation after %s", async reason => {
+  let finish!: (value: Awaited<ReturnType<typeof submitAction>>) => void;
+  vi.mocked(submitAction).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await save();
+  expect(submitAction).toHaveBeenCalledTimes(1);
+  if (reason === "navigation") await act(async () => root.render(<p>Another page</p>));
+  else mocks.session = { identity: { account: "another-account" } };
+  await act(async () => finish({} as Awaited<ReturnType<typeof submitAction>>));
+  expect(mocks.mark).not.toHaveBeenCalled(); expect(done).not.toHaveBeenCalled();
+});

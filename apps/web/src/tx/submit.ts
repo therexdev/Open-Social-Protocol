@@ -32,6 +32,14 @@ export interface SubmitOptions {
   quietProgress?: boolean;
   /** The owning queue retries definite unsent pauses without flashing a failure. */
   deferUnsentRetry?: boolean;
+  /** Inline feedback for the action's control, including quiet submissions. */
+  onProgress?: (progress: SubmissionProgress) => void | Promise<void>;
+}
+
+export interface SubmissionProgress {
+  stage: "queued" | "preparing" | "sending" | "confirming" | "confirmed" | "pending";
+  message: string;
+  transactionId?: string;
 }
 
 // Background key sharing and user actions use the same account nonce. Serialize submissions
@@ -147,13 +155,22 @@ export async function submitAction(ctx: SubmitContext, operations: OperationJson
     toasts.push({ kind: "error", title: `${options.label}: not sent`, message: blocker, sticky: true });
     throw new ActionError(blocker);
   }
-  const id = options.quietProgress ? undefined : toasts.push({ kind: "pending", title: options.label, message: "Saving in the background. You can keep browsing.", sticky: true });
+  const id = options.quietProgress ? undefined : toasts.push({ kind: "pending", title: options.label, sticky: true });
   const report = (patch: Parameters<typeof toasts.push>[0]) => {
     if (id) toasts.update(id, patch);
     else if (patch.kind === "error" || patch.kind === "info") toasts.push(patch);
   };
+  const progress = (stage: SubmissionProgress["stage"], message: string, transactionId?: string) => {
+    // UI observers must never change the outcome or retry a submitted action.
+    try { void Promise.resolve(options.onProgress?.({ stage, message, ...(transactionId && { transactionId }) })).catch(() => {}); } catch { /* feedback is best effort */ }
+    if (stage !== "confirmed" && stage !== "pending") report({ kind: "pending", title: options.label, message, sticky: true,
+      ...(transactionId && { transactionId, details: [`Transaction ${transactionId}`] }) });
+  };
+  const waitForReceipt = options.waitForReceipt ?? true;
+  progress("queued", "Waiting for earlier actions on this account. You can keep browsing.");
   try {
     const result = await withAccountSubmission(ctx, async () => {
+      progress("preparing", "Preparing your action…");
       await options.beforeSubmit?.();
       const hostedOperations = await prepareHostedContent(ctx, operations);
       // Hosting can take time, so revalidate after it. Ledger-only actions keep
@@ -164,22 +181,30 @@ export async function submitAction(ctx: SubmitContext, operations: OperationJson
         signer: ctx.signer,
         ...(ctx.payment === "self-only" && { sponsor: null }),
         selfPayFallback: ctx.payment !== "sponsor-only",
-        waitForReceipt: options.waitForReceipt ?? true,
-        ...(options.beforeBroadcast && { beforeBroadcast: options.beforeBroadcast }),
+        waitForReceipt,
+        beforeBroadcast: async transaction => {
+          await options.beforeBroadcast?.(transaction);
+          progress("sending", "Sending to the network…", transaction.id);
+        },
+        onBroadcast: accepted => progress("confirming", "Sent. Waiting for network confirmation. You can keep browsing.", accepted.transaction.id),
       });
     });
     const details = [
       `Transaction ${result.transaction.id ?? "(unknown id)"}`,
+      ...(result.block ? [`Confirmed in block ${result.block.blockNumber ?? result.block.blockId}`] : []),
       result.sponsored ? `Paid by sponsor ${result.sponsor ?? ""}`.trim() : "Paid from your own account",
       ...result.refusals.map((r) => `Sponsor ${r.endpoint} declined (${r.error.category})`),
     ];
     const reverted = Boolean(result.receipt.reverted);
-    report({
-      kind: reverted ? "error" : "success",
-      title: reverted ? `${options.label}: rejected by the network` : (options.success ?? `${options.label}: done`),
-      message: reverted ? "The network rejected this action." : undefined,
+    const confirmed = waitForReceipt && !!result.block;
+    if (!reverted) progress(confirmed ? "confirmed" : "pending", confirmed ? "Confirmed on the network." : "Sent. Network confirmation is pending.", result.transaction.id);
+    if (!options.quietProgress || reverted || confirmed) report({
+      kind: reverted ? "error" : confirmed ? "success" : "info",
+      title: reverted ? `${options.label}: rejected by the network` : confirmed ? (options.success ?? `${options.label}: confirmed`) : `${options.label}: sent`,
+      message: reverted ? "The network rejected this action." : confirmed ? "Confirmed on the network." : "Network confirmation is pending. Do not submit this action again.",
       details: reverted ? [...details, ...(result.receipt.logs ?? [])] : details,
-      sticky: reverted,
+      transactionId: result.transaction.id,
+      sticky: reverted || !confirmed,
     });
     if (reverted) throw new ActionError("The network rejected this action.", result);
     return result;
@@ -191,7 +216,10 @@ export async function submitAction(ctx: SubmitContext, operations: OperationJson
     if (error instanceof ActionError) throw error;
     if (error instanceof Error && error.name === "TransactionOutcomeUnknownError") {
       const message = "The action was submitted, but confirmation is still pending. Refresh its status before retrying; it may already have succeeded.";
-      report({ kind: "info", title: "Still saving", message: "Confirmation is taking longer. Check its status before trying again.", sticky: false, details: [errorMessage(error)] });
+      const transactionId = (error as { transaction?: TransactionJson }).transaction?.id;
+      progress("pending", message, transactionId);
+      report({ kind: "info", title: `${options.label}: confirmation pending`, message: "Confirmation is taking longer. Do not submit this action again while its status is pending.", sticky: true,
+        transactionId, details: transactionId ? [`Transaction ${transactionId}`] : undefined });
       throw new ActionError(message, error);
     }
     if (options.deferUnsentRetry && unsentRetryAt(error)) {

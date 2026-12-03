@@ -49,12 +49,124 @@ it("honors an explicit confirmation timeout without rebroadcasting", async () =>
   const provider = fakeProvider();
   provider.wait = vi.fn(async () => ({ blockId: "confirmed", blockNumber: 101 }));
   const sponsor = await fakeSponsor();
+  provider.getBlocksById = vi.fn(async () => ({ block_items: [{ block_id: "confirmed", receipt: { transaction_receipts: [fakeReceipt(sponsor.received[0]!)] } }] }) as never);
   const client = new ProtocolClient({ rpc: provider, deployment });
   const op = await client.ops.relationships.follow({ follower: user.getAddress(), target: attacker.getAddress() });
   await client.submit({ operations: [op], signer: user, sponsor: sponsor.client, waitForReceipt: true, waitTimeoutMs: 90_000 });
   expect(provider.wait).toHaveBeenCalledWith(expect.any(String), "byTransactionId", 90_000);
   expect(sponsor.received).toHaveLength(1);
   expect(provider.sent).toHaveLength(0);
+});
+
+it("reports accepted sponsor submission before confirmation finishes", async () => {
+  const provider = fakeProvider(), sponsor = await fakeSponsor();
+  provider.getBlocksById = vi.fn(async () => ({ block_items: [{ block_id: "confirmed", receipt: { transaction_receipts: [fakeReceipt(sponsor.received[0]!)] } }] }) as never);
+  let release!: (block: { blockId: string; blockNumber: number }) => void;
+  const inclusion = new Promise<{ blockId: string; blockNumber: number }>(resolve => { release = resolve; });
+  let waiting!: () => void;
+  const entered = new Promise<void>(resolve => { waiting = resolve; });
+  provider.wait = vi.fn(async () => { waiting(); return inclusion; });
+  const client = new ProtocolClient({ rpc: provider, deployment });
+  const onBroadcast = vi.fn(progress => {
+    expect(sponsor.received).toHaveLength(1);
+    expect(provider.wait).not.toHaveBeenCalled();
+    expect(progress).toEqual({ transaction: { id: sponsor.received[0]!.id }, sponsored: true, sponsor: sponsorSigner.getAddress() });
+  });
+  let completed = false;
+  const submitted = client.submit({ operations: [await reactOp(client)], signer: user, sponsor: sponsor.client, waitForReceipt: true, onBroadcast })
+    .then(result => { completed = true; return result; });
+  await entered;
+  expect(onBroadcast).toHaveBeenCalledTimes(1);
+  expect(completed).toBe(false);
+  release({ blockId: "confirmed", blockNumber: 101 });
+  expect((await submitted).block).toEqual({ blockId: "confirmed", blockNumber: 101 });
+});
+
+it.each(["throw", "reject", "mutate"])("keeps confirmation independent of an observer that tries to %s", async failure => {
+  const provider = fakeProvider();
+  const client = new ProtocolClient({ rpc: provider, deployment });
+  const onBroadcast = vi.fn(progress => {
+    expect(Object.isFrozen(progress)).toBe(true);
+    expect(Object.isFrozen(progress.transaction)).toBe(true);
+    if (failure === "reject") return Promise.reject(new Error("UI observer failed"));
+    if (failure === "mutate") { (progress.transaction as { id: string }).id = "altered"; return; }
+    throw new Error("UI observer failed");
+  });
+  const result = await client.submit({ operations: [await reactOp(client)], signer: user, sponsor: null, waitForReceipt: true, onBroadcast });
+  expect(provider.sent).toHaveLength(1);
+  expect(onBroadcast).toHaveBeenCalledTimes(1);
+  expect(result.transaction.id).toBe(provider.sent[0]!.transaction.id);
+  expect(result.block?.blockNumber).toBe(101);
+});
+
+it("does not report acceptance for a refused, reverted or unknown transaction", async () => {
+  const onBroadcast = vi.fn();
+  const provider = fakeProvider(), sponsor = await fakeSponsor({ refuse: { status: 403, category: "method_not_allowed" } });
+  const client = new ProtocolClient({ rpc: provider, deployment });
+  await expect(client.submit({ operations: [await reactOp(client)], signer: user, sponsor: sponsor.client, selfPayFallback: false, onBroadcast })).rejects.toBeInstanceOf(SponsorError);
+  expect(provider.sent).toHaveLength(0);
+  for (const extra of [{ reverted: true }, { rpc_error: "timeout" }]) {
+    const failed = new ProtocolClient({ rpc: fakeProvider({ onSend: () => extra }), deployment });
+    await expect(failed.submit({ operations: [await reactOp(failed)], signer: user, sponsor: null, onBroadcast })).rejects.toThrow();
+  }
+  expect(onBroadcast).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("reports a canonical revert after accepted submission without replay (sponsored=%s)", async sponsored => {
+  const provider = fakeProvider(), sponsor = await fakeSponsor();
+  const client = new ProtocolClient({ rpc: provider, deployment });
+  const onBroadcast = vi.fn();
+  let canonicalReceipt: TransactionReceipt;
+  provider.getBlocksById = vi.fn(async ([blockId]) => {
+    const transaction = sponsored ? sponsor.received[0]! : provider.sent[0]!.transaction;
+    canonicalReceipt = fakeReceipt(transaction, { reverted: true, logs: ["already voted"], rc_used: "456" });
+    return { block_items: [{ block_id: blockId, receipt: { transaction_receipts: [canonicalReceipt] } }] } as never;
+  });
+  const error = await client.submit({ operations: [await reactOp(client)], signer: user, sponsor: sponsored ? sponsor.client : null, waitForReceipt: true, onBroadcast }).catch(error => error);
+  expect(error).toBeInstanceOf(TransactionRevertedError);
+  expect(error).not.toBeInstanceOf(TransactionOutcomeUnknownError);
+  expect(error.receipt).toBe(canonicalReceipt!);
+  expect(error.logs).toEqual(["already voted"]);
+  expect(onBroadcast).toHaveBeenCalledTimes(1);
+  expect(provider.sent).toHaveLength(sponsored ? 0 : 1);
+  expect(sponsor.received).toHaveLength(sponsored ? 1 : 0);
+  expect(provider.getBlocksById).toHaveBeenCalledWith([`block-for-${error.transaction.id}`], { returnBlock: false, returnReceipt: true });
+});
+
+it("replaces broadcast receipt, events and resource usage with the canonical receipt", async () => {
+  const provider = fakeProvider({ onSend: () => ({ events: [], rc_used: "123" }) });
+  const client = new ProtocolClient({ rpc: provider, deployment });
+  let canonicalReceipt: TransactionReceipt;
+  provider.getBlocksById = vi.fn(async ([blockId]) => {
+    const transaction = provider.sent[0]!.transaction;
+    canonicalReceipt = { ...forgedReceipt(transaction, transaction.id!), rc_used: "456" };
+    return { block_items: [{ block_id: blockId, receipt: { transaction_receipts: [canonicalReceipt] } }] } as never;
+  });
+  const result = await client.submit({ operations: [await reactOp(client)], signer: user, sponsor: null, waitForReceipt: true });
+  expect(result.receipt).toBe(canonicalReceipt!);
+  expect(result.rcUsed).toBe("456");
+  expect(result.events).toHaveLength(1);
+  expect(result.events[0]).toMatchObject({ name: "osp.publications.published", txId: result.transaction.id });
+  expect(provider.sent).toHaveLength(1);
+});
+
+it.each(["missing block", "missing receipt", "wrong transaction", "rpc error", "empty rpc error", "invalid outcome", "fetch failure"])("keeps %s after accepted submission unknown without replay", async failure => {
+  const provider = fakeProvider(), client = new ProtocolClient({ rpc: provider, deployment });
+  provider.getBlocksById = vi.fn(async ([blockId]) => {
+    if (failure === "fetch failure") throw new Error("receipt lookup timed out");
+    const transaction = provider.sent[0]!.transaction;
+    const receipt = fakeReceipt(transaction, {
+      ...(failure === "wrong transaction" && { id: "different" }),
+      ...(failure === "rpc error" && { rpc_error: "lookup failed" }),
+      ...(failure === "empty rpc error" && { rpc_error: "" }),
+      ...(failure === "invalid outcome" && { reverted: "false" as never }),
+    });
+    return { block_items: [{ block_id: failure === "missing block" ? "other" : blockId, receipt: { transaction_receipts: failure === "missing receipt" ? [] : [receipt] } }] } as never;
+  });
+  const error = await client.submit({ operations: [await reactOp(client)], signer: user, sponsor: null, waitForReceipt: true }).catch(error => error);
+  expect(error).toBeInstanceOf(TransactionOutcomeUnknownError);
+  expect(error.transaction.id).toBe(provider.sent[0]!.transaction.id);
+  expect(provider.sent).toHaveLength(1);
 });
 
 interface FakeSponsorOptions {

@@ -11,6 +11,8 @@ export interface Toast {
   message?: string;
   /** Technical details shown only inside an expander (transaction id, payer, ...). */
   details?: string[];
+  /** Public identifier used to reconcile a pending notice after a status check. */
+  transactionId?: string;
   createdAt: number;
   /** Sticky toasts stay until dismissed. */
   sticky?: boolean;

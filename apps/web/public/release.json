@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "2026-12-03-feed-responsiveness-0.8.3",
+  "release": "2026-12-03-responsive-actions-0.8.4",
   "messagingDelivery": 1,
   "textLinks": 1,
   "hashtags": 1,
@@ -124,5 +124,10 @@
   "pollLoading": 2,
   "prioritizedRpcReads": 1,
   "hostedPhotoDirectRead": 1,
-  "batchedFeedLayout": 1
+  "batchedFeedLayout": 1,
+  "responsivePostActions": 1,
+  "stableRegistrationForm": 1,
+  "profileRedirectHandoff": 1,
+  "transactionProgress": 2,
+  "transactionReadPriority": 1
 }

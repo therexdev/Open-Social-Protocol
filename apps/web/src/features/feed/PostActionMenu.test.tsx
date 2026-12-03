@@ -5,14 +5,16 @@ import { useSwipeTabs } from "../../components/useSwipeTabs";
 import { useSettings } from "../../stores/settings";
 import { PostActionMenu, type PostAction } from "./PostActionMenu";
 let root: Root, box: HTMLDivElement;
-const run = vi.fn(), open = vi.fn(), swipe = vi.fn();
+const run = vi.fn(), open = vi.fn(), swipe = vi.fn(), control = vi.fn();
 const actions: PostAction[] = [
   { id: "appreciate", label: "Appreciate", icon: "heart", run: () => run("appreciate") }, { id: "reply", label: "Reply", icon: "message", run: () => run("reply") },
   { id: "share", label: "Share", icon: "share", run: () => run("share") }, { id: "kai", label: "Ask KAI", icon: "kai", run: () => run("kai") },
 ];
-function View() {
+function View({ controls = false }: { controls?: boolean }) {
   const host = useRef<HTMLElement>(null);
-  return <section {...useSwipeTabs(swipe)}><article ref={host} tabIndex={0} onClick={open}><p>Post body</p><a href="#author">Author</a><PostActionMenu host={host} actions={actions}/></article></section>;
+  return <section {...useSwipeTabs(swipe)}><article ref={host} tabIndex={0} onClick={open}><p>Post body</p><a href="#author">Author</a>
+    {controls && ["love", "comments"].map(name => <button key={name} data-control={name} onClick={event => { event.stopPropagation(); control(name); }}>{name}</button>)}
+    <PostActionMenu host={host} actions={actions}/></article></section>;
 }
 beforeEach(async () => { useSettings.setState({ postActionHand: "right" }); vi.clearAllMocks(); box = document.createElement("div"); document.body.append(box); root = createRoot(box); await act(async () => root.render(<View/>)); });
 afterEach(async () => { await act(async () => root.unmount()); box.remove(); vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -128,4 +130,32 @@ it("does not select a bubble animating past the finger until the reader delibera
   vi.spyOn(button,"getBoundingClientRect").mockReturnValue({x:215,y:265,left:215,top:265,right:285,bottom:335,width:70,height:70,toJSON:()=>({})});
   await act(async()=>{touch("touchmove",252,302);touch("touchend",252,302);});
   expect(run).not.toHaveBeenCalled();expect(document.querySelector('[role="menu"]')).not.toBeNull();
+});
+
+it.each(["love", "comments"])("does not swallow the first %s tap after scrolling cancels a body gesture", async name => {
+  await act(async () => root.render(<View controls/>));
+  const button = box.querySelector<HTMLButtonElement>(`[data-control="${name}"]`)!;
+  await act(async () => {
+    pointer("pointerdown", 160, 240, box.querySelector("p")!);
+    pointer("pointermove", 160, 300); pointer("pointerup", 160, 300);
+    pointer("pointerdown", 180, 350, button); pointer("pointerup", 180, 350, button); button.click();
+  });
+  expect(control).toHaveBeenCalledExactlyOnceWith(name); expect(open).not.toHaveBeenCalled();
+});
+
+it("keeps controls keyboard-accessible after a cancelled touch with no generated click", async () => {
+  await act(async () => root.render(<View controls/>));
+  await act(async () => { touch("touchstart", 200, 300); touch("touchmove", 200, 350); touch("touchcancel", 200, 350); });
+  await act(async () => box.querySelector<HTMLButtonElement>('[data-control="comments"]')!.click());
+  expect(control).toHaveBeenCalledExactlyOnceWith("comments");
+});
+
+it("dismisses a held menu and activates a tapped comment control in the same press", async () => {
+  vi.useFakeTimers(); await act(async () => root.render(<View controls/>));
+  await act(async () => { pointer("pointerdown", 160, 240); vi.advanceTimersByTime(450); pointer("pointerup", 160, 240); });
+  expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  const button = box.querySelector<HTMLButtonElement>('[data-control="comments"]')!;
+  await act(async () => { pointer("pointerdown", 180, 350, button); button.focus(); pointer("pointerup", 180, 350, button); button.click(); });
+  expect(control).toHaveBeenCalledExactlyOnceWith("comments");
+  expect(document.querySelector('[role="menu"]')).toBeNull(); expect(open).not.toHaveBeenCalled();
 });

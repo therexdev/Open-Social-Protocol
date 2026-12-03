@@ -1,11 +1,12 @@
 import { markdownText } from "../../util/markdownText";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { hydrateContent, type ContentLoader, type PollDefinition, type PollView } from "@osp/sdk";
+import { hydrateContent, type ContentLoader, type PollDefinition, type PollView, type TransactionJson } from "@osp/sdk";
 import type { PostView } from "../../api/indexer";
 import { useServices } from "../../api/services";
 import { Button, Notice } from "../../components/ui";
 import { useCanAct, useSubmitContext } from "../session";
 import { submitAction } from "../../tx/submit";
+import { checkActionConfirmation, unknownActionTransaction } from "../../tx/confirmation";
 import { bytesOf } from "../../util/bytes";
 import { errorMessage } from "../../util/format";
 import { PostMarkdown } from "../../components/PostMarkdown";
@@ -47,20 +48,41 @@ export function PollCard({ post, onChanged }: { post: PostView; onChanged?: () =
   const view = opened?.scope === scope ? opened.view : undefined;
   const [selected, setSelected] = useState<number>();
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
+  const submitting = useRef<object | undefined>(undefined);
+  type AnswerOutcome = { scope: object; option: number; status: "confirmed" | "pending"; transaction?: TransactionJson };
+  const [outcome, setOutcome] = useState<AnswerOutcome>();
+  const outcomeRef = useRef<AnswerOutcome | undefined>(undefined);
+  const rememberOutcome = (value: AnswerOutcome | undefined) => { outcomeRef.current = value; setOutcome(value); };
+  const [feedback, setFeedback] = useState<{ kind: "info" | "success"; message: string }>();
+  const [checking, setChecking] = useState(false);
+  const checkingRef = useRef<object | undefined>(undefined);
+  const refreshPoll = useRef<(() => Promise<void>) | undefined>(undefined);
   const [clock, setClock] = useState(Date.now());
   useEffect(() => {
     let active = true, reading = false;
     currentScope.current = scope;
-    setSelected(undefined); setError(undefined); setBusy(false);
+    setSelected(undefined); setError(undefined); setBusy(false); setFeedback(undefined); setChecking(false);
+    submitting.current = undefined; checkingRef.current = undefined; rememberOutcome(undefined);
     const read = async () => {
       if (!protocol || reading) return;
       reading = true;
       try {
         const current = await protocol.reads.publications.get_poll({ post_id: bytesOf(post.postId), ...(viewer && { viewer }) });
-        if (active) { setOpened({ scope, view: current }); setClock(Date.now()); setError(undefined); }
-      } catch (e) { if (active) setError(errorMessage(e)); }
+        if (active) {
+          setOpened({ scope, view: current }); setClock(Date.now()); setError(undefined);
+          const saved = outcomeRef.current;
+          if (saved?.scope === scope && saved.status === "confirmed" && current?.ballot?.option === saved.option) rememberOutcome(undefined);
+        }
+      } catch (e) {
+        if (active) {
+          if (outcomeRef.current?.scope === scope && outcomeRef.current.status === "confirmed")
+            setFeedback({ kind: "success", message: "Answer confirmed. Updated totals will appear when the connection recovers." });
+          else setError(errorMessage(e));
+        }
+      }
       finally { reading = false; }
     };
+    refreshPoll.current = read;
     const refresh = () => { if (!document.hidden) void read(); };
     void read();
     const timer = setInterval(refresh, 15000);
@@ -68,6 +90,7 @@ export function PollCard({ post, onChanged }: { post: PostView; onChanged?: () =
     return () => {
       active = false; clearInterval(timer); document.removeEventListener("visibilitychange", refresh);
       if (currentScope.current === scope) currentScope.current = undefined;
+      if (refreshPoll.current === read) refreshPoll.current = undefined;
     };
   }, [scope]);
   const record = view?.value ?? post.poll;
@@ -96,32 +119,70 @@ export function PollCard({ post, onChanged }: { post: PostView; onChanged?: () =
   </section>;
   const poll = { ...record, definition: wording.definition };
   const closed = Math.max(clock, Number(view?.now ?? 0)) >= Number(poll.definition.closes_at);
-  const current = selected ?? view?.ballot?.option;
+  const saved = outcome?.scope === scope ? outcome : undefined;
+  const previousAnswer = saved?.status === "confirmed" ? saved.option : view?.ballot?.option;
+  const current = selected ?? previousAnswer;
+  const pending = saved?.status === "pending";
+  const notifyChanged = () => { try { void Promise.resolve(onChanged?.()).catch(() => {}); } catch { /* confirmation remains authoritative */ } };
   const answer = async () => {
-    if (!submit || !can.ok || busy || !view?.value || current === undefined || closed) return;
-    setBusy(true); setError(undefined);
+    if (!submit || !can.ok || busy || pending || submitting.current === scope || !view?.value || current === undefined || current === previousAnswer || closed) return;
+    submitting.current = scope;
+    setBusy(true); setError(undefined); setFeedback({ kind: "info", message: "Preparing your answer…" });
     try {
       const op = await submit.client.ops.publications.answer_poll({ actor: submit.signer.getAddress(), post_id: bytesOf(post.postId), option: current });
       if (currentScope.current !== scope) return;
-      await submitAction(submit, [op], { label: "Recording your poll answer", success: "Answer recorded." });
+      await submitAction(submit, [op], { label: "Recording your poll answer", success: "Answer recorded.", onProgress: progress => {
+        if (currentScope.current === scope) setFeedback({ kind: progress.stage === "confirmed" ? "success" : "info", message: progress.message });
+      } });
       if (currentScope.current !== scope) return;
-      const updated = await submit.client.reads.publications.get_poll({ post_id: bytesOf(post.postId), viewer: submit.signer.getAddress() });
+      rememberOutcome({ scope, option: current, status: "confirmed" });
+      setSelected(undefined); setFeedback({ kind: "success", message: "Your answer is confirmed." });
+      // A failed or stale totals read must not turn a confirmed vote into a failure
+      // or offer the same vote again. Keep the confirmed choice until it is observed.
+      void refreshPoll.current?.(); notifyChanged();
+    } catch (e) {
+      if (currentScope.current === scope) {
+        const transaction = unknownActionTransaction(e);
+        if (transaction) {
+          rememberOutcome({ scope, option: current, status: "pending", transaction });
+          setFeedback({ kind: "info", message: "Your answer was sent. Confirmation is still pending; check its status before voting again." });
+        } else { setFeedback(undefined); setError(errorMessage(e)); }
+      }
+    } finally {
+      if (submitting.current === scope) submitting.current = undefined;
+      if (currentScope.current === scope) setBusy(false);
+    }
+  };
+  const check = async () => {
+    if (!submit || !saved?.transaction || checkingRef.current === scope) return;
+    checkingRef.current = scope; setChecking(true); setError(undefined);
+    try {
+      const status = await checkActionConfirmation(submit, saved.transaction);
       if (currentScope.current !== scope) return;
-      setOpened({ scope, view: updated });
-      setSelected(undefined); onChanged?.();
-    } catch (e) { if (currentScope.current === scope) setError(errorMessage(e)); }
-    finally { if (currentScope.current === scope) setBusy(false); }
+      if (status === "confirmed") {
+        rememberOutcome({ scope, option: saved.option, status: "confirmed" }); setSelected(undefined);
+        setFeedback({ kind: "success", message: "Your answer is confirmed." }); void refreshPoll.current?.(); notifyChanged();
+      } else if (status === "reverted") {
+        rememberOutcome(undefined); setFeedback(undefined); setError("The network rejected this answer. You can review your choice and try again.");
+      } else setFeedback({ kind: "info", message: "Confirmation is still pending. Your answer has not been sent again." });
+    } catch { if (currentScope.current === scope) setFeedback({ kind: "info", message: "Could not check confirmation yet. Your answer has not been sent again." }); }
+    finally {
+      if (checkingRef.current === scope) checkingRef.current = undefined;
+      if (currentScope.current === scope) setChecking(false);
+    }
   };
   return <section className="poll-card" aria-label="Poll">
     <div className="poll-question"><PostMarkdown text={poll.definition.question}/></div>
-    <fieldset disabled={busy || closed || !can.ok || !view?.value}><legend>Choose one answer</legend>
+    <fieldset disabled={busy || pending || closed || !can.ok}><legend>Choose one answer</legend>
       {poll.definition.options.map((option, i) => {
         const count = poll.counts[i] ?? 0, percent = poll.participants ? Math.round(count * 100 / poll.participants) : 0;
-        return <label className="poll-option" key={i}><span className="poll-option-label"><input type="radio" name={`poll-${post.postId}`} checked={current === i} onChange={() => setSelected(i)}/><span className="poll-option-text"><PostMarkdown text={option} inline/></span><span>{percent}% · {count}</span></span><progress value={count} max={Math.max(1, poll.participants)} aria-label={`${markdownText(option)}: ${count} answers`}/></label>;
+        return <label className="poll-option" key={i}><span className="poll-option-label"><input type="radio" name={`poll-${post.postId}`} checked={current === i} onChange={() => { setSelected(i); setFeedback(undefined); }}/><span className="poll-option-text"><PostMarkdown text={option} inline/></span><span>{percent}% · {count}</span></span><progress value={count} max={Math.max(1, poll.participants)} aria-label={`${markdownText(option)}: ${count} answers`}/></label>;
       })}
     </fieldset>
     <p className="hint">{closed ? "Closed" : "Closes"} <time dateTime={new Date(Number(poll.definition.closes_at)).toISOString()}>{new Date(Number(poll.definition.closes_at)).toLocaleString()}</time></p>
-    {!closed && <Button variant="primary" busy={busy} disabled={!can.ok || !view?.value || current === undefined || current === view?.ballot?.option} onClick={() => void answer()}>{view?.ballot ? "Change answer" : "Submit answer"}</Button>}
+    {!closed && <Button variant="primary" busy={busy} disabled={!can.ok || pending || !view?.value || current === undefined || current === previousAnswer} onClick={() => void answer()}>{busy ? "Saving answer…" : pending ? "Confirmation pending" : !view?.value ? "Checking poll…" : previousAnswer !== undefined ? "Change answer" : "Submit answer"}</Button>}
+    {pending && <Button variant="ghost" busy={checking} onClick={() => void check()}>{checking ? "Checking confirmation…" : "Check status"}</Button>}
+    {feedback && <Notice kind={feedback.kind}>{feedback.message}</Notice>}
     {!can.ok && <p className="hint">{can.reason}</p>}
     {error && <Notice kind="error">{error}</Notice>}
   </section>;

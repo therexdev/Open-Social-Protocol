@@ -225,3 +225,26 @@ it("ages a waiting background read ahead of new critical work after three second
   releases.slice(1).forEach(release => release());
   await vi.runAllTimersAsync(); await Promise.all(calls);
 });
+
+it("starts transaction preparation ahead of queued feed reads without bypassing active reads or pacing", async () => {
+  vi.useFakeTimers(); vi.setSystemTime(0);
+  const starts: Array<{ method: string; at: number }> = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { method } = JSON.parse(init.body as string);
+    starts.push({ method, at: Date.now() });
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    return reply({ ok: true });
+  }));
+  const provider = new BrowserRpcProvider(["https://action-before-feed.test"], undefined, {
+    readPriority: method => method === "chain.get_account_nonce" ? 2 : 1,
+  });
+  const calls = Array.from({ length: 8 }, (_, id) => provider.call("chain.read_contract", { id }));
+  await vi.advanceTimersByTimeAsync(850);
+  calls.push(provider.call("chain.get_account_nonce", { account: "actor" }));
+  await vi.runAllTimersAsync(); await Promise.all(calls);
+  expect(starts.slice(0, 4).map(start => start.method)).toEqual([
+    "chain.read_contract", "chain.read_contract", "chain.read_contract", "chain.get_account_nonce",
+  ]);
+  expect(starts[3]!.at).toBe(1200);
+  starts.slice(1).forEach((start, i) => expect(start.at - starts[i]!.at).toBeGreaterThanOrEqual(400));
+});

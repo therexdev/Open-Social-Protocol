@@ -8,6 +8,7 @@ export type Registration = "unknown" | "checking" | "registered" | "unregistered
 interface AccountState {
   account?: string;
   registration: Registration;
+  checking: boolean;
   record?: IdentityRecord;
   checkedAt?: number;
   check(services: Services, account: string, force?: boolean): Promise<Registration>;
@@ -15,13 +16,24 @@ interface AccountState {
   reset(): void;
 }
 
+let checkVersion = 0;
+let checkingServices: Services | undefined;
+
 export const useAccount = create<AccountState>()((set, get) => ({
   registration: "unknown",
+  checking: false,
   async check(services, account, force = false) {
     const state = get();
     if (!force && state.account === account && state.registration === "registered") return state.registration;
-    if (state.account === account && state.registration === "checking") return state.registration;
-    set({ account, registration: "checking" });
+    if (state.account === account && state.checking && checkingServices === services) return state.registration;
+    const version = ++checkVersion;
+    checkingServices = services;
+    // A periodic/focus retry must not replace an open registration form with a
+    // spinner and discard its name/handle. Only initial or changed-network checks
+    // replace the last settled state.
+    const retain = !force && state.account === account && state.registration !== "unknown" && state.registration !== "checking";
+    set({ account, checking: true, registration: retain ? state.registration : "checking",
+      ...(!retain && { record: undefined, checkedAt: undefined }) });
     let result: Registration = "unavailable";
     let record: IdentityRecord | undefined;
     if (services.protocol) {
@@ -41,14 +53,17 @@ export const useAccount = create<AccountState>()((set, get) => ({
         // keep unavailable
       }
     }
-    if (get().account !== account) return get().registration;
-    set({ registration: result, record, checkedAt: Date.now() });
+    if (version !== checkVersion || get().account !== account) return get().registration;
+    set({ registration: result, checking: false, record, checkedAt: Date.now() });
     return result;
   },
   markRegistered(account, record) {
-    set({ account, registration: "registered", record, checkedAt: Date.now() });
+    checkVersion++;
+    set({ account, registration: "registered", checking: false, record, checkedAt: Date.now() });
   },
   reset() {
-    set({ account: undefined, registration: "unknown", record: undefined, checkedAt: undefined });
+    checkVersion++;
+    checkingServices = undefined;
+    set({ account: undefined, registration: "unknown", checking: false, record: undefined, checkedAt: undefined });
   },
 }));

@@ -1,8 +1,10 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { PostView } from "../../api/indexer";
 import { useSession } from "../session";
 import { KaiProvider } from "../kai/useKai";
+import { Button, Spinner } from "../../components/ui";
 
 const ConversationSheet = lazy(() => import("../post/ConversationSheet"));
 export interface ConversationTarget { post: PostView; onChanged?: () => void }
@@ -16,6 +18,26 @@ interface Experience {
 }
 const Context = createContext<Experience | undefined>(undefined);
 export const usePostExperience = () => useContext(Context);
+
+/** A cold comments chunk must still acknowledge the first tap immediately. */
+function ConversationLoading({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current, previous = document.activeElement as HTMLElement | null;
+    const overflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    if (element?.showModal) element.showModal(); else element?.setAttribute("open", "");
+    return () => {
+      element?.close?.(); document.documentElement.style.overflow = overflow;
+      previous?.focus?.({ preventScroll: true });
+    };
+  }, []);
+  return createPortal(<dialog ref={dialog} className="conversation-sheet" aria-label="Opening conversation" data-no-swipe
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <header className="conversation-heading"><h2>Conversation</h2><Button variant="ghost" onClick={onClose}>Cancel</Button></header>
+    <Spinner label="Opening comments"/>
+  </dialog>, document.body);
+}
 
 /** One contextual assistant and one discussion at a time, sharing the account's existing KAI session. */
 export function PostExperienceProvider({ children }: { children: ReactNode }) {
@@ -51,7 +73,7 @@ export function PostExperienceProvider({ children }: { children: ReactNode }) {
   return <Context.Provider value={value}>
     <KaiProvider enabled={!!assistantId || pathname === "/kai" || pathname === "/account"}>
       {children}
-      {conversation && <Suspense fallback={null}><ConversationSheet key={conversation.post.postId} target={conversation} onClose={() => navigate(-1)}/></Suspense>}
+      {conversation && <Suspense fallback={<ConversationLoading onClose={() => navigate(-1)}/>}><ConversationSheet key={conversation.post.postId} target={conversation} onClose={() => navigate(-1)}/></Suspense>}
     </KaiProvider>
   </Context.Provider>;
 }

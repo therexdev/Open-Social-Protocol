@@ -4,7 +4,7 @@
  */
 import { sha256 } from "@noble/hashes/sha2.js";
 import { Signer, Transaction } from "koilib";
-import type { CallContractOperationJson, ProviderInterface, TransactionJson, TransactionReceipt } from "koilib";
+import type { BlockReceipt, CallContractOperationJson, ProviderInterface, TransactionJson, TransactionReceipt } from "koilib";
 import { concat, toBase64url, u32be, utf8 } from "../encoding.js";
 import type { Deployment } from "../client/deployments.js";
 import type { Rng } from "../crypto/keys.js";
@@ -88,6 +88,7 @@ export function fakeReceipt(tx: TransactionJson, extra: Partial<TransactionRecei
 
 export function fakeProvider(options: FakeProviderOptions = {}): FakeProvider {
   const nonces = { ...(options.nonces ?? {}) };
+  const broadcastReceipts = new Map<string, TransactionReceipt>();
   const notImplemented = (name: string) => () => Promise.reject(new Error(`fake provider: ${name} not implemented`));
   const provider: FakeProvider = {
     sent: [],
@@ -106,7 +107,12 @@ export function fakeProvider(options: FakeProviderOptions = {}): FakeProvider {
       return options.rc?.[account] ?? "500000000";
     },
     getTransactionsById: notImplemented("getTransactionsById") as ProviderInterface["getTransactionsById"],
-    getBlocksById: notImplemented("getBlocksById") as ProviderInterface["getBlocksById"],
+    getBlocksById: async (ids: string[]) => ({
+      block_items: ids.flatMap(blockId => {
+        const receipt = broadcastReceipts.get(blockId);
+        return receipt ? [{ block_id: blockId, block_height: "101", block: {}, receipt: { transaction_receipts: [receipt] } as BlockReceipt }] : [];
+      }),
+    }),
     getHeadInfo: notImplemented("getHeadInfo") as ProviderInterface["getHeadInfo"],
     getChainId: async () => options.chainId ?? HARBINGER_CHAIN_ID,
     getBlocks: notImplemented("getBlocks") as ProviderInterface["getBlocks"],
@@ -115,6 +121,7 @@ export function fakeProvider(options: FakeProviderOptions = {}): FakeProvider {
     sendTransaction: async (transaction, broadcast = true) => {
       provider.sent.push({ transaction, broadcast });
       const receipt = fakeReceipt(transaction, options.onSend?.(transaction, broadcast));
+      if (broadcast && transaction.id) broadcastReceipts.set(`block-for-${transaction.id}`, receipt);
       const withWait = { ...transaction, wait: async () => ({ blockId: `block-for-${transaction.id}`, blockNumber: 101 }) };
       return { receipt, transaction: withWait };
     },

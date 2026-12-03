@@ -47,7 +47,7 @@ function drain(gate: Gate): void {
 
 function schedule<T>(gate: Gate, read: boolean, priority: number, run: () => Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    gate.queue.push({ read, priority: Number.isFinite(priority) ? Math.max(-1, Math.min(1, priority)) : 0, enqueuedAt: Date.now(), start: () => {
+    gate.queue.push({ read, priority: Number.isFinite(priority) ? Math.max(-1, Math.min(2, priority)) : 0, enqueuedAt: Date.now(), start: () => {
       if (read) gate.activeReads++; else gate.writing = true;
       void Promise.resolve().then(run).then(resolve, reject).finally(() => {
         if (read) gate.activeReads--; else gate.writing = false;

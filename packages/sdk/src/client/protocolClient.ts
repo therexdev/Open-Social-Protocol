@@ -45,16 +45,26 @@ export interface SimulateResult {
   reverted: boolean;
 }
 
+/** Acceptance metadata only; block inclusion is reported by SubmitResult.block. */
+export interface BroadcastProgress {
+  readonly transaction: Readonly<Pick<TransactionJson, "id">>;
+  readonly sponsored: boolean;
+  readonly sponsor?: string;
+}
+
 export interface SubmitOptions {
   /** Persist a recovery record after signing and before any broadcast. Failure aborts submission. */
   beforeBroadcast?: (transaction: TransactionJson) => Promise<void>;
+  /** Reports an accepted, nonreverted receipt before waiting for block inclusion.
+   * This observer is not awaited; failures never change or retry a submitted action. */
+  onBroadcast?: (progress: BroadcastProgress) => void | Promise<void>;
   operations: OperationJson[];
   signer: SignerInterface;
   /** Sponsor(s) to try; `null` forces self-pay; undefined uses the client default. */
   sponsor?: SponsorPool | SponsorClient | null;
   /** Fall back to self-pay when every sponsor refuses (default true). */
   selfPayFallback?: boolean;
-  /** Wait for block inclusion and report the block (default false). */
+  /** Wait for block inclusion, verify its receipt and report the block (default false). */
   waitForReceipt?: boolean;
   /** Timeout for block inclusion (ms), default 120000. Does not resubmit on timeout. */
   waitTimeoutMs?: number;
@@ -376,7 +386,19 @@ export class ProtocolClient {
       ...(sponsorAddress !== undefined && { sponsor: sponsorAddress }),
       refusals: attempt.refusals,
     };
-    if (options.waitForReceipt && transaction.id) {
+    if (options.onBroadcast) {
+      // Do not expose the mutable signed transaction or let an observer turn an
+      // accepted broadcast into a failed action that the caller might retry.
+      const progress: BroadcastProgress = Object.freeze({
+        transaction: Object.freeze({ ...(transaction.id && { id: transaction.id }) }),
+        sponsored,
+        ...(sponsorAddress !== undefined && { sponsor: sponsorAddress }),
+      });
+      try { void Promise.resolve(options.onBroadcast(progress)).catch(() => {}); }
+      catch { /* UI progress is independent of the transaction's outcome. */ }
+    }
+    if (options.waitForReceipt) {
+      if (!transaction.id) throw new TransactionOutcomeUnknownError(transaction, { ...receipt, rpc_error: "The submitted transaction has no ID to confirm." });
       // A healthy Harbinger inclusion can exceed koilib's 15-second default.
       const timeout = options.waitTimeoutMs ?? 120_000;
       const waitFn = (transaction as { wait?: (type?: "byBlock" | "byTransactionId", timeout?: number) => Promise<{ blockId: string; blockNumber?: number }> }).wait;
@@ -386,7 +408,23 @@ export class ProtocolClient {
           : waitFn
           ? await waitFn("byTransactionId", timeout)
           : await this.provider.wait(transaction.id, "byTransactionId", timeout);
+        const blockId = result.block?.blockId;
+        if (!blockId) throw new Error("Confirmation did not identify an included block.");
+        const blocks = await this.provider.getBlocksById([blockId], { returnBlock: false, returnReceipt: true });
+        const includedReceipt = blocks.block_items
+          ?.find(block => block.block_id === blockId)
+          ?.receipt?.transaction_receipts?.find(value => value.id === transaction.id);
+        if (!includedReceipt) throw new Error("The included transaction receipt is not available yet.");
+        assertReceiptKnown(transaction, includedReceipt);
+        if (includedReceipt.reverted !== undefined && typeof includedReceipt.reverted !== "boolean")
+          throw new Error("The included transaction receipt has an invalid outcome.");
+        assertNotReverted(transaction, includedReceipt);
+        // Broadcast acceptance can differ from execution in the canonical block.
+        result.receipt = includedReceipt;
+        result.events = decodeReceiptEvents(includedReceipt, this.deployment);
+        result.rcUsed = includedReceipt.rc_used ?? "0";
       } catch (error) {
+        if (error instanceof TransactionRevertedError || error instanceof TransactionOutcomeUnknownError) throw error;
         // Submission already succeeded. A confirmation timeout is not a rejection.
         throw new TransactionOutcomeUnknownError(transaction, { ...receipt, rpc_error: error instanceof Error ? error.message : String(error) });
       }

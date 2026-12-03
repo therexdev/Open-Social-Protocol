@@ -1,20 +1,21 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { ProfilePage } from "./ProfilePage";
 const self = "1EiR6tc8jtVK6boR5w1chjq17XEXXHiNk4";
 const peer = "1WhPkYjyS1ChEKmbxNAyFUHLuRVQCjNMF";
-const mocks = vi.hoisted(() => ({ blocked: [] as string[] }));
+const mocks = vi.hoisted(() => ({ blocked: [] as string[], editable: false }));
 vi.mock("../../api/services", () => ({ useServices: () => ({ indexer: { configured: true } }) }));
 vi.mock("../../vault/context", () => ({ useVault: (selector: any) => selector({ account: "1EiR6tc8jtVK6boR5w1chjq17XEXXHiNk4", status: "unlocked" }) }));
 vi.mock("../music/MusicSection", () => ({ MusicSection: ({ owner }: { owner: string }) => <div data-music-owner={owner}>Profile music</div> }));
 vi.mock("../session", () => ({ useCanAct: () => ({ ok: true }), useSubmitContext: () => undefined }));
-vi.mock("./useProfileName", () => ({ useProfileInfo: () => ({ displayName: "Jim", registered: true }) }));
+vi.mock("./useProfileName", () => ({ useProfileInfo: () => ({ displayName: "Jim", registered: true, ...(mocks.editable && { view: { counts: {} }, document: { handle: "ogrex" } }) }) }));
+vi.mock("./ProfileEditor", () => ({ ProfileEditor: ({ onDone }: { onDone: (handle: string) => void }) => <button onClick={() => onDone("ogrex")}>Finish edit</button> }));
 vi.mock("../feed/FeedPage", () => ({ usePagedPosts: () => ({ items: [], loading: false }) }));
 vi.mock("../friends/RelationshipActions", () => ({ RelationshipActions: () => null, useGraph: () => ({ graph: { blocked: mocks.blocked }, refresh: vi.fn() }) }));
 let root: Root, box: HTMLDivElement;
-afterEach(async () => { await act(async () => root?.unmount()); box?.remove(); mocks.blocked = []; vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root?.unmount()); box?.remove(); mocks.blocked = []; mocks.editable = false; vi.unstubAllGlobals(); });
 async function mount(account: string) {
   box = document.createElement("div"); root = createRoot(box);
   await act(async () => root.render(<MemoryRouter initialEntries={[`/u/${account}`]}><Routes><Route path="/u/:account" element={<ProfilePage />} /></Routes></MemoryRouter>));
@@ -47,4 +48,17 @@ it("uses the requested mobile order and keeps the existing desktop order", async
   expect(labels()).toEqual(["Posts", "Groups", "About", "Photos", "Music", "Videos"]);
   query.matches = false; await act(async () => changed());
   expect(labels()).toEqual(["Posts", "Photos", "Music", "Videos", "Groups", "About"]);
+});
+it("keeps the current handle route and selected tab when an edit finishes without changing the handle", async () => {
+  function Location() { const location = useLocation(); return <output>{location.key}:{location.pathname}{location.search}{location.hash}</output>; }
+  mocks.editable = true;
+  box = document.createElement("div"); root = createRoot(box);
+  await act(async () => root.render(<MemoryRouter initialEntries={["/@ogrex?tab=music#track"]}>
+    <ProfilePage resolvedAccount={self} resolvedHandle="ogrex"/><Location/>
+  </MemoryRouter>));
+  const before = box.querySelector("output")!.textContent;
+  await act(async () => [...box.querySelectorAll("button")].find(button => button.textContent === "Edit profile")!.click());
+  await act(async () => [...box.querySelectorAll("button")].find(button => button.textContent === "Finish edit")!.click());
+  expect(box.querySelector("output")!.textContent).toBe(before);
+  expect(box.querySelector("[data-music-owner]")?.getAttribute("data-music-owner")).toBe(self);
 });

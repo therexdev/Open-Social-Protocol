@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
-import { ProtocolClient } from "@osp/sdk";
+import { NICKNAMES_CHAIN_ID, ProtocolClient } from "@osp/sdk";
 import { BROWSER_PLUGIN } from "./features/plugin/pluginRelease";
 import { App, type AppProps } from "./App";
 import { IndexerClient } from "./api/indexer";
@@ -204,6 +204,35 @@ describe("App", () => {
     await submitUnlock(container, "correct horse battery");
     expect(container.textContent).toContain("Register on the network");
     expect(vault.getState().account).toBe(identity.account);
+  });
+
+  it("keeps typed display name and handle mounted while background registration checks retry", async () => {
+    const vault = createVaultStore({ storage: memoryStorage(), kdf, passkey: unsupportedPasskey });
+    await vault.getState().init();
+    await vault.getState().create("correct horse battery");
+    const protocol = new ProtocolClient({ rpc: fakeProvider(), deployment: { ...fixtureDeployment("mainnet"), chainId: NICKNAMES_CHAIN_ID } });
+    const read = vi.spyOn(protocol.reads.identity, "get_identity").mockResolvedValue(undefined);
+    const { container } = await render("/welcome", vault, resolved => ({ ...deployedServices([])!(resolved), protocol }));
+    // Avoid selector escaping dependencies in jsdom's synthetic React field IDs.
+    const fields = [...container.querySelectorAll<HTMLInputElement>("form input")];
+    const name = fields[0]!, handle = fields[1]!;
+    expect(name.disabled).toBe(false); expect(handle.disabled).toBe(false);
+    await act(async () => {
+      for (const [input, value] of [[name, "A name still being edited"], [handle, "unhurried-handle"]] as const) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    });
+    let fail!: (reason: Error) => void;
+    read.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(useAccount.getState()).toMatchObject({ registration: "unregistered", checking: true });
+    expect(container.querySelector("form input")).toBe(name);
+    expect(name.value).toBe("A name still being edited"); expect(handle.value).toBe("unhurried-handle");
+    await act(async () => { fail(Error("Temporary RPC timeout")); });
+    expect(container.querySelector("form input")).toBe(name);
+    expect(name.value).toBe("A name still being edited"); expect(handle.value).toBe("unhurried-handle");
+    expect(container.textContent).not.toContain("Checking account registration");
   });
 
   it("does not loop back to onboarding after unlocking", () => {

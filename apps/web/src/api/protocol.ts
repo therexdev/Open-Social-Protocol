@@ -20,6 +20,12 @@ export interface CreateProtocolOptions {
  * and unknown requests keep normal FIFO priority.
  */
 export function protocolReadPriority(deployment: Deployment): RpcReadPriority {
+  // Preparing and confirming an explicit action must not sit behind feed reads.
+  // These methods remain read-only and use the same pacing/cooldown safeguards.
+  const actionReads = new Set([
+    "chain.get_account_nonce", "chain.get_account_rc", "chain.get_head_info",
+    "transaction_store.get_transactions_by_id", "block_store.get_blocks_by_id", "block_store.get_blocks_by_height",
+  ]);
   const priorities = new Map<string, number>();
   for (const [contract, methods, priority] of [
     ["publications", ["get_post", "get_photo", "get_collection"], 1],
@@ -32,6 +38,7 @@ export function protocolReadPriority(deployment: Deployment): RpcReadPriority {
     }
   }
   return (method, params) => {
+    if (actionReads.has(method)) return 2;
     if (method !== "chain.read_contract" || !params || typeof params !== "object") return 0;
     const { contract_id, entry_point } = params as Record<string, unknown>;
     if (typeof contract_id !== "string" || typeof entry_point !== "number") return 0;

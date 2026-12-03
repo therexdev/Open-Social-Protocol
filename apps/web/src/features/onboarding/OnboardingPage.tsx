@@ -1,5 +1,5 @@
 /** Primary journey step 1-2: create or import an account, protect it, register on chain. */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { normalizeHandle, prepareHandle } from "@osp/sdk";
 import { HandleField } from "../profile/HandleField";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -27,9 +27,15 @@ export function RegisterStep({ onDone }: { onDone: () => void }) {
   const [handle, setHandle] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const active = useRef(true), submitting = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
   const register = async () => {
-    if (!session || !protocol || busy) return;
+    if (!session || !protocol || submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError(undefined);
     try {
@@ -47,12 +53,16 @@ export function RegisterStep({ onDone }: { onDone: () => void }) {
         ...(profile && { profile_hash: profile.hash, profile_uri: profile.uri }),
       });
       await submitAction({ client: protocol, signer: me.signer, payment }, [...handleOps, op], { label: "Registering your account", success: "Your account is on the network", beforeSubmit: assertSession });
+      // A confirmation may arrive after this form closes or another account
+      // unlocks. Do not replace that account's registration state or navigate it.
+      if (!active.current || vault.getState().session !== session) return;
       markRegistered(me.account);
       onDone();
     } catch (e) {
-      setError(errorMessage(e));
+      if (active.current && vault.getState().session === session) setError(errorMessage(e));
     } finally {
-      setBusy(false);
+      submitting.current = false;
+      if (active.current) setBusy(false);
     }
   };
 
