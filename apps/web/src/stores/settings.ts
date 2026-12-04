@@ -7,11 +7,17 @@ import type { Deployment } from "@osp/sdk";
 import { DEPLOYMENTS, DEPLOYMENT_REGISTRY, ENV, parseList, presetRpc, type EnvDefaults } from "../config";
 import { safeLocalStorage, type StringStorage } from "../util/webStorage";
 
+import {appearanceColor,type AppearanceColor} from "../theme/palettes";
+import {SETTINGS_KEY} from "./settingsKey";
+export {SETTINGS_KEY} from "./settingsKey";
+
 export type PostActionHand = "right" | "left";
 
 export type PaymentPreference = "sponsor-then-self" | "self-only" | "sponsor-only";
 
+/** Device preferences are independent of accounts and shared group settings. */
 export interface Settings {
+  appearanceColor?: AppearanceColor;
   network: string;
   /** Empty: use the deployment / preset RPC list. */
   rpcUrls: string[];
@@ -40,10 +46,9 @@ export interface SettingsState extends Settings {
   syncFromStorage(): void;
 }
 
-export const SETTINGS_KEY = "osp.web.settings";
-
 export function defaultSettings(env: EnvDefaults = ENV): Settings {
   return {
+    appearanceColor: "green",
     network: env.network,
     rpcUrls: [],
     indexerUrl: "",
@@ -66,6 +71,7 @@ function sanitize(raw: unknown, defaults: Settings): Settings {
   const validPayment = payment === "sponsor-then-self" || payment === "self-only" || payment === "sponsor-only" ? payment : defaults.payment;
   const autoLock = typeof r.autoLockMinutes === "number" && Number.isFinite(r.autoLockMinutes) && r.autoLockMinutes >= 0 ? r.autoLockMinutes : defaults.autoLockMinutes;
   return {
+    appearanceColor: appearanceColor(r.appearanceColor),
     network: typeof r.network === "string" && r.network.length > 0 ? r.network : defaults.network,
     rpcUrls: strings(r.rpcUrls),
     indexerUrl: typeof r.indexerUrl === "string" ? r.indexerUrl : "",
@@ -107,6 +113,7 @@ export function createSettingsStore(options: SettingsStoreOptions = {}): Setting
     }
   };
   const pick = (state: SettingsState): Settings => ({
+    appearanceColor: state.appearanceColor ?? "green",
     network: state.network,
     rpcUrls: state.rpcUrls,
     indexerUrl: state.indexerUrl,

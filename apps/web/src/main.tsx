@@ -1,3 +1,5 @@
+import {startAppearance} from "./theme/appearance";
+import "./theme/appearance.css";
 import { startPwa } from "./pwa/state";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -11,6 +13,7 @@ import "./features/media/videos.css";
 
 startAutoLock(useVault);
 startSettingsSync(useSettings);
+startAppearance(useSettings);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
