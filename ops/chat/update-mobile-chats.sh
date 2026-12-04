@@ -12,7 +12,11 @@ test -s /etc/osp-chat/chat.env
 test -s /etc/osp/mainnet-indexer.env
 test -s "$osp_chat/apps/chat/dist/main.js"
 test -d "$osp_chat/node_modules"
-grep -Fq 'mobile-chats-image-editing-0.10.0' "$osp_release/apps/web/public/release.json"
+"$osp_node" --input-type=module -e '
+  import {readFileSync} from "node:fs";
+  const release=JSON.parse(readFileSync(process.argv[1],"utf8"));
+  if(release.phonePushVersion!==1||release.composedLinkPreviewsVersion!==1)throw Error("This source release does not include the notification server update.");
+' "$osp_release/apps/web/public/release.json"
 exec 9>/run/lock/osp-mainnet-update.lock
 flock -n 9 || { echo 'Another Open Social backend update is running.' >&2; exit 1; }
 curl --fail --silent --max-time 5 http://127.0.0.1:8792/healthz | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") and d.get("funding")=="shared-sponsor" and d.get("groupAdmissionSupport")==1, "Update the chat discovery service first."'
