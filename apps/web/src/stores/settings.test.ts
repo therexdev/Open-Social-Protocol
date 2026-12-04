@@ -7,6 +7,13 @@ import { fixtureDeployment } from "../testing/fixtures";
 const env = { network: "harbinger", rpcUrls: [], indexerUrl: "", sponsorUrls: [] };
 
 describe("settings store", () => {
+  it('persists the collapsed desktop sidebar and ignores malformed saved values',()=>{
+    const storage=memoryStringStorage(),store=createSettingsStore({storage,env});
+    expect(store.getState().sidebarCollapsed).toBe(false);store.getState().update({sidebarCollapsed:true});
+    expect(createSettingsStore({storage,env}).getState().sidebarCollapsed).toBe(true);
+    storage.setItem(SETTINGS_KEY,JSON.stringify({sidebarCollapsed:'false'}));expect(createSettingsStore({storage,env}).getState().sidebarCollapsed).toBe(false);
+    store.getState().reset();expect(store.getState().sidebarCollapsed).toBe(false);
+  });
   it("persists overrides to storage and restores them", () => {
     const storage = memoryStringStorage();
     const store = createSettingsStore({ storage, env });

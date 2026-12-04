@@ -1,0 +1,40 @@
+import {readFile,writeFile,mkdir,mkdtemp} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {createServer} from 'node:http';
+import {dirname,resolve,join,extname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {tmpdir} from 'node:os';
+import assert from 'node:assert/strict';
+const repo=resolve(dirname(fileURLToPath(import.meta.url)),'../../..'),out=process.env.OSP_BROWSER_OUTPUT??await mkdtemp(join(tmpdir(),'osp-sidebar-photos-'));await mkdir(out,{recursive:true});
+const require=createRequire(repo+'/package.json'),{build}=await import(require.resolve('vite')),react=(await import(require.resolve('@vitejs/plugin-react'))).default,bundle=join(out,'harness');
+await build({configFile:false,root:repo+'/apps/web',plugins:[react()],build:{target:'es2022',outDir:bundle,emptyOutDir:true,rollupOptions:{input:repo+'/apps/web/validation/sidebar-photos.html'}}});
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.wasm':'application/wasm'};
+const web=createServer(async(req,res)=>{let file=join(bundle,new URL(req.url,'http://localhost').pathname);if(!extname(file))file=join(bundle,'validation/sidebar-photos.html');try{const bytes=await readFile(file);res.writeHead(200,{'Content-Type':mime[extname(file)]??'application/octet-stream'});res.end(bytes);}catch{res.writeHead(404);res.end();}});await new Promise(r=>web.listen(3843,'127.0.0.1',r));
+const {chromium}=await import(process.env.OSP_PLAYWRIGHT_MODULE??'playwright'),runtime=process.env.OSP_CHROMIUM_MODULE?(await import(process.env.OSP_CHROMIUM_MODULE)).default:undefined;
+const browser=await chromium.launch({headless:true,...(runtime?{executablePath:await runtime.executablePath(),args:runtime.args}:{})});
+const page=await browser.newPage({viewport:{width:1440,height:950},deviceScaleFactor:2,reducedMotion:'reduce'}),errors=[],checks=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
+const url='http://127.0.0.1:3843/validation/sidebar-photos.html';
+async function check(name,work){await work();checks.push(name);console.log('PASS',name);}
+try{
+  await page.goto(url);await page.getByRole('button',{name:'Collapse sidebar',exact:true}).waitFor();
+  await check('Members label and expanded sidebar fit on desktop',async()=>{assert.equal(await page.locator('.sidebar').getByRole('link',{name:'Members',exact:true}).count(),1);assert.equal((await page.locator('.sidebar').boundingBox()).width,264);});
+  await page.getByRole('button',{name:'Collapse sidebar',exact:true}).click();
+  await check('collapsed sidebar uses icons, accessible labels and more content space',async()=>{assert.equal((await page.locator('.sidebar').boundingBox()).width,80);assert.equal((await page.locator('.app-workspace').boundingBox()).x,96);assert(await page.locator('.sidebar .desktop-nav .nav-label').first().isHidden());for(const link of await page.locator('.sidebar a').all())assert(await link.getAttribute('aria-label'),'Every icon link needs a name');assert(await page.getByRole('button',{name:'Expand sidebar'}).isVisible());});
+  await page.reload();await page.getByRole('button',{name:'Expand sidebar'}).waitFor();assert.equal((await page.locator('.sidebar').boundingBox()).width,80);checks.push('sidebar preference survives reload');
+  await check('offscreen feed photos do not fetch full originals',async()=>assert(!(await page.evaluate(()=>window.photoFixture.reads)).includes('full')));
+  await page.locator('#quality-post').scrollIntoViewIfNeeded();await page.waitForFunction(()=>window.photoFixture.reads.includes('full'));
+  await page.locator('.ipfs-photo[data-photo-quality="preview"] img').waitFor();await page.screenshot({path:out+'/photo-preview-desktop.png'});
+  await check('preview stays visible while the sharper image is loading',async()=>assert(await page.locator('.ipfs-photo img').evaluate(img=>img.complete&&img.naturalWidth<=960)));
+  await page.evaluate(()=>window.photoFixture.release());await page.waitForFunction(()=>document.querySelector('.ipfs-photo[data-photo-quality="full"] img')?.naturalWidth===3200);
+  await check('feed upgrades automatically to a detailed original and reduces pixel error',async()=>{const m=await page.evaluate(()=>window.photoFixture.metrics);assert.equal(m.full.width,3200);assert(m.full.mse<m.preview.mse*.5);assert(m.full.bytes<=8*1024*1024);await writeFile(out+'/quality-metrics.json',JSON.stringify(m,null,2));});
+  await page.locator('.ipfs-photo img').evaluate(img=>img.decode());
+  await page.screenshot({path:out+'/sidebar-collapsed-sharp-photo.png'});
+  await page.getByRole('button',{name:'View full image: Detailed image quality sample'}).click();await page.getByRole('dialog').waitFor();await page.getByRole('button',{name:'Close image viewer'}).click();
+  assert.equal((await page.evaluate(()=>window.photoFixture.reads)).filter(x=>x==='full').length,1);checks.push('opening the full image reuses verified bytes');
+  await page.getByRole('button',{name:'Expand sidebar'}).click();await page.screenshot({path:out+'/sidebar-expanded-sharp-photo.png'});
+  await page.setViewportSize({width:850,height:768});await check('expanded and collapsed navigation fit smaller desktop widths',async()=>{assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.getByRole('button',{name:'Collapse sidebar'}).click();assert.equal((await page.locator('.sidebar').boundingBox()).width,80);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));});
+  await page.setViewportSize({width:390,height:844});await page.locator('#quality-post').scrollIntoViewIfNeeded();await page.screenshot({path:out+'/sharp-photo-mobile.png'});
+  await check('mobile navigation stays unchanged and the feed photo remains sharp',async()=>{assert(await page.locator('.sidebar').isHidden());assert(await page.getByRole('navigation',{name:'Mobile navigation'}).isVisible());assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.equal(await page.locator('.ipfs-photo img').evaluate(img=>img.naturalWidth),3200);});
+  await check('no uncaught browser exceptions',async()=>assert.deepEqual(errors,[]));
+  await writeFile(out+'/results.json',JSON.stringify({checks,errors},null,2));console.log('Artifacts:',out);
+}catch(error){await page.screenshot({path:out+'/failure.png',fullPage:true});console.error(error.stack,errors);process.exitCode=1;}finally{await browser.close();web.close();}

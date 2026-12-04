@@ -18,6 +18,8 @@ export type PaymentPreference = "sponsor-then-self" | "self-only" | "sponsor-onl
 /** Device preferences are independent of accounts and shared group settings. */
 export interface Settings {
   appearanceColor?: AppearanceColor;
+  /** Desktop navigation width, saved on this device. */
+  sidebarCollapsed?: boolean;
   network: string;
   /** Empty: use the deployment / preset RPC list. */
   rpcUrls: string[];
@@ -49,6 +51,7 @@ export interface SettingsState extends Settings {
 export function defaultSettings(env: EnvDefaults = ENV): Settings {
   return {
     appearanceColor: "green",
+    sidebarCollapsed: false,
     network: env.network,
     rpcUrls: [],
     indexerUrl: "",
@@ -72,6 +75,7 @@ function sanitize(raw: unknown, defaults: Settings): Settings {
   const autoLock = typeof r.autoLockMinutes === "number" && Number.isFinite(r.autoLockMinutes) && r.autoLockMinutes >= 0 ? r.autoLockMinutes : defaults.autoLockMinutes;
   return {
     appearanceColor: appearanceColor(r.appearanceColor),
+    sidebarCollapsed: r.sidebarCollapsed === true,
     network: typeof r.network === "string" && r.network.length > 0 ? r.network : defaults.network,
     rpcUrls: strings(r.rpcUrls),
     indexerUrl: typeof r.indexerUrl === "string" ? r.indexerUrl : "",
@@ -114,6 +118,7 @@ export function createSettingsStore(options: SettingsStoreOptions = {}): Setting
   };
   const pick = (state: SettingsState): Settings => ({
     appearanceColor: state.appearanceColor ?? "green",
+    sidebarCollapsed: state.sidebarCollapsed ?? false,
     network: state.network,
     rpcUrls: state.rpcUrls,
     indexerUrl: state.indexerUrl,

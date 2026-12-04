@@ -3,15 +3,16 @@ import { createPortal } from "react-dom";
 
 type OriginalLoader = (signal: AbortSignal) => Promise<{ src: string; release: () => void }>;
 /** The small verified preview remains visible while a requested original loads. */
-export function ZoomableImage({ src, alt = "Photo", loadOriginal, ...props }: ImgHTMLAttributes<HTMLImageElement> & { loadOriginal?: OriginalLoader }) {
+export function ZoomableImage({ src, alt = "Photo", loadOriginal, identity, ...props }: ImgHTMLAttributes<HTMLImageElement> & { loadOriginal?: OriginalLoader; identity?: string }) {
   const [expanded, setExpanded] = useState<string>();
-  useEffect(() => setExpanded(undefined), [src]);
+  const imageId = identity ?? src;
+  useEffect(() => setExpanded(undefined), [imageId]);
   return <>
     <button type="button" className="image-zoom-trigger" aria-label={`View full image: ${alt || "Photo"}`}
-      onClick={event => { event.preventDefault(); event.stopPropagation(); setExpanded(src); }}>
+      onClick={event => { event.preventDefault(); event.stopPropagation(); setExpanded(imageId); }}>
       <img {...props} src={src} alt={alt}/>
     </button>
-    {src && expanded === src && <ImageDialog src={src} alt={alt} loadOriginal={loadOriginal} onClose={() => setExpanded(undefined)}/>}
+    {src && expanded === imageId && <ImageDialog src={src} alt={alt} loadOriginal={loadOriginal} onClose={() => setExpanded(undefined)}/>}
   </>;
 }
 

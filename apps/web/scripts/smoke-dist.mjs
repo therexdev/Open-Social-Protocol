@@ -79,6 +79,12 @@ try {
   for (let i = 0; i < 20 && !doc.querySelector(".person-result"); i++) await settle();
   assert.equal(doc.querySelector(".person-result strong")?.textContent, "Rex", "Shipped app could not decode the person's display name");
   assert.equal(doc.querySelector(".person-result a.person-copy")?.getAttribute("href"), `/u/${person.account}`, "Name does not link to the selected account");
+  assert.equal(doc.querySelector('.sidebar a[href="/account"]')?.textContent, "Members");
+  doc.querySelector('button[aria-label="Collapse sidebar"]').click(); await settle();
+  assert.ok(doc.querySelector('.app.sidebar-collapsed'), "Desktop navigation must collapse");
+  assert.equal(JSON.parse(dom.window.localStorage.getItem("osp.web.settings")).sidebarCollapsed, true);
+  doc.querySelector('button[aria-label="Expand sidebar"]').click(); await settle();
+  assert.ok(doc.querySelector('.app.sidebar-expanded'), "Desktop navigation must expand again");
   // Inspect the effective sponsor through the real Settings UI, not a replacement resolver.
   doc.querySelector('.sidebar a[href="/settings"]').click();
   for (let i = 0; i < 20 && !doc.body.textContent.includes("Network and endpoints"); i++) await settle();

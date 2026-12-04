@@ -23,7 +23,7 @@ export function AccountPage() {
   },[link,client,redraw,setError]);
   const now=Date.now(), active=overview?.membership.values.find(v=>Number(v.periods[0])<=now&&Number(v.periods.at(-1))>now), pending=!!client?.state.pendingPayment;
   return <section className="membership-page">
-    <header className="kai-heading"><div><h1 className="membership-mobile-title">Members & Credits</h1><p>A checkmark for your profile. More KAI for your ideas.</p><Link to="/linked-accounts">Linked accounts & recovery</Link></div><Link className="btn" to="/kai">Open KAI ✦</Link></header>
+    <header className="kai-heading"><div><h1 className="membership-mobile-title">Members</h1><p>A checkmark for your profile. More KAI for your ideas.</p><Link to="/linked-accounts">Linked accounts & recovery</Link></div><Link className="btn" to="/kai">Open KAI ✦</Link></header>
     {loading && <Spinner label="Loading your account"/>}{error && <Notice kind="error">{error} <Button variant="ghost" onClick={()=>void refresh()}>Refresh</Button></Notice>}{notice && <Notice>{notice}</Notice>}
     {refreshing && overview && <p className="hint" role="status">Updating credits…</p>}
     {overview && <div className="kai-balances">{[["Free daily",overview.credits.free.available,overview.credits.free.resetAt],["Membership",overview.credits.membership.available,overview.credits.membership.resetAt],["Purchased",overview.credits.purchased.available,null]].map(([title,value,reset])=><div className="kai-balance" key={String(title)}><span>{title}</span><strong>{creditNumber(String(value))}</strong><small>{reset?`Resets ${new Date(Number(reset)).toLocaleString()}`:title==="Membership"?"Included with a membership":title==="Free daily"?"Daily allowance":"Available until used"}</small></div>)}</div>}

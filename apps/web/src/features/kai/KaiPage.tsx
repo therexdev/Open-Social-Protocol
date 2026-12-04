@@ -51,7 +51,7 @@ export function KaiPage() {
   return <section className="kai-page" aria-label="KAI">
     <header className="kai-heading">
       <div className="kai-title"><span className="kai-orb" aria-hidden="true"><Icon name="kai" size={30}/></span><div><h1>KAI</h1><p>Your Open Social assistant</p></div></div>
-      <div className="kai-heading-actions"><Link className="btn kai-desktop-membership" to="/account">Members & Credits</Link><Button variant="ghost" onClick={()=>{setImagesOpen(false);setSavedOpen(true);}} disabled={requestBusy||!client}><Icon name="list"/><span>Saved chats</span></Button><Button variant="ghost" onClick={()=>void reset()} disabled={requestBusy||!client||(!client.state.messages.length&&!pending&&!text)} aria-label="New chat" title="New chat"><Icon name="edit"/><span className="kai-new-label">New chat</span></Button></div>
+      <div className="kai-heading-actions"><Link className="btn kai-desktop-membership" to="/account">Members</Link><Button variant="ghost" onClick={()=>{setImagesOpen(false);setSavedOpen(true);}} disabled={requestBusy||!client}><Icon name="list"/><span>Saved chats</span></Button><Button variant="ghost" onClick={()=>void reset()} disabled={requestBusy||!client||(!client.state.messages.length&&!pending&&!text)} aria-label="New chat" title="New chat"><Icon name="edit"/><span className="kai-new-label">New chat</span></Button></div>
     </header>
     <div className="kai-modes" role="group" aria-label="KAI mode">
       <button type="button" aria-pressed={!imagesOpen} onClick={()=>setImagesOpen(false)}><Icon name="message" size={17}/>Chat</button>
