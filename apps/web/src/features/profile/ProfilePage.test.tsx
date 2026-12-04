@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { ProfilePage } from "./ProfilePage";
+import { copyText } from "../../util/clipboard";
 const self = "1EiR6tc8jtVK6boR5w1chjq17XEXXHiNk4";
 const peer = "1WhPkYjyS1ChEKmbxNAyFUHLuRVQCjNMF";
 const mocks = vi.hoisted(() => ({ blocked: [] as string[], editable: false }));
@@ -14,8 +15,10 @@ vi.mock("./useProfileName", () => ({ useProfileInfo: () => ({ displayName: "Jim"
 vi.mock("./ProfileEditor", () => ({ ProfileEditor: ({ onDone }: { onDone: (handle: string) => void }) => <button onClick={() => onDone("ogrex")}>Finish edit</button> }));
 vi.mock("../feed/FeedPage", () => ({ usePagedPosts: () => ({ items: [], loading: false }) }));
 vi.mock("../friends/RelationshipActions", () => ({ RelationshipActions: () => null, useGraph: () => ({ graph: { blocked: mocks.blocked }, refresh: vi.fn() }) }));
+vi.mock("../../util/clipboard", () => ({ copyText: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../../stores/toasts", () => ({ toast: vi.fn() }));
 let root: Root, box: HTMLDivElement;
-afterEach(async () => { await act(async () => root?.unmount()); box?.remove(); mocks.blocked = []; mocks.editable = false; vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root?.unmount()); box?.remove(); mocks.blocked = []; mocks.editable = false; vi.mocked(copyText).mockClear(); vi.unstubAllGlobals(); });
 async function mount(account: string) {
   box = document.createElement("div"); root = createRoot(box);
   await act(async () => root.render(<MemoryRouter initialEntries={[`/u/${account}`]}><Routes><Route path="/u/:account" element={<ProfilePage />} /></Routes></MemoryRouter>));
@@ -46,8 +49,24 @@ it("uses the requested mobile order and keeps the existing desktop order", async
   await mount(peer);
   const labels = () => [...box.querySelectorAll('[role="tab"]')].map(tab => tab.textContent);
   expect(labels()).toEqual(["Posts", "Groups", "About", "Photos", "Music", "Videos"]);
+  expect(box.querySelectorAll('[role="tab"] svg.icon')).toHaveLength(6);
+  expect([...box.querySelectorAll('[role="tab"]')].map(tab => tab.getAttribute("title"))).toEqual(labels());
   query.matches = false; await act(async () => changed());
   expect(labels()).toEqual(["Posts", "Photos", "Music", "Videos", "Groups", "About"]);
+});
+it("copies the visible wallet address in the header and About view without separate copy buttons", async () => {
+  await mount(self);
+  const address = box.querySelector<HTMLButtonElement>(".profile-identity .profile-copy-link")!;
+  expect(address.textContent).toBe(self);
+  await act(async () => address.click());
+  expect(copyText).toHaveBeenLastCalledWith(self);
+  expect(box.textContent).not.toContain("Copy address");
+  expect(box.textContent).not.toContain("Copy profile link");
+  await act(async () => [...box.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.title === "About")!.click());
+  const addresses = box.querySelectorAll<HTMLButtonElement>(".profile-copy-link");
+  await act(async () => addresses[addresses.length - 1]!.click());
+  expect(copyText).toHaveBeenCalledTimes(2);
+  expect(copyText).toHaveBeenLastCalledWith(self);
 });
 it("keeps the current handle route and selected tab when an edit finishes without changing the handle", async () => {
   function Location() { const location = useLocation(); return <output>{location.key}:{location.pathname}{location.search}{location.hash}</output>; }

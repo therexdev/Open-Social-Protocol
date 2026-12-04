@@ -72,6 +72,10 @@ function VideoFeed({ scope, viewer }: { scope: "public" | "friends"; viewer?: st
 }
 
 export function VideosPage() {
+  useEffect(() => {
+    document.documentElement.classList.add("videos-viewport");
+    return () => document.documentElement.classList.remove("videos-viewport");
+  }, []);
   const [params] = useSearchParams();
   const scope = params.get("feed") === "friends" ? "friends" : "public";
   const viewer = useVault(s => s.status === "unlocked" ? s.account : undefined);

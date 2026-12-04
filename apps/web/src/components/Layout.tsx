@@ -97,7 +97,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const sidebarCollapsed=useSettings(s=>s.sidebarCollapsed??false),updateSettings=useSettings(s=>s.update);
   const chromeHidden = useMobileChrome({
-    enabled: !["/kai", "/chats", "/compose", "/welcome", "/recover"].includes(location.pathname),
+    enabled: !["/kai", "/chats", "/videos", "/compose", "/welcome", "/recover"].includes(location.pathname),
     resetKey: `${location.pathname}${location.search}`, blocked: menuOpen,
   });
   const [wide, setWide] = useState(() => window.matchMedia?.("(min-width: 1251px)").matches ?? false);

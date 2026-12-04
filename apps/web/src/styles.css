@@ -708,7 +708,9 @@ a { text-underline-offset: 3px; }
 .handle-url { overflow-wrap: anywhere; }
 .profile-public-url { margin: .3rem 0; }
 .profile-identity .address { font-size: .68rem; margin-top: .5rem; }
-.profile-identity .address .btn { display: flex; min-height: 32px; font-family: var(--font); font-size: .7rem; padding: 0; }
+.profile-copy-link { appearance: none; display: inline; max-width: 100%; padding: .15rem 0; border: 0; border-radius: 3px; background: transparent; color: inherit; font: inherit; line-height: inherit; text-align: inherit; white-space: normal; overflow-wrap: anywhere; cursor: pointer; user-select: text; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: .2em; }
+.profile-copy-link:hover { color: var(--accent); text-decoration-style: solid; }
+.profile-copy-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .profile-identity .bio { font-size: .92rem; line-height: 1.65; margin: .8rem 0 1.2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .profile-header > div:last-child:not(.profile-identity) { margin-top: 1rem; }
 .profile-stats { display: flex; flex-wrap: wrap; gap: 1.4rem; padding-top: .5rem; }
@@ -1030,7 +1032,8 @@ input, textarea { caret-color: var(--accent); }
 .profile-stats > div { flex-direction: row; align-items: baseline; gap: .4rem; }
 .profile-stats strong { font-size: .95rem; }
 .profile-stats span { font-size: .8rem; }
-.profile-page > .tabs { align-self: flex-start; min-width: 240px; }
+.profile-page > .tabs { align-self: flex-start; width: 100%; max-width: 28rem; min-width: 0; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.profile-page > .tabs .tab { min-width: 0; min-height: 44px; padding: .5rem .25rem; }
 .profile-about-bio { white-space: pre-wrap; overflow-wrap: anywhere; }
 .back-link { display: inline-flex; align-items: center; gap: .5rem; color: var(--muted); text-decoration: none; font-size: .85rem; align-self: flex-start; min-height: 40px; }
 .replies-card .post { border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 1rem 0; box-shadow: none; }
@@ -1468,7 +1471,7 @@ select, .quick-composer select, .conversation-list select, .composer-identity se
   .profile-header .profile-contact-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; justify-items: stretch; }
   .profile-contact-actions .btn { justify-content: center; margin: 0; padding: .5rem .65rem; min-width: 0; min-height: 44px; white-space: normal; text-align: center; }
   .profile-contact-actions .muted { text-align: center; }
-  .profile-page > .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: .5rem; width: 100%; min-width: 0; }
+  .profile-page > .tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .25rem; padding: .25rem; width: 100%; max-width: none; min-width: 0; }
   .profile-page > .tabs .tab-indicator { display: none; }
   .profile-page > .tabs .tab { min-height: 44px; padding: .65rem .25rem; border: 1px solid var(--border); background: var(--bg); border-radius: 8px; }
   .profile-page > .tabs .tab[aria-selected="true"] { background: var(--surface-2); color: var(--accent); border-color: var(--accent); }

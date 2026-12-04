@@ -5,12 +5,13 @@ import { PhotoGallery, CollectionList } from "../library/LibraryPages";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ProfileUrl } from "./ProfileUrl";
+import { ProfileCopyText } from "./ProfileCopyText";
 import { profilePath } from "./profileHandle";
 import { useServices } from "../../api/services";
 import { ProfileEditor } from "./ProfileEditor";
 import { ProfileImage } from "./ProfileImage";
-import { Avatar, Icon } from "../../components/Icon";
-import { Button, Card, CopyButton, Empty, Notice, Spinner, Tabs } from "../../components/ui";
+import { Avatar, Icon, type IconName } from "../../components/Icon";
+import { Button, Card, Empty, Notice, Spinner, Tabs } from "../../components/ui";
 import { QuickComposer } from "../../components/QuickComposer";
 import { shortAddress } from "../../util/format";
 import { useVault } from "../../vault/context";
@@ -43,6 +44,7 @@ export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccou
     query.addEventListener("change", changed); return () => query.removeEventListener("change", changed);
   }, []);
   const tabOrder: typeof tab[] = mobileTabs ? ["posts", "groups", "about", "photos", "music", "videos"] : ["posts", "photos", "music", "videos", "groups", "about"];
+  const tabIcons: Record<typeof tab, IconName> = { posts: "list", groups: "people", about: "info", photos: "photo", music: "music", videos: "play" };
   const posts = usePagedPosts((cursor) => indexer.accountPosts(account, { ...(cursor && { cursor }), ...(viewer && { viewer }), limit: 20 }), [indexer, account, viewer], { indexer });
   const mine = me === account;
   const view = info?.view;
@@ -62,7 +64,7 @@ export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccou
             <h1>{info?.displayName || shortAddress(account)} <VerificationBadge account={account}/></h1>
             <ProfileUrl account={account} handle={info?.document?.handle} resolvedHandle={resolvedHandle} editing={editing}/>
             <p className="mono muted address">
-              {account} <CopyButton text={account} label="Copy address" />
+              <ProfileCopyText text={account} label={`Copy wallet address: ${account}`} copiedMessage="Wallet address copied">{account}</ProfileCopyText>
             </p>
             {info?.bio && <p className="bio">{info.bio}</p>}
             {info && !info.registered && indexer.configured && <p className="muted">This account is not registered on the network (or the indexer has not seen it yet).</p>}
@@ -89,12 +91,15 @@ export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccou
           if (location.pathname !== path) navigate(path + location.search + location.hash, { replace: true });
         }} />}
       </Card>
-      <Tabs value={tab} onChange={setTab} label="Profile views" options={tabOrder.map(value => ({ value, label: value[0]!.toUpperCase() + value.slice(1) }))}/>
+      <Tabs value={tab} onChange={setTab} label="Profile views" options={tabOrder.map(value => {
+        const title = value[0]!.toUpperCase() + value.slice(1);
+        return { value, title, label: <><Icon name={tabIcons[value]} size={22}/><span className="visually-hidden">{title}</span></> };
+      })}/>
       {tab === "videos" && <VideoSection key={`${account}:${viewer ?? "guest"}`} owner={account}/>}
       {tab === "music" && <MusicSection owner={account}/>}
       {tab === "photos" && <PhotoGallery key={`${account}:${viewer ?? "locked"}`} owner={account}/>}
       {tab === "groups" && <CollectionList key={`${account}:${viewer ?? "locked"}`} kind={2} owner={account}/>}
-      {tab === "about" && <Card title={`About ${info?.displayName || shortAddress(account)}`}><p className="profile-about-bio">{info?.bio || "No bio added yet."}</p><p className="hint">Account address</p><p className="mono address">{account}</p><CopyButton text={account} label="Copy address"/></Card>}
+      {tab === "about" && <Card title={`About ${info?.displayName || shortAddress(account)}`}><p className="profile-about-bio">{info?.bio || "No bio added yet."}</p><p className="hint">Account address</p><p className="mono address"><ProfileCopyText text={account} label={`Copy wallet address: ${account}`} copiedMessage="Wallet address copied">{account}</ProfileCopyText></p></Card>}
       <section className="stack" hidden={tab !== "posts"} aria-label={mine ? "Your posts" : "Posts"}>
       {mine && <QuickComposer account={account} name={info?.displayName}/>}
       {posts.error && <Notice kind="error">{posts.error} <Button onClick={() => void posts.refresh()}>Retry loading posts</Button></Notice>}

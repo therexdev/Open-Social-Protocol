@@ -155,7 +155,7 @@ export function Details({ summary, children, open }: { summary: ReactNode; child
   );
 }
 
-export function Tabs<T extends string>({ value, options, onChange, label }: { value: T; options: Array<{ value: T; label: ReactNode }>; onChange: (v: T) => void; label: string }) {
+export function Tabs<T extends string>({ value, options, onChange, label }: { value: T; options: Array<{ value: T; label: ReactNode; title?: string }>; onChange: (v: T) => void; label: string }) {
   return (
     <div className="tabs" role="tablist" aria-label={label} style={{ "--tab-count": options.length, "--tab-index": options.findIndex(option => option.value === value) } as CSSProperties}>
       <span className="tab-indicator" aria-hidden="true" />
@@ -164,6 +164,7 @@ export function Tabs<T extends string>({ value, options, onChange, label }: { va
           key={option.value}
           type="button"
           role="tab"
+          title={option.title}
           aria-selected={option.value === value}
           tabIndex={option.value === value ? 0 : -1}
           onKeyDown={event => {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useServices } from "../../api/services";
 import { rpcRetryAt } from "../../api/rpcProvider";
-import { CopyButton } from "../../components/ui";
+import { ProfileCopyText } from "./ProfileCopyText";
 import { profilePath, profileRedirectState, resolveProfileHandle } from "./profileHandle";
 
 export function ProfileUrl({ account, handle, resolvedHandle, editing = false }: { account: string; handle?: string; resolvedHandle?: string; editing?: boolean }) {
@@ -44,8 +44,7 @@ export function ProfileUrl({ account, handle, resolvedHandle, editing = false }:
     if (!editing && protocol && currentHandle && location.pathname !== path && (location.pathname.replace(/\/+$/, "") === `/u/${account}` || resolvedHandle))
       navigate(path + location.search + location.hash, { replace: true, state: verifiedAt === undefined ? undefined : profileRedirectState(protocol, account, currentHandle, verifiedAt) });
   }, [editing, protocol, account, currentHandle, resolvedHandle, verifiedAt, path, location.pathname, location.search, location.hash, navigate]);
-  return <div className="profile-public-url">
-    {currentHandle && <p className="profile-handle">@{currentHandle}</p>}
-    <CopyButton text={`${window.location.origin}${path}`} label="Copy profile link"/>
-  </div>;
+  return currentHandle ? <div className="profile-public-url">
+    <p className="profile-handle"><ProfileCopyText text={`${window.location.origin}${path}`} label={`Copy profile link for @${currentHandle}`} copiedMessage="Profile link copied">@{currentHandle}</ProfileCopyText></p>
+  </div> : null;
 }

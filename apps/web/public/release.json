@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "2026-12-04-notification-status-chat-footer-0.10.5",
+  "release": "2026-12-04-profile-icons-video-scrolling-0.10.6",
   "mainnetAccountsDefault": 1,
   "accountsConfigSmoke": 1,
   "imageGenerationVersion": 1,
@@ -182,5 +182,8 @@
   "retiredEarlierChats": 1,
   "phonePushRecoveryVersion": 1,
   "phonePushStatusVersion": 2,
-  "chatInboxFooterRemoved": 1
+  "chatInboxFooterRemoved": 1,
+  "profileTapToCopy": 1,
+  "profileIconTabs": 1,
+  "videoScrollViewport": 2
 }

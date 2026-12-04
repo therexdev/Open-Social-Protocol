@@ -5,12 +5,14 @@ import { afterEach, expect, it, vi } from "vitest";
 import { RpcUnavailableError } from "../../api/rpcProvider";
 import { ProfileUrl } from "./ProfileUrl";
 import { resolveProfileHandle } from "./profileHandle";
+import { copyText } from "../../util/clipboard";
 
 const account = "1EiR6tc8jtVK6boR5w1chjq17XEXXHiNk4";
 const mocks = vi.hoisted(() => ({ protocol: {} }));
 vi.mock("../../api/services", () => ({ useServices: () => ({ protocol: mocks.protocol }) }));
 vi.mock("./profileHandle", async original => ({ ...await original<typeof import("./profileHandle")>(), resolveProfileHandle: vi.fn() }));
-vi.mock("../../components/ui", () => ({ CopyButton: ({ text }: { text: string }) => <button data-copy={text}>Copy profile link</button> }));
+vi.mock("../../util/clipboard", () => ({ copyText: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../../stores/toasts", () => ({ toast: vi.fn() }));
 let root: Root, box: HTMLDivElement;
 afterEach(async () => { await act(async () => root?.unmount()); vi.resetAllMocks(); vi.useRealTimers(); });
 function Location() {
@@ -24,13 +26,19 @@ async function mount(path = `/u/${account}`, props: { handle?: string; resolvedH
   </MemoryRouter>));
 }
 const path = () => box.querySelector("output")!.textContent;
+async function copiedText() {
+  const handle = box.querySelector<HTMLButtonElement>(".profile-copy-link")!;
+  expect(handle.textContent).toBe("@ogrex");
+  await act(async () => handle.click());
+  return vi.mocked(copyText).mock.calls.at(-1)?.[0];
+}
 
 it.each(["", "/"])("redirects an address with no cached handle, retaining its tab and fragment (%s)", async slash => {
   vi.mocked(resolveProfileHandle).mockResolvedValue("ogrex");
   await mount(`/u/${account}${slash}?tab=music#track`);
   expect(resolveProfileHandle).toHaveBeenCalledExactlyOnceWith(mocks.protocol, account);
   expect(path()).toBe("/@ogrex?tab=music#track");
-  expect(box.querySelector("[data-copy]")?.getAttribute("data-copy")).toBe(`${window.location.origin}/@ogrex`);
+  expect(await copiedText()).toBe(`${window.location.origin}/@ogrex`);
   await act(async () => Array.from(box.querySelectorAll("button")).find(b => b.textContent === "Back")!.click());
   expect(path()).toBe("/before");
 });
@@ -43,7 +51,7 @@ it("retains the address if the selected handle is absent or no longer owned", as
   vi.mocked(resolveProfileHandle).mockResolvedValue(undefined);
   await mount(`/u/${account}`, { handle: "old-handle" });
   expect(path()).toBe(`/u/${account}`);
-  expect(box.querySelector("[data-copy]")?.getAttribute("data-copy")).toBe(`${window.location.origin}/u/${account}`);
+  expect(box.querySelector(".profile-copy-link")).toBeNull();
 });
 it("retries a temporary RPC failure after its cooldown and then redirects", async () => {
   vi.useFakeTimers();
@@ -76,7 +84,7 @@ it("does not navigate away while the profile editor is open even when a delayed 
   await mount(`/u/${account}`, { editing: true });
   await act(async () => finish("ogrex"));
   expect(path()).toBe(`/u/${account}`);
-  expect(box.querySelector("[data-copy]")?.getAttribute("data-copy")).toBe(`${window.location.origin}/@ogrex`);
+  expect(await copiedText()).toBe(`${window.location.origin}/@ogrex`);
 });
 it("does not carry a prior client's verified handle into a new network while its check is pending", async () => {
   vi.mocked(resolveProfileHandle).mockResolvedValue("ogrex");
@@ -88,5 +96,5 @@ it("does not carry a prior client's verified handle into a new network while its
     <ProfileUrl account={account}/><Location/>
   </MemoryRouter>));
   expect(path()).toBe(`/u/${account}`);
-  expect(box.querySelector("[data-copy]")?.getAttribute("data-copy")).toBe(`${window.location.origin}/u/${account}`);
+  expect(box.querySelector(".profile-copy-link")).toBeNull();
 });
