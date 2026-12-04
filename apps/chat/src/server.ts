@@ -11,6 +11,7 @@ import {
   chatRecordMatches, type ChatGroup, type ChatDevice, type ChatWireEvent, type ChatRecipients,
 } from "@osp/sdk";
 import { registerDiscovery } from "./discovery.js";
+import { PushDelivery, type PushConfig } from "./push.js";
 import { ChatStore } from "./store.js";
 import type { ChatLedger, AdminJob } from "./ledger.js";
 
@@ -21,6 +22,7 @@ const id=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}=$/.te
 const account=(v:unknown):v is string=>typeof v==="string"&&/^[1-9A-HJ-NP-Za-km-z]{24,40}$/.test(v);
 const token=()=>randomBytes(32).toString("base64url");
 export interface ChatServerOptions {
+  push?:PushConfig;
   db:string; files:string; ledger:ChatLedger; origins:string[]; maxFileBytes?:number;
   writeObject?:(bytes:Uint8Array,digest:string)=>Promise<string>;
   readObject?:(location:string)=>Promise<Uint8Array>;
@@ -29,6 +31,7 @@ export interface ChatServerOptions {
 export async function createChatServer(options:ChatServerOptions){
   const app=Fastify({logger:false,bodyLimit:2*1024*1024,trustProxy:"127.0.0.1"});
   const store=new ChatStore(options.db),now=options.clock??Date.now,maxFile=options.maxFileBytes??256*1024*1024;
+  const push=options.push?new PushDelivery(store,options.push,undefined,now):undefined;push?.start();
   mkdirSync(options.files,{recursive:true,mode:0o700});
   const sessions=new Map<string,Session>(), challenges=new Map<string,{account:string;expires:number}>();
   const watchers=new Set<{account:string;device:string;reply:FastifyReply;expires:number}>();
@@ -116,8 +119,11 @@ export async function createChatServer(options:ChatServerOptions){
     }finally{activeJobs.delete(gid);}
   }
   const base="/api/chat/v1";
-  app.get("/healthz",async()=>({ok:true,service:"osp-chat",version:1,liveGroupUpdates:1,deliveryVersion:2,groupAdmissionSupport:1,...((options.ledger.contractVersion??1)>=2&&{groupDiscoveryVersion:1,admissionAuthority:options.ledger.admissionAuthority}),chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",storage:options.writeObject?"r2":"encrypted-disk"}));
+  app.get("/healthz",async()=>({ok:true,service:"osp-chat",version:1,phonePushVersion:1,pushAvailable:!!push,activityPushConfigured:!!push?.config.indexerUrl,liveGroupUpdates:1,deliveryVersion:2,groupAdmissionSupport:1,...((options.ledger.contractVersion??1)>=2&&{groupDiscoveryVersion:1,admissionAuthority:options.ledger.admissionAuthority}),chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",storage:options.writeObject?"r2":"encrypted-disk"}));
   app.get(`${base}/health`,async()=>({ok:true,version:1,liveGroupUpdates:1,deliveryVersion:2,groupAdmissionSupport:1,...((options.ledger.contractVersion??1)>=2&&{groupDiscoveryVersion:1,admissionAuthority:options.ledger.admissionAuthority}),chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",maxFileBytes:maxFile}));
+  app.get(`${base}/push`,async req=>{const s=auth(req);return {available:!!push,publicKey:push?.config.publicKey,enabled:push?.has(s.account,s.device)??false,activity:!!push?.config.indexerUrl};});
+  app.post(`${base}/push`,async req=>{const s=auth(req);limit(`push:${s.account}`,20);if(!push)return error(503,"push_unavailable","Phone notifications need the server update.");await push.subscribe(s.account,s.device,req.body as any);return {ok:true};});
+  app.delete(`${base}/push`,async req=>{const s=auth(req);push?.remove(s.account,s.device);return {ok:true};});
   registerDiscovery(app,{base,store,ledger:options.ledger,now,auth,notify,limit,processJob});
   app.post(`${base}/challenge`,async(req)=>{
     limit(`challenge:${req.ip}`,60);const b=req.body as any;
@@ -279,6 +285,10 @@ export async function createChatServer(options:ChatServerOptions){
     }
     limit(`events:${s.account}`,180);
     store.atomic(()=>store.run("INSERT INTO events(id,grp,channel,sender,device,kind,target,session,payload,created) VALUES(?,?,?,?,?,?,?,?,?,?)",e.id,e.group,e.channel,s.account,s.device,e.action,e.target??null,e.groupSession,JSON.stringify(unsignedStored(e)),now()));
+    if(e.action==="message"){
+      const recipients=[...new Set(current.devices.map(d=>d.account))].filter(who=>who!==s.account&&!JSON.parse(store.get("SELECT value FROM preferences WHERE account=? AND grp=?",who,e.group)?.value??"{}").muted);
+      push?.enqueue(recipients,`/chats?group=${encodeURIComponent(e.group)}&channel=${encodeURIComponent(e.channel)}`,"You have a new chat message.");
+    }
     notify(current.devices.map(d=>d.account));return {event:store.event(store.get("SELECT * FROM events WHERE id=?",e.id))};
   });
   function unsignedStored(e:ChatWireEvent){const {sequence,receivedAt,...value}=e;return value;}
@@ -375,7 +385,7 @@ export async function createChatServer(options:ChatServerOptions){
     }}catch{/* A temporary RPC outage must not erase the durable message service. */}finally{checking=false;}
   },10000);chainWatch.unref();
   app.addHook("preClose",async()=>{closed=true;clearInterval(housekeeping);clearInterval(chainWatch);for(const w of watchers)w.reply.raw.end();watchers.clear();});
-  app.addHook("onClose",async()=>store.close());
+  app.addHook("onClose",async()=>{await push?.close();store.close();});
   for(const r of store.all("SELECT id FROM groups WHERE pending IS NOT NULL"))void processJob(r.id);
   return {app,store,notify};
 }

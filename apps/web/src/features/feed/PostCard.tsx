@@ -1,3 +1,4 @@
+import {StoredLinkPreview} from "../links/LinkPreview";
 import { ShareMenu, type ShareControl } from "./ShareMenu";
 import { PostActionMenu, POST_CONTROL } from "./PostActionMenu";
 import { usePostFlip } from "./usePostFlip";
@@ -88,6 +89,7 @@ export function PostBody({ content, expanded = false, reel }: { content: PostCon
       return (
         <div className="post-body">
           <PostText text={content.content.text} expanded={expanded}/>
+          <StoredLinkPreview raw={content.content.link_preview} text={content.content.text} hasMedia={!!content.content.media?.length}/>
           <MediaList content={content.content} reel={reel}/>
         </div>
       );

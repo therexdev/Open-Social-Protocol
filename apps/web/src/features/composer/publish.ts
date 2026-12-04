@@ -80,6 +80,7 @@ export interface PublishIdentity {
 }
 
 export interface PublishInput {
+  linkPreview?: import("../links/LinkPreview").LinkMetadata | null;
   quote?: { postId: string; version: string };
   hostText?: (text: string, encrypted: boolean) => Promise<string>;
   replyGuard?: { parentHash: string; friendsEpoch?: number };
@@ -154,8 +155,9 @@ export function estimateEnvelopeBytes(content: Content, encrypted: boolean): num
   return encrypted ? plain + 16 + 24 + 48 + 24 + 16 : plain + 8;
 }
 
-export function buildContent(input: Pick<PublishInput, "text" | "media" | "lang" | "createdAt">, contentKey?: Uint8Array): Content {
+export function buildContent(input: Pick<PublishInput, "text" | "media" | "lang" | "createdAt" | "linkPreview">, contentKey?: Uint8Array): Content {
   const content: Content = { version: 1, text: input.text, mime: "text/plain" };
+  if (input.linkPreview !== undefined && !input.media?.length) content.link_preview = JSON.stringify(input.linkPreview);
   if (input.lang) content.lang = input.lang;
   if (input.createdAt) content.created_at = String(input.createdAt);
   if (input.media && input.media.length > 0) {

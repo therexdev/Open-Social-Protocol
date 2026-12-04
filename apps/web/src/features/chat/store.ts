@@ -4,7 +4,7 @@ import { defaultStorage,type KeyValueStorage } from "../../vault/storage";
 
 export interface ChatRoomCache { messages:ChatMessage[];cursor:number;oldest:number;hasMore:boolean;events:Record<string,boolean>;versions?:Record<string,number>;pin?:string;typing?:string[] }
 export interface ChatPending { header:ChatEventHeader;body:ChatPlainEvent;wire?:ChatWireEvent;error?:string;attempts:number;nextAttempt?:number }
-export interface ChatFile { version:1;crypto?:ChatCryptoFile;groups:ChatGroup[];rooms:Record<string,ChatRoomCache>;outbox:ChatPending[];composers?:Record<string,{text:string;attachments:import("@osp/sdk").ChatAttachment[]}> }
+export interface ChatFile { version:1;crypto?:ChatCryptoFile;groups:ChatGroup[];rooms:Record<string,ChatRoomCache>;outbox:ChatPending[];composers?:Record<string,{text:string;linkPreview?:import("@osp/sdk").ChatContent["linkPreview"];attachments:import("@osp/sdk").ChatAttachment[]}> }
 export const roomKey=(group:string,channel:string)=>`${group}:${channel}`;
 export class ChatLocalStore {
   readonly name:string;

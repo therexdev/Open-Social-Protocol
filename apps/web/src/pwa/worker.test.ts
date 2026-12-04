@@ -6,11 +6,11 @@ function worker(online = true, tabs = 1) {
   const handlers: Record<string, (event: any) => void> = {};
   const shell = { html: "offline app shell" };
   const saved = new Map<string, unknown>([["/index.html", shell]]);
-  const cache = { addAll: vi.fn(async (_requests: Request[]) => {}), match: vi.fn(async (url: string) => saved.get(url)), put: vi.fn(async (url: string, response: unknown) => { saved.set(url, response); }) };
+  const cache = { delete: vi.fn(async (url:string)=>saved.delete(url)), addAll: vi.fn(async (_requests: Request[]) => {}), match: vi.fn(async (url: string) => (saved.get(url) instanceof Response?(saved.get(url) as Response).clone():saved.get(url))), put: vi.fn(async (url: string, response: unknown) => { saved.set(url, response); }) };
   const caches = { open: vi.fn(async () => cache), keys: vi.fn(async () => ["osp-shell-old", "osp-shell-test", "unrelated"]), delete: vi.fn(async () => true) };
-  const self = { location: { origin: "https://opensocial.online" }, addEventListener: (name: string, fn: any) => { handlers[name] = fn; }, skipWaiting: vi.fn(), clients: { matchAll: vi.fn(async () => Array.from({ length: tabs }, () => ({}))), claim: vi.fn(async () => {}) } };
+  const self = { registration:{showNotification:vi.fn(async()=>{})}, location: { origin: "https://opensocial.online" }, addEventListener: (name: string, fn: any) => { handlers[name] = fn; }, skipWaiting: vi.fn(), clients: { matchAll: vi.fn(async () => Array.from({ length: tabs }, () => ({}))), claim: vi.fn(async () => {}) } };
   const fetch = vi.fn(async () => { if (!online) throw new Error("offline"); return { ok: true, redirected: false, clone() { return this; } }; });
-  runInNewContext(source, { self, caches, fetch, URL, Request });
+  runInNewContext(source, { self, caches, fetch, URL, Request, Response });
   return { handlers, self, caches, cache, fetch, shell };
 }
 describe("PWA privacy and update lifecycle", () => {
@@ -88,4 +88,13 @@ describe("PWA privacy and update lifecycle", () => {
     await done;
     expect(w.caches.delete.mock.calls).toEqual([["osp-shell-old"]]);
   });
+});
+
+it('shows generic push content for the opted-in account only and clears it on account changes',async()=>{
+ const w=worker();let done:Promise<unknown>|undefined;const event=(data:any)=>({data,waitUntil:(p:Promise<unknown>)=>{done=p;}});
+ w.handlers.message!(event({type:'PUSH_ACCOUNT',account:'alice'}));await done;
+ w.handlers.push!(event({json:()=>({account:'alice',body:'secret message text',url:'https://evil.example/steal'})}));await done;
+ expect(w.self.registration.showNotification).toHaveBeenCalledWith('OpenSocial',expect.objectContaining({body:'You have new activity on OpenSocial.',data:{url:'https://opensocial.online/notifications'}}));
+ w.handlers.message!(event({type:'PUSH_CURRENT_ACCOUNT',account:'bob'}));await done;
+ w.handlers.push!(event({json:()=>({account:'alice',body:'You have a new chat message.',url:'/chats'})}));await done;expect(w.self.registration.showNotification).toHaveBeenCalledTimes(1);
 });

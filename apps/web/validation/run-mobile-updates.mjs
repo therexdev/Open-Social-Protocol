@@ -1,0 +1,31 @@
+import {writeFile,readFile,mkdir,mkdtemp} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {fileURLToPath} from 'node:url';
+import {createRequire} from 'node:module';
+import {createServer} from 'node:http';
+import {join,extname,dirname,resolve} from 'node:path';
+import assert from 'node:assert/strict';
+const repo=resolve(dirname(fileURLToPath(import.meta.url)),'../../..'),out=process.env.OSP_BROWSER_OUTPUT??await mkdtemp(join(tmpdir(),'osp-mobile-updates-'));await mkdir(out,{recursive:true});
+const require=createRequire(repo+'/package.json'),{build}=await import(require.resolve('vite')),react=(await import(require.resolve('@vitejs/plugin-react'))).default;
+const bundle=join(out,'harness');
+await build({configFile:false,root:repo+'/apps/web',plugins:[{name:'kai-fixture',enforce:'pre',resolveId(id,importer){if(id==='./useKai'&&importer?.endsWith('/ImagesPanel.tsx'))return repo+'/apps/web/validation/mobile-kai-fixture.tsx';}},react()],build:{outDir:bundle,emptyOutDir:true,rollupOptions:{input:repo+'/apps/web/validation/mobile-updates.html'}}});
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.png':'image/png'};
+const web=createServer(async(req,res)=>{const file=join(bundle,new URL(req.url,'http://localhost').pathname);try{res.writeHead(200,{'Content-Type':mime[extname(file)]??'application/octet-stream'});res.end(await readFile(file));}catch{res.end();}});await new Promise(r=>web.listen(3842,'127.0.0.1',r));
+const {chromium}=await import(process.env.OSP_PLAYWRIGHT_MODULE??'playwright'),runtime=process.env.OSP_CHROMIUM_MODULE?(await import(process.env.OSP_CHROMIUM_MODULE)).default:undefined;
+const browser=await chromium.launch({headless:true,...(runtime?{executablePath:await runtime.executablePath(),args:runtime.args}:process.env.OSP_CHROMIUM_EXECUTABLE?{executablePath:process.env.OSP_CHROMIUM_EXECUTABLE}:{})});
+const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],checks=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
+const url='http://127.0.0.1:3842/validation/mobile-updates.html';
+try{
+ await page.route('**/v1/link-preview?*',route=>route.fulfill({json:{url:'https://example.com/story',title:'A social link card',description:'A preview of the linked page.',siteName:'Example'}}));
+ await page.goto(url);await page.locator('#kai-image-size').selectOption('3072x2048');assert.match(await page.locator('.kai-image-price').innerText(),/23.75/);
+ await page.getByRole('button',{name:'Open generated image'}).click();await page.getByRole('dialog').getByRole('button',{name:'Edit with AI'}).click();await page.getByText('Image to edit',{exact:true}).waitFor();
+ await page.locator('#kai-image-size').selectOption('2048x2048');assert.match(await page.locator('.kai-image-price').innerText(),/22.5/);
+ await page.getByLabel('Describe your edits').fill('Make the background blue');await page.getByRole('button',{name:'Generate edited image',exact:true}).click();
+ const request=await page.evaluate(()=>window.validation.requests[0]);assert.equal(request.size,'2048x2048');assert.equal(request.prompt,'Make the background blue');assert(request.reference?.length>20);checks.push('larger sizes and generated-image editing send the displayed options');
+ await page.getByRole('button',{name:'Saved images',exact:true}).click();await page.getByRole('button',{name:/Open image:/}).click();await page.getByRole('dialog').getByRole('button',{name:'Edit with AI'}).click();await page.getByLabel('Describe your edits').waitFor();checks.push('saved image opens and becomes an editable reference');
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:out+'/images-mobile.png',fullPage:true});
+ await page.setViewportSize({width:1365,height:900});await page.screenshot({path:out+'/images-desktop.png',fullPage:true});
+ await page.goto(url+'?mode=links');await page.getByLabel('Post text').fill('Read https://example.com/story');await page.getByText('A social link card').waitFor();await page.getByLabel('Media attached').check();assert.equal(await page.locator('.social-link-preview').count(),0);await page.getByLabel('Media attached').uncheck();await page.getByLabel('Remove link preview').click();await page.getByText('Preview dismissed').waitFor();checks.push('link metadata renders, disappears with media and can be dismissed');
+ await page.goto(url+'?mode=mobile');await page.setViewportSize({width:390,height:844});await page.getByLabel(/Feedback strength/).fill('0');assert(await page.getByRole('button',{name:'Test feedback'}).isDisabled());assert.equal(await page.getByRole('switch',{name:'Phone notifications'}).count(),1);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:out+'/mobile-settings.png',fullPage:true});checks.push('mobile settings fit the phone viewport and expose feedback and notifications');
+ assert.deepEqual(errors,[]);await writeFile(out+'/results.json',JSON.stringify({checks,errors},null,2));console.log(checks.map(s=>'PASS '+s).join('\n'));
+}catch(e){await page.screenshot({path:out+'/failure.png',fullPage:true});console.error(e.stack,errors);process.exitCode=1;}finally{await browser.close();web.close();}

@@ -98,7 +98,7 @@ export function MessagesPage() {
   const settingsButton = <Button variant="ghost" aria-label="Message settings" title="Message settings" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}><Icon name="settings" size={19}/></Button>;
   return (
     <div className={`page private-messages${chat || composing ? " has-conversation" : ""}`}>
-      <h1 className="message-mobile-title">Messages</h1>
+      <h1 className="message-mobile-title">Chats</h1>
       <div className="message-toolbar">
       {snapshot.enabled && !chat && !composing && (snapshot.devices?.length ?? 0) > 1 && !snapshot.links?.some(link => link.status === "ready") && <div className="message-history-hint" role="status">
         {snapshot.links?.some(link => link.status === "incoming") ? "A browser has requested access to message history." : "You can link your browsers to share message history."}{" "}
@@ -273,7 +273,7 @@ export function MessagesPage() {
       {snapshot.enabled && !!snapshot.devices?.length && <Card title="Linked browsers" className="linked-browsers">
         <p>Copy existing history and new messages securely between browsers you approve. Each browser keeps its own message keys. Copies use your existing message credits.</p>
         <p className="muted">This browser: <strong className="mono">{snapshot.deviceId?.slice(0, 8)}</strong></p>
-        <p>Open Messages on both browsers. Choose Link here, then compare the code on both screens before approving on the other browser. Only approve a request you started.</p>
+        <p>Open Chats on both browsers. Choose Link here, then compare the code on both screens before approving on the other browser. Only approve a request you started.</p>
         {snapshot.devices.filter(d => !d.current).map(device => {
           const link = snapshot.links?.find(l => l.deviceId === device.id && l.status !== "closed");
           return <div key={device.id} className="browser-link-row">

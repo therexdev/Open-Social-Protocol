@@ -77,7 +77,7 @@ export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccou
               </Button>
             ) : (
               <div className="profile-contact-actions">
-                {viewer && !graph?.blocked.includes(account) && <Link to={`/messages?to=${encodeURIComponent(account)}`} className="btn btn-primary"><Icon name="message" size={18} />Message</Link>}
+                {viewer && !graph?.blocked.includes(account) && <Link to={`/chats?to=${encodeURIComponent(account)}`} className="btn btn-primary"><Icon name="message" size={18} />Message</Link>}
                 <RelationshipActions target={account} graph={graph} onChanged={() => void refresh()} />
               </div>
             )}

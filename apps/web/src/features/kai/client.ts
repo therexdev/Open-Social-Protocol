@@ -1,3 +1,4 @@
+import {imageAtoms,type ImageOptions} from "./imageOptions";
 import { Signer, Serializer, utils, type OperationJson } from "koilib";
 import { fromBase64url, toBase64url, encode, membershipPurchaseOperations, membershipTerms, walletBalance, type ProtocolClient, type MembershipQuote } from "@osp/sdk";
 import { deriveAesKey, EncryptedStore } from "../../vault/encryptedStore";
@@ -18,7 +19,7 @@ const PIN = {
 const service = (import.meta.env.VITE_OSP_KAI_URL || "https://credits.koinosai.com").replace(/\/$/, "");
 type Json = Record<string, any>;
 export interface KaiMessage { role: "user" | "assistant"; content: string; finishReason?: string; model?: string }
-export interface KaiImage {id:string;prompt:string;model:string;createdAt:number}
+export interface KaiImage {size?:string;id:string;prompt:string;model:string;createdAt:number}
 export interface KaiImageFile extends KaiImage {dataUri:string}
 export interface KaiSavedChat {
   id: string; title: string; createdAt: number; updatedAt: number;
@@ -26,8 +27,8 @@ export interface KaiSavedChat {
   syncedRevision?: number; syncedHash?: string; deleted?: boolean;
 }
 export interface KaiState {
-  pendingImage?: {id:string;model:string;prompt:string;linkedToken?:string;linkedWallet?:string|null};
-  lastImage?: {id:string;prompt:string;dataUri:string};
+  pendingImage?: ImageOptions & {id:string;model:string;prompt:string;linkedToken?:string;linkedWallet?:string|null};
+  lastImage?: {id:string;prompt:string;dataUri:string;size?:string};
   importedImage?: string;
   deviceId: string; token?: string; expiresAt?: number;
   messages: KaiMessage[]; usePurchased: boolean; search: boolean;
@@ -38,7 +39,7 @@ export interface KaiState {
   historyInitialized?: boolean;
 }
 export interface KaiOverview {
-  imageModels?: {model:string;label:string;available:boolean;freeEligible:boolean;creditsPerImage:string}[];
+  imageModels?: {model:string;label:string;available:boolean;freeEligible:boolean;creditsPerImage:string;imageEditingVersion?:number;sizes?:{size:string;creditsAtoms:string;creditsPerImage:string}[];referenceCredits?:string}[];
   credits: { free: {available:string;resetAt:number}; membership:{available:string;resetAt:number|null}; purchased:{available:string}; available:string };
   membership: { values: Json[]; pending:string[]; unavailable?:string };
   models: {model:string;available:boolean;label?:string;displayName?:string;contextTokens?:number;maxOutput?:number}[];
@@ -46,7 +47,7 @@ export interface KaiOverview {
   search: boolean;
 }
 const hex = (b: Uint8Array) => [...b].map(n => n.toString(16).padStart(2,"0")).join("");
-const validImageBytes=(value:unknown):value is string=>typeof value==="string"&&value.length<=8*1024*1024&&/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(value);
+const validImageBytes=(value:unknown):value is string=>typeof value==="string"&&value.length<=40*1024*1024&&/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(value);
 const validImage=(value:KaiImage)=>value&&/^[a-f0-9]{64}$/.test(value.id)&&typeof value.prompt==="string"&&value.prompt.length<=4000&&value.model==="akash-flux2-klein-4b"&&Number.isSafeInteger(value.createdAt)&&value.createdAt>=0;
 const concat = (...values: Uint8Array[]) => {const all=new Uint8Array(values.reduce((n,b)=>n+b.length,0));let at=0;for(const b of values){all.set(b,at);at+=b.length;}return all;};
 export const creditNumber = (atoms: string = "0") => (Number(atoms)/100000).toLocaleString(undefined,{maximumFractionDigits:2});
@@ -180,18 +181,20 @@ export class KaiClient {
     this.overviewRequest=(async()=>{if(this.payments)this.state.pendingPayment=await this.payments.load();return this.call<KaiOverview>("/overview");})();
     try{return await this.overviewRequest;}finally{this.overviewRequest=undefined;}
   }
-  async generateImage(prompt:string,linked=false) {
+  async generateImage(prompt:string,linked=false,options:ImageOptions={}) {
     if(this.sending)throw new Error("Wait for the current KAI request to finish.");this.sending=true;
     try {
       if(!this.state.pendingImage) {
         if(!prompt.trim() || prompt.length>4000)throw new Error("Describe your image in 1–4,000 characters.");
-        this.state.pendingImage={id:crypto.randomUUID(),model:"akash-flux2-klein-4b",prompt,...(linked&&this.state.linkedToken?{linkedToken:this.state.linkedToken,linkedWallet:this.state.linkedWallet??null}:{})};
+        const size=options.size??"1024x1024",maxCharge=imageAtoms(size,!!options.reference);
+        if(options.reference&&(options.reference.length>700000||!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(options.reference)))throw Error("Choose a valid reference image.");
+        this.state.pendingImage={...(size!=="1024x1024"||options.reference?{...options,size,maxCharge}:{}),id:crypto.randomUUID(),model:"akash-flux2-klein-4b",prompt,...(linked&&this.state.linkedToken?{linkedToken:this.state.linkedToken,linkedWallet:this.state.linkedWallet??null}:{})};
         await this.save();
       }
       const {id,...request}=this.state.pendingImage,result=await this.call("/images/generations",request,id);
       const b64=result.data?.[0]?.b64_json;
-      if(result.model!=="akash-flux2-klein-4b"||result.kai?.credits_atoms!=="1750000"||typeof b64!=="string"||b64.length>8*1024*1024||!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(b64))throw new Error("KAI returned an unreadable image. Retry to recover the saved request.");
-      this.state.lastImage={id:result.id,prompt:request.prompt,dataUri:`data:image/png;base64,${b64}`};this.state.pendingImage=undefined;await this.save();return result;
+      if(result.model!=="akash-flux2-klein-4b"||result.kai?.credits_atoms!==imageAtoms(request.size,!!request.reference)||typeof b64!=="string"||b64.length>40*1024*1024||!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(b64))throw new Error("KAI returned an unreadable image. Retry to recover the saved request.");
+      this.state.lastImage={id:result.id,prompt:request.prompt,size:request.size??"1024x1024",dataUri:`data:image/png;base64,${b64}`};this.state.pendingImage=undefined;await this.save();return result;
     } finally {this.sending=false;}
   }
   async clearImageRequest(){if(this.sending)throw new Error("Wait for the current image request to finish.");this.state.pendingImage=undefined;await this.save();}
@@ -207,7 +210,7 @@ export class KaiClient {
     if(this.imageReads.has(id))return this.imageReads.get(id)!;
     const task=(async()=>{const value=await this.call<KaiImage&{b64:string}>("/images/read",{id});
       if(!validImage(value)||value.id!==id||!validImageBytes(value.b64))throw new Error("This saved image could not be read.");
-      const image={id:value.id,prompt:value.prompt,model:value.model,createdAt:value.createdAt,dataUri:`data:image/png;base64,${value.b64}`};
+      const image={id:value.id,prompt:value.prompt,model:value.model,createdAt:value.createdAt,size:value.size??"1024x1024",dataUri:`data:image/png;base64,${value.b64}`};
       if(!this.closed){if(this.imageCache.size>=8)this.imageCache.delete(this.imageCache.keys().next().value!);this.imageCache.set(id,image);}return image;
     })().finally(()=>this.imageReads.delete(id));this.imageReads.set(id,task);return task;
   }

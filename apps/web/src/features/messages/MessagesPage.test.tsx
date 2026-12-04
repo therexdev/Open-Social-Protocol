@@ -31,7 +31,7 @@ beforeEach(() => {
   mocks.value.snapshot = { enabled: false, registered: false, autoConnect: true, chats: [], pending: 0, error: "" };
 });
 afterEach(async () => { await act(async () => root?.unmount()); container?.remove(); vi.useRealTimers(); });
-async function mount(url = "/messages") {
+async function mount(url = "/chats") {
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
   await act(async () => root.render(<MemoryRouter initialEntries={[url]}><MessagesPage /></MemoryRouter>));
 }
@@ -68,13 +68,13 @@ it("shows pending local messages and names while delivery continues", async () =
 });
 it("keeps older text in view and offers a jump to newly received messages", async () => {
   enabled(); mocks.value.snapshot.chats = [chat()];
-  await mount(`/messages?to=${bob}`);
+  await mount(`/chats?to=${bob}`);
   const history = container.querySelector<HTMLDivElement>(".message-history")!;
   Object.defineProperties(history, { scrollHeight: { value: 1500, configurable: true }, clientHeight: { value: 400 } });
   history.scrollTop = 100;
   await act(async () => history.dispatchEvent(new Event("scroll", { bubbles: true })));
   mocks.value.snapshot.chats[0].messages.push({ id: "new", text: "Just arrived", mine: false, timestamp: 2, state: "confirming" });
-  await act(async () => root.render(<MemoryRouter initialEntries={[`/messages?to=${bob}`]}><MessagesPage /></MemoryRouter>));
+  await act(async () => root.render(<MemoryRouter initialEntries={[`/chats?to=${bob}`]}><MessagesPage /></MemoryRouter>));
   expect(history.scrollTop).toBe(100);
   expect(container.textContent).toContain("Updates automatically");
   await act(async () => container.querySelector<HTMLButtonElement>(".message-new-arrivals")!.click());
@@ -96,7 +96,7 @@ it("distinguishes local queue, submitted, and on-chain messages without claiming
     { id: "submitted", text: "Broadcast", mine: true, timestamp: 2, state: "submitted" },
     { id: "included", text: "Included", mine: true, timestamp: 3, state: "confirming" },
   ] }];
-  await mount(`/messages?to=${bob}`);
+  await mount(`/chats?to=${bob}`);
   expect(container.textContent).toContain("Queued on this browser");
   expect(container.textContent).toContain("Submitted · waiting for the network");
   expect(container.textContent).toContain("On chain · confirming");
@@ -117,16 +117,16 @@ it("offers linking when the account has multiple messaging devices", async () =>
 });
 it("opens a friend's existing chat from a profile link without creating a request", async () => {
   enabled(); mocks.value.snapshot.chats = [chat()];
-  await mount(`/messages?to=${bob}`);
+  await mount(`/chats?to=${bob}`);
   expect(container.textContent).toContain("Saved before sending");
   expect(container.querySelector(".chat-composer")).not.toBeNull();
   expect(mocks.value.service.start).not.toHaveBeenCalled();
 });
 it("preserves a profile recipient through browser setup without auto-sending", async () => {
-  await mount(`/messages?to=${bob}`);
+  await mount(`/chats?to=${bob}`);
   expect(mocks.value.service.start).not.toHaveBeenCalled();
   enabled();
-  await act(async () => root.render(<MemoryRouter initialEntries={[`/messages?to=${bob}`]}><MessagesPage /></MemoryRouter>));
+  await act(async () => root.render(<MemoryRouter initialEntries={[`/chats?to=${bob}`]}><MessagesPage /></MemoryRouter>));
   expect(container.querySelector<HTMLInputElement>('[role="combobox"]')?.value).toBe("Jim Profits");
   await type("textarea", "Hello Jim");
   await act(async () => button("Send message").click());
@@ -167,7 +167,7 @@ it("searches duplicate names, ignores stale results, and supports keyboard selec
   expect(mocks.value.service.queueMessage).toHaveBeenCalledWith(other, "Hello Jim");
 });
 it("editing a chosen recipient disables sending until the new person is selected", async () => {
-  enabled(); await mount(`/messages?to=${bob}`);
+  enabled(); await mount(`/chats?to=${bob}`);
   await type('[role="combobox"]', "Someone else");
   expect(container.querySelector<HTMLInputElement>('[role="combobox"]')?.value).toBe("Someone else");
   expect(button("Send message").disabled).toBe(true);
@@ -310,7 +310,7 @@ it("records, previews and sends a voice note in the selected conversation", asyn
   Object.defineProperty(URL, "createObjectURL", { value: () => "blob:local-preview", configurable: true });
   Object.defineProperty(URL, "revokeObjectURL", { value: vi.fn(), configurable: true });
   try {
-    await mount(`/messages?to=${bob}`);
+    await mount(`/chats?to=${bob}`);
     await act(async () => button("Record voice").click());
     expect(button("Send message").disabled).toBe(true);
     const stop = [...container.querySelectorAll("button")].find(b => b.textContent?.startsWith("Stop"))!;

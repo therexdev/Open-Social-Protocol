@@ -20,7 +20,9 @@ if(env.OSP_CHAT_STORAGE==="r2"){
   writeObject=async(bytes,digest)=>{const key=`osp-chat/${manifest.contract}/${digest.replace(/=/g,"")}`;await s3!.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:bytes,ContentType:"application/octet-stream",CacheControl:"public, max-age=31536000, immutable"}),{abortSignal:AbortSignal.timeout(120000)});return `${publicUrl}/${key}`;};
   readObject=async location=>{if(!location.startsWith(`${publicUrl}/osp-chat/${manifest.contract}/`))throw Error("Invalid attachment storage URL");const r=await fetch(location,{signal:AbortSignal.timeout(60000),redirect:"error"});if(!r.ok)throw Error("Attachment storage is unavailable");return new Uint8Array(await r.arrayBuffer());};
 }
-const {app}=await createChatServer({db:env.OSP_CHAT_DB??"data/chat-mainnet.sqlite",files:env.OSP_CHAT_FILES??"data/chat-files",ledger,origins:(env.OSP_CHAT_ORIGINS??"https://opensocial.online,https://www.opensocial.online").split(",").map(s=>s.trim()),maxFileBytes:Number(env.OSP_CHAT_MAX_FILE_BYTES??268435456),writeObject,readObject});
+const vapidPublic=secret("OSP_PUSH_PUBLIC_KEY"),vapidPrivate=secret("OSP_PUSH_PRIVATE_KEY");
+const push=vapidPublic&&vapidPrivate?{publicKey:vapidPublic,privateKey:vapidPrivate,subject:env.OSP_PUSH_SUBJECT??"https://opensocial.online",indexerUrl:env.OSP_PUSH_INDEXER_URL,indexerToken:secret("OSP_PUSH_DELIVERY_TOKEN")}:undefined;
+const {app}=await createChatServer({push,db:env.OSP_CHAT_DB??"data/chat-mainnet.sqlite",files:env.OSP_CHAT_FILES??"data/chat-files",ledger,origins:(env.OSP_CHAT_ORIGINS??"https://opensocial.online,https://www.opensocial.online").split(",").map(s=>s.trim()),maxFileBytes:Number(env.OSP_CHAT_MAX_FILE_BYTES??268435456),writeObject,readObject});
 await app.listen({host:env.OSP_CHAT_HOST??"127.0.0.1",port:Number(env.OSP_CHAT_PORT??8792)});
 console.log(`Open Social chat listening on ${env.OSP_CHAT_HOST??"127.0.0.1"}:${env.OSP_CHAT_PORT??8792}; payer ${ledger.payer.getAddress()}; funding: ${ledger.funding}; encrypted attachments: ${s3?"R2":"disk"}`);
 const shutdown=async()=>{await app.close();s3?.destroy();process.exit(0);};process.on("SIGTERM",shutdown);process.on("SIGINT",shutdown);

@@ -22,13 +22,13 @@ async function mount(account: string) {
 }
 it("links another profile directly to its message recipient", async () => {
   await mount(peer);
-  expect(box.querySelector(`a[href="/messages?to=${peer}"]`)?.textContent).toBe("Message");
+  expect(box.querySelector(`a[href="/chats?to=${peer}"]`)?.textContent).toBe("Message");
 });
 it("does not offer messaging your own profile", async () => {
-  await mount(self); expect(box.querySelector('a[href^="/messages"]')).toBeNull();
+  await mount(self); expect(box.querySelector('a[href^="/chats"]')).toBeNull();
 });
 it("does not offer a message shortcut for a blocked profile", async () => {
-  mocks.blocked = [peer]; await mount(peer); expect(box.querySelector('a[href^="/messages"]')).toBeNull();
+  mocks.blocked = [peer]; await mount(peer); expect(box.querySelector('a[href^="/chats"]')).toBeNull();
 });
 
 it("opens Music for the selected personal profile", async () => {

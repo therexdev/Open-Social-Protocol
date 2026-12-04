@@ -63,6 +63,7 @@ export async function planDraft(deps: PublishDeps, request: PublishRequest): Pro
     me: deps.session.identity,
     keys: deps.session.keys,
     text: request.draft.text,
+    linkPreview: request.draft.linkPreview,
     quote: request.draft.quote,
     ...(request.draft.poll && { poll: request.draft.poll }),
     audience,

@@ -16,7 +16,7 @@ it('offers an attributed quote composer and copies the canonical website permali
  expect(writeText).toHaveBeenCalledWith(postPermalink(id));expect(box.textContent).toContain('Link copied');expect(document.querySelector('.share-menu')).toBeNull();
 });
 it('allows copying a private link but cannot make an attributed public quote of it',async()=>{
- await render(false);expect(document.querySelector('.share-menu a')).toBeNull();expect(document.querySelector('.share-menu')?.textContent).toContain('Copy Link');
+ await render(false);expect(document.querySelector('.share-menu a[href^="/compose"]')).toBeNull();expect(document.querySelector('.share-menu')?.textContent).toContain('Copy Link');
  await act(async()=>document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
  expect(document.querySelector('.share-menu')).toBeNull();expect(document.activeElement).toBe(box.querySelector('button'));
 });
@@ -31,4 +31,9 @@ it('keeps share choices in a modal rather than attaching coordinates to a post f
  await render();const dialog=document.querySelector<HTMLDialogElement>('.share-dialog')!;
  expect(dialog.parentElement).toBe(document.body);expect(dialog.style.left).toBe('');expect(dialog.style.top).toBe('');
  expect(dialog.getAttribute('aria-modal')).toBe('true');
+});
+
+it('offers an X draft containing only the canonical post link and generic text',async()=>{
+ await render(false);const link=document.querySelector<HTMLAnchorElement>('a[href^="https://x.com/intent/post"]')!;const url=new URL(link.href);
+ expect(url.searchParams.get('url')).toBe(postPermalink(id));expect(url.searchParams.get('text')).toBe('Check out this post on OpenSocial');expect(link.rel).toBe('noopener noreferrer');
 });
