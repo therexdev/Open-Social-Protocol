@@ -28,6 +28,31 @@ try{
   await Promise.all(pages.map((p,i)=>p.goto(`http://127.0.0.1:3840/validation/chat.html?who=${i}`)));
   await Promise.all(pages.map(p=>p.waitForFunction(()=>window.chat?.snapshot.ready,{},{timeout:30000})));
   await check('two independent browsers initialize messaging automatically',async()=>assert.equal(await a.evaluate(()=>window.chat.snapshot.ready),true));
+  await check('all eleven colors apply immediately and keep the chat service running',async()=>{
+    await a.evaluate(()=>window.originalChat=window.chat);
+    await a.locator('.sidebar').getByRole('link',{name:'Settings',exact:true}).click();
+    await a.getByRole('radio').first().waitFor({state:'attached'});assert.equal(await a.getByRole('radio').count(),11);
+    for(const color of ['green','blue','indigo','purple','rose','coral','amber','olive','slate','white','black']){
+      await a.locator(`.appearance-choice:has(input[value="${color}"])`).click();
+      assert.equal(await a.evaluate(()=>document.documentElement.dataset.appearance),color);
+      assert(await a.evaluate(()=>window.chat===window.originalChat));
+      if(['green','blue','rose','white','black'].includes(color))await a.screenshot({animations:'disabled',path:out+`/appearance-${color}-desktop.png`});
+    }
+  });
+  await check('native keyboard controls, cross-tab changes and reload retain the chosen color',async()=>{
+    await a.locator('input[value="white"]').focus();await a.keyboard.press('ArrowRight');
+    assert.equal(await a.evaluate(()=>document.documentElement.dataset.appearance),'black');
+    const tab=await contexts[0].newPage();await tab.goto('http://127.0.0.1:3840/validation/chat.html?who=0');
+    await tab.waitForFunction(()=>document.documentElement.dataset.appearance==='black');
+    await a.locator('.appearance-choice:has(input[value="blue"])').click();await tab.waitForFunction(()=>document.documentElement.dataset.appearance==='blue');
+    await a.locator('.appearance-choice:has(input[value="black"])').click();await tab.close();
+    await a.setViewportSize({width:390,height:844});await a.screenshot({animations:'disabled',path:out+'/appearance-black-mobile.png',fullPage:true});
+    assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await a.reload();await a.waitForFunction(()=>window.chat?.snapshot.ready);
+    assert.equal(await a.evaluate(()=>document.documentElement.dataset.appearance),'black');
+    assert.equal(await b.evaluate(()=>document.documentElement.dataset.appearance),'green');
+    await a.setViewportSize({width:1500,height:950});
+  });
   const peer=await b.evaluate(()=>window.chat.me.account);
   await a.getByRole('button',{name:'New message or group'}).click();await a.getByRole('combobox',{name:'Find a person'}).fill('Jordan');await a.getByRole('option').first().click();
   await a.getByRole('textbox',{name:'Message',exact:true}).waitFor();await a.getByRole('textbox',{name:'Message',exact:true}).fill('Hello Jordan. The new messages are ready to try.');await a.getByRole('button',{name:'Send message',exact:true}).click();
@@ -71,6 +96,24 @@ try{
   await a.getByRole('button',{name:'Close information'}).click();
   await check('second channel reveals group channel list',async()=>await a.locator('.chat-topics').waitFor());
   await check('tag-restricted channel is absent for the other member',async()=>{await b.evaluate(()=>window.chat.sync());assert.equal(await b.evaluate(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders').channels.some(c=>c.name==='Design studio')),false);});
+  await a.locator('.chat-topic-row').filter({hasText:'General'}).click();await a.getByRole('button',{name:'Conversation information'}).click();await a.getByRole('button',{name:'Add a channel',exact:true}).first().click();await a.getByRole('textbox',{name:'Channel name'}).fill('Announcements');await a.getByRole('button',{name:'Save channel',exact:true}).click();
+  await a.waitForFunction(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.channels.length===3&&!window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.pending);
+  await a.getByRole('button',{name:'Group, members & tags'}).click();await a.getByRole('button',{name:'Channels',exact:true}).click();
+  await a.getByRole('button',{name:'Move Announcements up',exact:true}).click();await a.getByRole('button',{name:'Move Announcements up',exact:true}).click();
+  await a.screenshot({animations:'disabled',path:out+'/channel-order-desktop.png'});await a.setViewportSize({width:390,height:844});await a.screenshot({animations:'disabled',path:out+'/channel-order-mobile.png'});
+  assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await a.getByRole('button',{name:'Save group',exact:true}).click();await a.setViewportSize({width:1500,height:950});
+  await check('saved channel order reaches other members while restricted channels stay hidden',async()=>{
+    await a.waitForFunction(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.channels[0].name==='Announcements'&&!window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.pending);
+    await b.waitForFunction(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.channels[0].name==='Announcements');
+    assert.deepEqual(await a.evaluate(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders').channels.map(c=>c.name)),['Announcements','General','Design studio']);
+    assert.deepEqual(await b.evaluate(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders').channels.map(c=>c.name)),['Announcements','General']);
+    await a.reload();await a.waitForFunction(()=>window.chat?.snapshot.ready);assert.deepEqual(await a.evaluate(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders').channels.map(c=>c.name)),['Announcements','General','Design studio']);
+  });
+  await a.locator('.chat-topic-row').filter({hasText:'General'}).click();
+  await b.locator('.chat-topic-row').filter({hasText:'General'}).click();
+  await a.getByRole('textbox',{name:'Message',exact:true}).fill('Channel ordering saved, and this conversation keeps going.');await a.getByRole('button',{name:'Send message',exact:true}).click();
+  await check('existing history and live delivery survive channel reordering',async()=>{await b.locator('.chat-message-text').filter({hasText:'Channel ordering saved'}).waitFor();await a.locator('.chat-message-text').filter({hasText:'Welcome in!'}).waitFor();});
   await a.locator('.chat-topic-row').filter({hasText:'General'}).click();await a.screenshot({animations:'disabled',path:out+'/chat-desktop.png'});
   await a.setViewportSize({width:390,height:844});await a.screenshot({animations:'disabled',path:out+'/chat-mobile-conversation.png'});
   await check('mobile composer fits above viewport edge',async()=>{const r=await a.locator('.chat-composer').boundingBox();assert(r&&r.y>=0&&r.y+r.height<=844);assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));});

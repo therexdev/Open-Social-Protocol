@@ -1,3 +1,4 @@
+import {AppearanceSettings} from "./AppearanceSettings";
 import { MobileSettings } from "./MobileSettings";
 import { TippingSettings } from "../tipping/TippingSettings";
 import { ProfileSettings } from "../profile/ProfileSettings";
@@ -317,7 +318,7 @@ export function SettingsPage() {
     <div className="page settings-page">
       <div className="page-header"><div><h1>Settings</h1><p className="page-subtitle">Make this space your own.</p></div></div>
       <div className="settings-layout"><nav className="settings-nav" aria-label="Settings categories">{sections.map(item => <button key={item.value} className={`nav-item${section === item.value ? " active" : ""}`} aria-current={section === item.value ? "page" : undefined} onClick={() => setSection(item.value)}><Icon name={item.icon} size={20}/>{item.label}</button>)}</nav><div className="settings-content"><p className="settings-description">{sections.find(item => item.value === section)?.detail}</p>
-      <section hidden={section !== "appearance"} aria-label="Appearance and gesture settings"><GestureSettings/></section>
+      <section hidden={section !== "appearance"} aria-label="Appearance and gesture settings"><div className="stack"><AppearanceSettings/><GestureSettings/></div></section>
       <section hidden={section !== "mobile"} aria-label="Mobile settings"><MobileSettings/></section>
       <section hidden={section !== "tipping"} aria-label="Tipping settings"><TippingSettings/></section>
       <section hidden={section !== "network"} aria-label="Network settings">

@@ -22,7 +22,7 @@ const requests = [];
 const timers = new Set();
 const pending = [];
 const doc = dom.window.document;
-dom.window.localStorage.setItem("osp.web.settings", JSON.stringify({ network: process.env.VITE_OSP_NETWORK || "harbinger", indexerUrl: "", sponsorUrls: [], rpcUrls: [], payment: "sponsor-then-self" }));
+dom.window.localStorage.setItem("osp.web.settings", JSON.stringify({ network: process.env.VITE_OSP_NETWORK || "harbinger", indexerUrl: "", sponsorUrls: [], rpcUrls: [], payment: "sponsor-then-self", appearanceColor: "black" }));
 const matchMedia = query => ({ media: query, matches: false, addEventListener() {}, removeEventListener() {} });
 const fetch = async input => {
   const url = new URL(String(input), dom.window.location.href);
@@ -61,6 +61,11 @@ function moduleAt(filename) {
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
 try {
+  const appearance = doc.head.querySelector('#osp-appearance-init');
+  assert.ok(appearance, "The saved appearance must initialize in the document head");
+  vm.runInContext(appearance.textContent, context);
+  assert.equal(doc.documentElement.dataset.appearance, "black", "Dark mode must restore before React loads");
+  assert.equal(doc.querySelector('meta[name="theme-color"]')?.content, "#111315");
   const entry = moduleAt(path.join(dist, doc.querySelector('script[type="module"]').getAttribute("src").replace(/^\//, "")));
   await entry.link((specifier, parent) => moduleAt(path.resolve(path.dirname(parent.identifier), specifier)));
   await entry.evaluate();
@@ -77,6 +82,14 @@ try {
   // Inspect the effective sponsor through the real Settings UI, not a replacement resolver.
   doc.querySelector('.sidebar a[href="/settings"]').click();
   for (let i = 0; i < 20 && !doc.body.textContent.includes("Network and endpoints"); i++) await settle();
+  const appearanceCategory = [...doc.querySelectorAll('.settings-nav button')].find(button => button.textContent.includes("Appearance"));
+  assert.ok(appearanceCategory, "Settings must expose the color picker");
+  appearanceCategory.click(); await settle();
+  assert.equal(doc.querySelectorAll('input[name="appearance-color"]').length, 11);
+  assert.equal(doc.querySelector('input[name="appearance-color"]:checked')?.value, "black");
+  doc.querySelector('input[name="appearance-color"][value="green"]').click(); await settle();
+  assert.equal(doc.documentElement.dataset.appearance, "green");
+  assert.equal(doc.documentElement.style.getPropertyValue('--palette-surface'), "", "Switching to Green must restore the existing default colors");
   const networkCategory = [...doc.querySelectorAll('.settings-nav button')].find(button => button.textContent.includes("Network & endpoints"));
   assert.ok(networkCategory, "Settings navigation has no network category");
   networkCategory.click();

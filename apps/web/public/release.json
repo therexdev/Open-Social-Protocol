@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "2026-12-04-mobile-chats-image-editing-0.10.0",
+  "release": "2026-12-04-colors-channel-order-0.10.1",
   "mainnetAccountsDefault": 1,
   "accountsConfigSmoke": 1,
   "imageGenerationVersion": 1,
@@ -171,5 +171,8 @@
   "shareOnXVersion": 1,
   "composedLinkPreviewsVersion": 1,
   "compactPostSpacingVersion": 1,
-  "imageEditingVersion": 1
+  "imageEditingVersion": 1,
+  "appearanceColorsVersion": 1,
+  "appearanceColorCount": 11,
+  "groupChannelOrderVersion": 1
 }

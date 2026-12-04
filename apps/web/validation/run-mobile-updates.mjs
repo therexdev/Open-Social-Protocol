@@ -16,6 +16,7 @@ const browser=await chromium.launch({headless:true,...(runtime?{executablePath:a
 const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],checks=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
 const url='http://127.0.0.1:3842/validation/mobile-updates.html';
 try{
+ if(process.env.OSP_APPEARANCE)await page.addInitScript(color=>localStorage.setItem('osp.web.settings',JSON.stringify({appearanceColor:color})),process.env.OSP_APPEARANCE);
  await page.route('**/v1/link-preview?*',route=>route.fulfill({json:{url:'https://example.com/story',title:'A social link card',description:'A preview of the linked page.',siteName:'Example'}}));
  await page.goto(url);await page.locator('#kai-image-size').selectOption('3072x2048');assert.match(await page.locator('.kai-image-price').innerText(),/23.75/);
  await page.getByRole('button',{name:'Open generated image'}).click();await page.getByRole('dialog').getByRole('button',{name:'Edit with AI'}).click();await page.getByText('Image to edit',{exact:true}).waitFor();
