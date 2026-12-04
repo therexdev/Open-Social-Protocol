@@ -7,7 +7,6 @@ import { useProfiles } from "../stores/profiles";
 const h = vi.hoisted(() => ({ indexer: { configured: true, graph: vi.fn(), profile: vi.fn(), feed: vi.fn() } }));
 vi.mock("../api/services", () => ({ useServices: () => ({ indexer: h.indexer }) }));
 vi.mock("../vault/context", () => ({ useVault: (select: any) => select({ account: "alice", status: "unlocked" }) }));
-vi.mock("../features/messages/PrivateMessagingProvider", () => ({ usePrivateMessaging: () => ({ snapshot: { chats: [] } }) }));
 vi.mock("../features/composer/PublishingProvider", () => ({ usePublishing: () => ({ posts: [] }) }));
 let root: Root, box: HTMLDivElement;
 const empty = { friends: [], blocked: [], following: [], followers: [], pendingIncoming: [], pendingOutgoing: [] };

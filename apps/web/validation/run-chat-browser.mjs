@@ -28,6 +28,7 @@ try{
   await Promise.all(pages.map((p,i)=>p.goto(`http://127.0.0.1:3840/validation/chat.html?who=${i}`)));
   await Promise.all(pages.map(p=>p.waitForFunction(()=>window.chat?.snapshot.ready,{},{timeout:30000})));
   await check('two independent browsers initialize messaging automatically',async()=>assert.equal(await a.evaluate(()=>window.chat.snapshot.ready),true));
+  await check('desktop inbox offers current Chats without the retired screen',async()=>{assert.equal(await a.locator('.chat-inbox-footer').innerText(),'Private conversations');assert.equal(await a.locator('a[href*="/legacy"]').count(),0);});
   await check('all eleven colors apply immediately and keep the chat service running',async()=>{
     await a.evaluate(()=>window.originalChat=window.chat);
     await a.locator('.sidebar').getByRole('link',{name:'Settings',exact:true}).click();
@@ -120,7 +121,7 @@ try{
   await a.getByRole('button',{name:'Back to conversations'}).click();await a.locator('.chat-topics').waitFor();await a.screenshot({animations:'disabled',path:out+'/chat-mobile-channels.png'});
   await check('mobile group opens channel list and private channel remains selectable',async()=>assert(await a.locator('.chat-topic-row').filter({hasText:'Design studio'}).isVisible()));
   await a.getByRole('button',{name:'All conversations',exact:true}).click();await a.screenshot({animations:'disabled',path:out+'/chat-mobile-inbox.png'});
-  await check('mobile inbox fits without horizontal overflow',async()=>assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)));
+  await check('mobile inbox fits without horizontal overflow or an Earlier chats link',async()=>{assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.equal(await a.locator('.chat-inbox-footer').innerText(),'Private conversations');assert.equal(await a.locator('a[href*="/legacy"]').count(),0);});
   await check('no uncaught browser exceptions',async()=>assert.deepEqual(errors,[]));
   await writeFile(out+'/chat-browser-results.json',JSON.stringify({checks,errors},null,2));console.log(`Browser validation artifacts: ${out}`);
 }catch(e){console.error(e.stack);for(let i=0;i<pages.length;i++)await pages[i].screenshot({animations:'disabled',path:out+`/chat-failure-${i}.png`});await writeFile(out+'/chat-browser-failure.json',JSON.stringify({error:e.message,checks,errors,snapshots:await Promise.all(pages.map(p=>p.evaluate(()=>window.chat?.snapshot).catch(()=>null)))},null,2));process.exitCode=1;}finally{await browser.close();relay.kill();web.close();}
