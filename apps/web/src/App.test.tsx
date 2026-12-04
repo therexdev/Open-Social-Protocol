@@ -98,7 +98,7 @@ describe("App", () => {
     const { container } = await render(path + context, vault);
     expect(container.querySelector('[data-testid="route-location"]')?.textContent).toBe("/chats" + context);
     expect(container.querySelector(".chat-workspace")).not.toBeNull();
-    expect(container.querySelector(".chat-inbox-footer")?.textContent).toBe("Private conversations");
+    expect(container.querySelector(".chat-inbox-footer")).toBeNull();
     expect(container.querySelector('a[href*="/legacy"]')).toBeNull();
     expect(container.textContent).not.toContain("Earlier chats");
   });
