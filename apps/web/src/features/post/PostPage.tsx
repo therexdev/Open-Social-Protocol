@@ -46,7 +46,7 @@ function EditDialog({ post, onDone, onCancel }: { post: PostView; onDone: () => 
       {post.economy?.reward && !post.economy.reward.settled && (
         <Notice kind="warning">This version has reward votes. Publishing an edit before settlement makes its pending OSAT reward zero and closes voting on this post.</Notice>
       )}
-      {post.replyTo && post.audience !== AUDIENCE.EVERYONE
+      {post.replyTo
         ? <CommentEdit parentId={post.replyTo} editor={editor}/>
         : <ComposerForm {...editor}/>}
     </Card>

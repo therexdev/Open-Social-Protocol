@@ -3831,6 +3831,11 @@ export namespace publications {
         writer.uint32(40);
         writer.uint32(message.quote_reference_version);
       }
+
+      if (message.post_visibility_version != 0) {
+        writer.uint32(48);
+        writer.uint32(message.post_visibility_version);
+      }
     }
 
     static decode(reader: Reader, length: i32): get_library_version_result {
@@ -3860,6 +3865,10 @@ export namespace publications {
             message.quote_reference_version = reader.uint32();
             break;
 
+          case 6:
+            message.post_visibility_version = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -3874,19 +3883,22 @@ export namespace publications {
     content_reference_version: u32;
     hosted_manifest_version: u32;
     quote_reference_version: u32;
+    post_visibility_version: u32;
 
     constructor(
       version: u32 = 0,
       external_media_version: u32 = 0,
       content_reference_version: u32 = 0,
       hosted_manifest_version: u32 = 0,
-      quote_reference_version: u32 = 0
+      quote_reference_version: u32 = 0,
+      post_visibility_version: u32 = 0
     ) {
       this.version = version;
       this.external_media_version = external_media_version;
       this.content_reference_version = content_reference_version;
       this.hosted_manifest_version = hosted_manifest_version;
       this.quote_reference_version = quote_reference_version;
+      this.post_visibility_version = post_visibility_version;
     }
   }
 

@@ -11,3 +11,4 @@ wallets
 *.key
 *.log
 testnet-evidence
+deployment-progress

@@ -12,11 +12,11 @@ import { createVideoPoster } from "../media/videoPoster";
 import { GroupPicker } from "./GroupPicker";
 import { AccountPicker } from "../library/AccountPicker";
 import { prepareArchivedPhoto } from "./archivePhoto";
-/** Text + audience + optional media reference, ending in an explicit confirmation dialog. */
+/** Text, audience and attachments, saved to the publishing queue with one action. */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AUDIENCE, LIMITS, POST_TEXT_MAX_CHARACTERS, voiceStorageUnits, validatePoll, PHOTO_MAX_BYTES, HOSTED_MEDIA_DEFAULT_MAX_BYTES, HOSTED_FILE_MAX_BYTES, MUSIC_MAX_BYTES, VOICE_MAX_BYTES, photoCost, requirePhotoLibrary } from "@osp/sdk";
 import { usesExternalMedia } from "../../api/mediaStorage";
-import { Button, ConfirmDialog, Field, Notice } from "../../components/ui";
+import { Button, Field, Notice } from "../../components/ui";
 import { errorMessage } from "../../util/format";
 import type { DraftRecord } from "../../vault/store";
 import { newDraft } from "./drafts";
@@ -25,7 +25,6 @@ import { usePublish } from "./usePublish";
 import { useCanAct } from "../session";
 import { useVault } from "../../vault/context";
 import { bytesOf } from "../../util/bytes";
-import { audienceLabel } from "../feed/PostCard";
 import { Avatar, Icon } from "../../components/Icon";
 import { useServices } from "../../api/services";
 import { useVaultStore } from "../../vault/context";
@@ -34,7 +33,6 @@ import { PhotoReadError } from "./preparePhoto";
 import { MediaPhoto } from "../../components/MediaPhoto";
 import { toBase64url } from "../../util/bytes";
 import { RichPostEditor } from "./LazyRichPostEditor";
-import { PostMarkdown } from "../../components/PostMarkdown";
 
 export interface ComposerFormProps {
   quote?: DraftRecord["quote"];
@@ -89,11 +87,13 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
   const [capturing, setCapturing] = useState(false);
   const [attaching, setAttaching] = useState(false);
   const [error, setError] = useState<string | undefined>();
-  const [confirm, setConfirm] = useState<DraftRecord | undefined>();
+  const sending = useRef(false);
+  const editingPost = !!edit || !!draft?.edit;
+  const [visibilityEditable, setVisibilityEditable] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => () => { uploadController.current?.abort(); for (const url of previews.current.values()) URL.revokeObjectURL(url); previews.current.clear(); },[session]);
-  useEffect(() => { setAttaching(false); setUploadStatus(""); if (!session) { setMedia([]); setRecordingKind(undefined); setConfirm(undefined); } },[session]);
+  useEffect(() => { setAttaching(false); setUploadStatus(""); if (!session) { setMedia([]); setRecordingKind(undefined); } },[session]);
 
   useEffect(() => {
     if (draft) {
@@ -196,6 +196,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
   };
 
   const prepare = async () => {
+    if (sending.current || busy) return;
     setError(undefined);
     if (!can.ok) {
       setError(can.reason);
@@ -206,6 +207,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
       setError(galleryOnly ? "Add a photo first." : "Write something or upload a file first.");
       return;
     }
+    sending.current = true;
     setBusy(true);
     try {
       const record: DraftRecord = draft
@@ -226,20 +228,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
         validatePoll(poll);
         record.poll = poll;
       } else delete record.poll;
-      setConfirm(record);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const send = async () => {
-    if (!confirm || busy) return;
-    setBusy(true);
-    try {
-      const accepted = await start({ draft: confirm, media });
-      setConfirm(undefined);
+      const accepted = await start({ draft: record, media });
       setText("");
       setPollEnabled(false);
       setPollOptions(["", ""]);
@@ -248,12 +237,20 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
       for (const url of previews.current.values()) URL.revokeObjectURL(url); previews.current.clear();
       onSubmitted?.(accepted);
     } catch (e) {
-      setConfirm(undefined);
       setError(errorMessage(e));
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    let active = true; setVisibilityEditable(false);
+    if (editingPost && protocol) void (async () => {
+      try { const support = await protocol.reads.publications.get_library_version({}); if (active) setVisibilityEditable(support?.post_visibility_version === 1); } catch { /* Text editing stays available while the network upgrades. */ }
+    })();
+    return () => { active = false; };
+  }, [editingPost, protocol]);
 
   const friendsExplanation =
     "Only your friends can read this. It is encrypted on your device with a key shared with your friends; people you add as friends later also receive that key, so they can read all your earlier friends-only posts. Removing or blocking a friend switches to a new key for your later posts but cannot take back copies they already have.";
@@ -267,13 +264,13 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
         void prepare();
       }}
     >
-      {onClose && <Button variant="ghost" className="composer-close" aria-label="Close composer" onClick={onClose}><Icon name="close"/></Button>}
-      <div className="composer-identity"><Avatar account={account}/><div className="composer-identity-controls"><div className="composer-author-row"><strong>You</strong><Field label="Who can read it">{id => <select id={id} value={groupAudience || collectionId ? "group" : audience} disabled={audienceLocked || !!fixedCollectionId || !!draft?.collectionId || pollEnabled || !!edit || !!draft?.edit || attaching || capturing || media.length > 0} onChange={event => {
+      {onClose && <Button variant="ghost" className="composer-close" aria-label="Close composer" disabled={busy} onClick={onClose}><Icon name="close"/></Button>}
+      <div className="composer-identity"><Avatar account={account}/><div className="composer-identity-controls"><div className="composer-author-row"><strong>You</strong><Field label="Who can read it">{id => <select id={id} value={groupAudience || collectionId ? "group" : audience} disabled={audienceLocked || !!fixedCollectionId || !!draft?.collectionId || !!draft?.publication?.operations || draft?.state === "unknown" || draft?.state === "submitting" || pollEnabled || editingPost && !visibilityEditable || attaching || capturing || busy || !editingPost && media.length > 0} onChange={event => {
         const group = event.target.value === "group";
         setGroupAudience(group);
         setAudience(group ? AUDIENCE.CUSTOM : Number(event.target.value));
       }}>
-        <option value={AUDIENCE.EVERYONE}>Public</option><option value={AUDIENCE.FRIENDS}>Friends</option><option value={AUDIENCE.CUSTOM}>Private · selected people</option>
+        <option value={AUDIENCE.EVERYONE}>Public</option><option value={AUDIENCE.FRIENDS}>Private · friends</option><option value={AUDIENCE.CUSTOM}>Private · selected people</option>
         {(collectionId || (!galleryOnly && !replyTo && !edit && !draft?.edit)) && <option value="group">Group</option>}
       </select>}</Field></div>
       <div className="composer-modes">
@@ -290,7 +287,9 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
       {audience === AUDIENCE.CUSTOM && !groupAudience && !audienceLocked && !replyGuard && !draft?.replyGuard && !collectionId && !draft?.collectionId && <AccountPicker value={selected} onChange={setSelected} disabled={busy || !!draft?.publication}/>}
       {collectionId && <p className="hint">Only current group members receive this post. Membership is checked again before publishing.</p>}
       {galleryOnly && !edit && <label className="gallery-also-post"><input type="checkbox" checked={alsoPost} onChange={e=>setAlsoPost(e.target.checked)}/>Also share as a post</label>}
-      {media.length > 0 && <p className="hint">Remove attachments before changing who can see this post.</p>}
+      {media.length > 0 && !editingPost && <p className="hint">Remove attachments before changing who can see this post.</p>}
+      {editingPost && !audienceLocked && !visibilityEditable && <p className="hint">Changing Public or Private needs the post visibility network upgrade.</p>}
+      {editingPost && !audienceLocked && visibilityEditable && <p className="hint">Visibility changes apply to the current version. Attachments are prepared for its new audience. Earlier public versions and saved copies cannot be taken back.</p>}
       {recordingKind && <div className="clip-compose">
         <div className="row row-between"><strong>{recordingKind === "video" ? "Record video" : "Record audio"}</strong><Button variant="ghost" disabled={attaching || capturing} aria-label="Close recording" onClick={() => setRecordingKind(undefined)}><Icon name="close" size={18}/></Button></div>
         <MediaCapture key={`${account}:${session ? "open" : "locked"}:${recordingKind}`} kind={recordingKind} hosted={hosted} recordingOnly onChange={value => { if (value) void addUploads([value.file], value); }} onBusyChange={setCapturing} disabled={!can.ok || needsGroup || attaching || busy}/>
@@ -308,8 +307,8 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
       <div className="composer-tools">
         <Button disabled={attaching || capturing || busy || needsGroup || !can.ok || media.length >= LIMITS.maxMediaRefs} onClick={() => fileInput.current?.click()}><Icon name="upload" size={18}/>Upload</Button>
         {!galleryOnly && !collectionId && !edit && !draft?.edit && !replyTo && <Button variant={pollEnabled ? "primary" : "default"} disabled={encrypted || busy || attaching || capturing || !!draft?.publication} aria-pressed={pollEnabled} onClick={() => setPollEnabled(v => !v)}><Icon name="poll" size={18}/>Poll</Button>}
-        <Button className="composer-submit" type="submit" variant="primary" busy={busy} disabled={link.loading || attaching || capturing || needsGroup || !ready || !can.ok || tooLong || ((galleryOnly || text.trim().length === 0) && !media.length && !quote)}>Post</Button>
-        {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
+        <Button className="composer-submit" type="submit" variant="primary" busy={busy} disabled={link.loading || attaching || capturing || needsGroup || !ready || !can.ok || tooLong || ((galleryOnly || text.trim().length === 0) && !media.length && !quote)}>{busy ? "Saving…" : editingPost ? "Save changes" : "Post"}</Button>
+        {onCancel && <Button variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>}
       </div>
       {quote && <div className="composer-quote"><QuotePreview quote={quote}/>{!edit && !draft?.edit && <Button variant="ghost" onClick={() => setQuote(undefined)}><Icon name="close" size={16}/>Remove shared post</Button>}</div>}
       {link.loading&&<div className="link-preview-loading" role="status">Loading link preview…<Button variant="ghost" aria-label="Remove link preview" onClick={link.dismiss}><Icon name="close" size={16}/></Button></div>}
@@ -334,36 +333,10 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
         <Field label={`Attachment ${i + 1} description (optional)`}>{id => <input id={id} value={m.altText ?? ""} maxLength={160} onChange={e => setMedia(list => list.map((item,j) => j === i ? { ...item,altText: e.target.value } : item))}/>}</Field>
         <Button variant="ghost" disabled={attaching || capturing || busy} onClick={() => removeMedia(i)}>Remove attachment {i + 1}</Button>
       </div>)}</div>}
+      {!tokenFree && <p className="hint">Publishing uses 1 usage unit.{videoUploads > 0 && ` Video upload fee: ${videoUploads * 100} ${currency}.`}{voiceUnits > 0 && ` Voice storage: ${voiceUnits} usage units.`}{photoUnits > 0 && ` Photo storage: ${photoUnits} usage units.`}</p>}
       {error && <Notice kind="error">{error}</Notice>}
       {!can.ok && <Notice kind="warning">{can.reason}</Notice>}
-      <ConfirmDialog
-        open={confirm !== undefined}
-        title={edit ? "Publish this edit?" : replyTo ? "Publish this reply?" : "Publish this post?"}
-        confirmLabel={busy ? "Saving…" : collectionId ? "Publish to group" : `Publish to ${audienceLabel(audience)}`}
-        busy={busy}
-        onCancel={() => setConfirm(undefined)}
-        onConfirm={() => void send()}
-      >
-        {confirm && (
-          <>
-            <p>
-              <strong>Audience: {confirm.collectionId ? "Group" : audienceLabel(confirm.audience)}.</strong> {confirm.collectionId ? "Only current members of this group receive the reading key." : confirm.audience === AUDIENCE.CUSTOM ? "Only you and the selected accounts can read the current version. Previous recipients may keep earlier versions." : confirm.audience === AUDIENCE.FRIENDS ? friendsExplanation : everyoneExplanation}
-            </p>
-            {!tokenFree && videoUploads > 0 && <p><strong>Video upload fee: {videoUploads * 100} {currency}.</strong> Confirming reserves the upload. A retry resumes the same file and payment.</p>}
-            {!tokenFree && voiceUnits > 0 && <p>Voice storage: {voiceUnits} usage {voiceUnits === 1 ? "unit" : "units"}.</p>}
-            {!tokenFree && photoUnits > 0 && <p>Photo storage: {photoUnits} usage {photoUnits === 1 ? "unit" : "units"}.</p>}
-            {!tokenFree && <p>Publishing uses 1 usage unit.</p>}
-            <p>{confirm.galleryOnly ? "Your photos will appear in your profile while saving finishes." : confirm.collectionId ? "Your post will appear in this group while publishing finishes." : "Your post will appear in your feed right away while it finishes publishing."} You can keep browsing.</p>
-            <p>
-              Publishing is permanent: the network records it and copies may be kept by anyone who can read it. You can edit or mark it deleted later, but
-              earlier versions stay in the public history.
-            </p>
-            <div className="preview"><PostMarkdown text={text}/></div>
-            {confirm.quote && <QuotePreview quote={confirm.quote}/>}
-            {confirm.poll && <><ul>{confirm.poll.options.map((o, i) => <li key={i}><PostMarkdown text={o} inline/></li>)}</ul><p>Closes {new Date(Number(confirm.poll.closes_at)).toLocaleString()}. Answers are public and separate from upvotes and downvotes.</p></>}
-          </>
-        )}
-      </ConfirmDialog>
+
     </form>
   );
 }

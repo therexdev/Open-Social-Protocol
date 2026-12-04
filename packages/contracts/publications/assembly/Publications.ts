@@ -127,7 +127,7 @@ export class Publications {
   list_music(args: publications.list_music_arguments): publications.list_music_result { return this.music.list(args); }
 
   library: PhotoLibrary = new PhotoLibrary();
-  get_library_version(args: publications.get_library_version_arguments): publications.get_library_version_result { return new publications.get_library_version_result(1, 1, 1, 1, 1); }
+  get_library_version(args: publications.get_library_version_arguments): publications.get_library_version_result { return new publications.get_library_version_result(1, 1, 1, 1, 1, 1); }
   begin_photo(args: publications.begin_photo_arguments): publications.begin_photo_result { this.library.begin(args, this.identityContract(), this.get_token_contract(new publications.get_token_contract_arguments()).value, this.tokenFree()); return new publications.begin_photo_result(); }
   append_photo(args: publications.append_photo_arguments): publications.append_photo_result { this.library.append(args, this.identityContract()); return new publications.append_photo_result(); }
   get_photo(args: publications.get_photo_arguments): publications.get_photo_result { return new publications.get_photo_result(this.library.photos.get(this.library.id(args.id))); }
@@ -568,7 +568,6 @@ export class Publications {
       const previous = args.previous_version!;
       System.require(Arrays.equal(previous, record.latest_version!), "stale version");
       previousVersion = previous;
-      System.require(args.audience == record.audience, "audience change not allowed");
       System.require(Arrays.equal(record.collection_id, collectionId), "group cannot change");
       System.require(record.gallery_only == args.gallery_only, "gallery placement cannot change");
 
@@ -586,6 +585,7 @@ export class Publications {
         const parent = this.posts.get(replyTo);
         if (!Util.isEmpty(args.reply_parent_version)) System.require(parent != null, "reply target not found");
         if (parent != null) {
+          System.require(parent!.audience == publications.audience_kind.everyone || args.audience != publications.audience_kind.everyone, "private replies cannot be public");
           this.checkReplyParent(parent, args);
           replyAuthor = parent.author!;
         }
@@ -595,6 +595,7 @@ export class Publications {
 
       record.version_count = record.version_count + 1;
       record.latest_version = contentHash;
+      record.audience = args.audience;
       record.updated_at = now;
       this.posts.put(postId, record);
     }

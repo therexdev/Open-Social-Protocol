@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NotificationsPage } from "./NotificationsPage";
 import { getSeenCursor, setSeenCursor, useNotificationsBadge } from "./badge";
 import { useToasts } from "../../stores/toasts";
+import { toBase64url } from "@osp/sdk";
 
 const test = vi.hoisted(() => ({ account: "alice", indexer: { configured: true, notifications: vi.fn(), watchPrivateUpdates: vi.fn() } }));
 vi.mock("../../api/services", () => ({ useServices: () => ({ indexer: test.indexer }) }));
@@ -98,7 +99,26 @@ it("delivers a friend request and one notice from a live signal, preserves the b
   expect(container.textContent).toContain("sent you a friend request");
   expect(getSeenCursor("alice")).toBe("11");
   test.indexer.notifications.mockResolvedValue(page("12")); await act(async () => changed());
-  expect(container.textContent).toContain("reacted to your publication");
+  expect(container.textContent).toContain("appreciated your post");
   expect(getSeenCursor("alice")).toBe("12");
   expect(test.indexer.watchPrivateUpdates).toHaveBeenCalledTimes(1);
+});
+
+it("keeps request, post, track and comment destinations while making appreciation amounts readable", async () => {
+  const key = new Uint8Array(32).fill(7), track = toBase64url(key);
+  const common = { actor: "friend", timestamp: String(Date.now()), blockHeight: "1" };
+  test.indexer.notifications.mockResolvedValue({ items: [
+    { ...common, id: "1", kind: "friend_request", data: {} },
+    { ...common, id: "2", kind: "reaction", postId: track, data: {} },
+    { ...common, id: "3", kind: "appreciation", postId: toBase64url(Uint8Array.of(1, ...key)), data: { value: "25000000" } },
+    { ...common, id: "4", kind: "reply", postId: toBase64url(Uint8Array.of(2, ...key, ...key)), data: {} },
+  ], nextCursor: null });
+  await render();
+  const links = [...container.querySelectorAll<HTMLAnchorElement>("a")];
+  expect(links.find(link => link.textContent === "View request")?.getAttribute("href")).toBe("/friends");
+  expect(links.find(link => link.textContent === "View post")?.getAttribute("href")).toBe(`/post/${track}`);
+  expect(links.find(link => link.textContent === "Open track")?.getAttribute("href")).toBe(`/music/${track}`);
+  expect(links.find(link => link.textContent === "View comments")?.getAttribute("href")).toBe(`/music/${track}#track-comments`);
+  expect(container.querySelector("strong.activity-amount")?.textContent).toBe("0.25 OSAT");
+  expect(container.textContent).toContain("for your track");
 });

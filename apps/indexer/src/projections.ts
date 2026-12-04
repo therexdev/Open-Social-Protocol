@@ -488,7 +488,7 @@ function applyPublications(db: IndexerDb, event: LogEvent): void {
         );
       } else {
         db.run(
-          `UPDATE posts SET version_number = ?, content_hash = ?, previous_version = ?, epoch = ?, envelope = ?, media_json = ?, updated_at = ?
+          `UPDATE posts SET version_number = ?, content_hash = ?, previous_version = ?, epoch = ?, envelope = ?, media_json = ?, updated_at = ?, audience = ?
            WHERE post_id = ?`,
           versionNumber,
           contentHash,
@@ -497,6 +497,7 @@ function applyPublications(db: IndexerDb, event: LogEvent): void {
           envelope,
           media,
           ts,
+          num(d.audience),
           postId,
         );
       }

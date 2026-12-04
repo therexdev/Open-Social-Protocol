@@ -34,12 +34,17 @@ export function PrivateReply({post,editor,onSubmitted,onCancel}:{post:PostView;e
   if (editor && restricted && editor.edit?.audience === AUDIENCE.FRIENDS && !(fromFriends && me === post.author)) {
     return <Notice>This older comment used its author’s friends list. Write a new reply to share an update with the current thread readers.</Notice>;
   }
-  const selected = editor
+  // A public comment may predate its parent's move to Private. Its next edit
+  // must join the current thread audience instead of retaining a locked Public value.
+  const moveToThread = restricted && editor?.edit?.audience === AUDIENCE.EVERYONE;
+  const selected = moveToThread ? allowed : editor
     ? (editor.selectedAccounts ?? []).filter(account => !restricted || allowed.includes(account))
     : allowed;
   return <>
     {restricted && <p className="hint">This reply will be encrypted for the readers of this thread.</p>}
-    <ComposerForm {...editor} key={post.contentHash} replyTo={post.postId} defaultAudience={editor?.defaultAudience ?? (restricted ? AUDIENCE.CUSTOM : AUDIENCE.EVERYONE)}
+    <ComposerForm {...editor} key={post.contentHash} replyTo={post.postId}
+      edit={moveToThread && editor?.edit ? { ...editor.edit, audience: AUDIENCE.CUSTOM } : editor?.edit}
+      defaultAudience={moveToThread ? AUDIENCE.CUSTOM : editor?.defaultAudience ?? (restricted ? AUDIENCE.CUSTOM : AUDIENCE.EVERYONE)}
       replyGuard={restricted ? { parentHash: post.contentHash, friendsEpoch: friends?.epoch } : undefined}
       selectedAccounts={selected} collectionId={post.collectionId} audienceLocked={restricted}
       compact onSubmitted={onSubmitted} onCancel={onCancel}/>

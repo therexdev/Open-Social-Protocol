@@ -1309,14 +1309,29 @@ describe("publications: publish (edit)", () => {
     expect(postOrFail(POST_ID).version_count).toBe(1);
   });
 
-  it("rejects an audience change", () => {
+  it("updates public/private visibility on the same post while retaining its version chain", () => {
     asOwner(ALICE);
     PUBLISH = edit(ALICE, POST_ID, sha256(ENV_A), ENV_B, FRIENDS);
-    expect(() => {
-      callPublish();
-    }).toThrow();
-    expectRevert("audience change not allowed");
+    callPublish();
+    expect(<i32>postOrFail(POST_ID).audience).toBe(FRIENDS);
+    expect(postOrFail(POST_ID).version_count).toBe(2);
+    expect(<i32>publishedData(lastEvent()).audience).toBe(FRIENDS);
+    doPublish(edit(ALICE, POST_ID, sha256(ENV_B), ENV_C, EVERYONE));
     expect(<i32>postOrFail(POST_ID).audience).toBe(EVERYONE);
+    expect(postOrFail(POST_ID).version_count).toBe(3);
+    expect(Arrays.equal(publishedData(lastEvent()).previous_version, sha256(ENV_B))).toBe(true);
+  });
+
+  it("cannot make a reply public after its parent becomes private", () => {
+    const target = doPublish(firstPost(BOB, 1, ENV_C));
+    const reply = doReply(firstPost(ALICE, 2, ENV_D, FRIENDS, target));
+    doPublish(edit(BOB, target, sha256(ENV_C), ENV_B, FRIENDS));
+    asOwner(ALICE);
+    PUBLISH = edit(ALICE, reply, sha256(ENV_D), ENV_A, EVERYONE);
+    expect(callPublish).toThrow();
+    expectRevert("private replies cannot be public");
+    expect(<i32>postOrFail(reply).audience).toBe(FRIENDS);
+    expect(postOrFail(reply).version_count).toBe(1);
   });
 
   it("rejects an edit of a deleted post", () => {

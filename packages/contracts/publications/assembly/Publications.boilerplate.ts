@@ -313,6 +313,7 @@ export class Publications {
     // res.content_reference_version = ;
     // res.hosted_manifest_version = ;
     // res.quote_reference_version = ;
+    // res.post_visibility_version = ;
 
     return res;
   }

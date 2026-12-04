@@ -49,3 +49,4 @@ testnet-evidence/
 
 # Pending signed OSAT deployment requests are local recovery checkpoints.
 deployment-progress/*-appreciation.json
+deployment-progress/post-visibility/

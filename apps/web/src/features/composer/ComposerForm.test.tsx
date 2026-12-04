@@ -12,7 +12,7 @@ import { Signer } from "@osp/sdk";
 import { encodeMention } from "../../util/mentions";
 
 import { HARBINGER_CHAIN_ID } from "../../testing/fixtures";
-const transport = vi.hoisted(() => ({ start: vi.fn(), group: vi.fn(), collections: vi.fn(), session: vi.fn(), hosted: false }));
+const transport = vi.hoisted(() => ({ start: vi.fn(), group: vi.fn(), collections: vi.fn(), session: vi.fn(), hosted: false, visibility: 0 }));
 vi.mock("../../api/mediaStorage", async original => ({ ...await original<typeof import("../../api/mediaStorage")>(), usesExternalMedia: () => transport.hosted }));
 vi.mock("./usePublish", () => ({ usePublish: () => ({ ...transport, ready: true }) }));
 vi.mock("../session", () => ({ useCanAct: () => ({ ok: true }), useSession: transport.session }));
@@ -22,7 +22,7 @@ vi.mock("../../vault/context", () => ({
 }));
 vi.mock("../../api/services", () => {
   const services = { resolved: { sponsorUrls: [] }, indexer: { configured: false, collections: transport.collections, post: async () => undefined },
-    protocol: { get chainId() { return HARBINGER_CHAIN_ID; }, reads: { publications: { get_collection: transport.group } } } };
+    protocol: { get chainId() { return HARBINGER_CHAIN_ID; }, reads: { publications: { get_collection: transport.group, get_library_version: async () => ({ post_visibility_version: transport.visibility }) } } } };
   return { useServices: () => services, useOptionalServices: () => undefined };
 });
 
@@ -37,6 +37,7 @@ const dialogMethods = {
 
 beforeEach(() => {
   transport.hosted = false;
+  transport.visibility = 0;
   transport.start.mockReset();
   // jsdom lacks the native dialog methods; keep native close/cancel event behavior.
   Object.defineProperties(HTMLDialogElement.prototype, {
@@ -82,8 +83,8 @@ async function click(label: string) {
   await act(async () => { button(label).click(); });
 }
 
-describe("ComposerForm publish confirmation", () => {
-  it("accepts a full short story in a hosted post and keeps all its text through review", async () => {
+describe("ComposerForm direct publishing", () => {
+  it("accepts a full short story in a hosted post and keeps all its text through direct publishing", async () => {
     transport.hosted = true;
     container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
     const text = "A full story, with paragraphs.\n\n".repeat(2000);
@@ -94,51 +95,46 @@ describe("ComposerForm publish confirmation", () => {
     expect(textarea.getAttribute("data-max-characters")).toBe("100000"); expect(textarea.textContent!.length).toBeGreaterThan(50000);
     expect(container.textContent).toContain("characters left");
     expect(button("Post").disabled).toBe(false);
-    await click("Post"); await click("Publish to Everyone");
+    await click("Post");
     expect(transport.start.mock.calls[0]![0].draft.text).toBe(text);
   });
   it.each([[AUDIENCE.EVERYONE, "Everyone"], [AUDIENCE.FRIENDS, "Friends"]] as const)("publishes to %s exactly once after local saving, without waiting for network confirmation", async (audience, label) => {
     let finish!: (value: DraftRecord) => void;
     transport.start.mockImplementation(() => new Promise<DraftRecord>((resolve) => { finish = resolve; }));
     const { textarea, onSubmitted } = await render(audience);
-    await click(`Publish to ${label}`);
     expect(transport.start).toHaveBeenCalledTimes(1);
     expect(transport.start.mock.calls[0]![0].draft.audience).toBe(audience);
     expect(button("Saving…").disabled).toBe(true);
-    expect(button("Cancel").disabled).toBe(true);
-    await act(async () => { container.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true })); });
-    expect(container.querySelector("dialog")?.hasAttribute("open")).toBe(true);
+    expect(container.querySelector("dialog")).toBeNull();
     await click("Saving…");
     expect(transport.start).toHaveBeenCalledTimes(1);
     await act(async () => { finish(transport.start.mock.calls[0]![0].draft); });
     expect(onSubmitted).toHaveBeenCalledWith(transport.start.mock.calls[0]![0].draft);
     expect(textarea.editor.getText()).toBe("");
-    expect(container.querySelector("dialog")?.hasAttribute("open")).toBe(false);
+    expect(container.querySelector("dialog")).toBeNull();
     expect(container.querySelector("form form")).toBeNull();
   });
 
   it.each([[AUDIENCE.EVERYONE, "Everyone"], [AUDIENCE.FRIENDS, "Friends"]] as const)("shows a failed local save to %s and preserves the post text", async (audience, label) => {
     transport.start.mockRejectedValue(new Error("Device storage unavailable"));
     const { textarea, onSubmitted } = await render(audience);
-    await click(`Publish to ${label}`);
     expect(transport.start).toHaveBeenCalledTimes(1);
     expect(container.querySelector("[role='alert']")?.textContent).toContain("Device storage unavailable");
     expect(textarea.editor.getText()).toBe("A post to test publishing");
     expect(onSubmitted).not.toHaveBeenCalled();
-    expect(container.querySelector("dialog")?.hasAttribute("open")).toBe(false);
+    expect(container.querySelector("dialog")).toBeNull();
   });
 
-  it("cancels the review without publishing or changing the text", async () => {
-    const { textarea } = await render(AUDIENCE.EVERYONE);
-    await click("Cancel");
-    expect(transport.start).not.toHaveBeenCalled();
-    expect(textarea.editor.getText()).toBe("A post to test publishing");
-    expect(container.querySelector("dialog")?.hasAttribute("open")).toBe(false);
+  it("does not open a posting confirmation", async () => {
+    transport.start.mockImplementation(async (r: PublishRequest) => r.draft);
+    await render(AUDIENCE.EVERYONE);
+    expect(transport.start).toHaveBeenCalledTimes(1);
+    expect(container.querySelector("dialog")).toBeNull();
   });
 });
 
 
-it("preserves the poll definition through review and background publishing", async () => {
+it("preserves the poll definition through direct publishing and background publishing", async () => {
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   const poll = { question: "Which choice?", options: ["First", "Second"], closes_at: String(Date.now() + 3600000) };
   const draft = { id: "poll", attemptId: "00".repeat(16), account: "saved-test-account", state: "draft", text: poll.question, audience: AUDIENCE.EVERYONE, mediaUrls: [], createdAt: Date.now(), updatedAt: Date.now(), poll } as DraftRecord;
@@ -146,8 +142,7 @@ it("preserves the poll definition through review and background publishing", asy
   await act(async () => root.render(<ComposerForm draft={draft}/>));
   expect(container.textContent).toContain("Poll answers");
   await click("Post");
-  expect(container.querySelector("dialog")?.textContent).toContain("First");
-  await click("Publish to Everyone");
+  expect(container.querySelector("dialog")).toBeNull();
   expect(transport.start.mock.calls[0]![0].draft.poll).toEqual(poll);
 });
 
@@ -160,8 +155,7 @@ it.each([AUDIENCE.EVERYONE, AUDIENCE.FRIENDS])("preserves a saved mention target
   await act(async () => root.render(<MemoryRouter><ComposerForm draft={draft}/></MemoryRouter>));
   expect(richInput().textContent).toBe("Hello @Alex Kim!");
   await click("Post");
-  expect(container.querySelector("dialog .mention-link")?.getAttribute("href")).toBe(`/u/${target}`);
-  await click(`Publish to ${audience === AUDIENCE.EVERYONE ? "Everyone" : "Friends"}`);
+  expect(container.querySelector("dialog")).toBeNull();
   expect(transport.start.mock.calls[0]![0].draft.text).toBe(text);
 });
 
@@ -244,7 +238,6 @@ it("selects a verified group from the regular composer and queues the post to th
   expect(button("Post").disabled).toBe(true);
   await act(async () => { groupSelect!.value = group; groupSelect!.dispatchEvent(new Event("change", { bubbles: true })); });
   await click("Post");
-  await click("Publish to group");
   expect(transport.start.mock.calls[0]![0].draft).toMatchObject({ collectionId: group, audience: AUDIENCE.CUSTOM, text: "See you tonight" });
 });
 
@@ -270,13 +263,11 @@ it("formats the poll question and answer visually and publishes their Markdown i
   expect(question.querySelector("strong")?.textContent).toBe("Choose?");
   expect(first.querySelector("em")?.textContent).toBe("First");
   await click("Post");
-  expect(container.querySelector("dialog .preview strong")?.textContent).toBe("Choose?");
-  expect(container.querySelector("dialog li em")?.textContent).toBe("First");
-  await click("Publish to Everyone");
+  expect(container.querySelector("dialog")).toBeNull();
   expect(transport.start.mock.calls[0]![0].draft.poll).toEqual({ ...poll, question: "**Choose?**", options: ["*First*", "Second"] });
 });
 
-it("reviews a quote without requiring commentary and preserves the reference in the saved draft", async () => {
+it("publishes a quote without requiring commentary and preserves the reference in the saved draft", async () => {
   transport.hosted=true;
   const quote={postId:toBase64url(new Uint8Array(32).fill(65)),version:toBase64url(new Uint8Array(32).fill(66))};
   container=document.createElement('div'); document.body.appendChild(container);root=createRoot(container);
@@ -287,8 +278,21 @@ it("reviews a quote without requiring commentary and preserves the reference in 
   expect(container.querySelector('.composer-author-row strong')?.textContent).toBe('You');
   expect(container.querySelector('.composer-author-row select')).toBeTruthy();expect(container.querySelector('.composer-identity .composer-modes')).toBeTruthy();
   expect(container.textContent).not.toContain('Add media by URL');
-  await click('Post'); await click('Publish to Everyone');
+  await click('Post');
   expect(transport.start.mock.calls[0]![0].draft.quote).toEqual(quote);
   expect(transport.start.mock.calls[0]![0].draft.text).toBe('');
   await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="Close composer"]')!.click());expect(onClose).toHaveBeenCalledOnce();
+});
+
+it.each([AUDIENCE.EVERYONE, AUDIENCE.FRIENDS])("saves a visibility change from audience %s directly on the existing post", async original => {
+  transport.visibility = 1; transport.start.mockImplementation(async (request: PublishRequest) => request.draft);
+  container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
+  const edit = { postId: toBase64url(new Uint8Array(32).fill(5)), previousVersion: toBase64url(new Uint8Array(32).fill(6)), versionNumber: 2, text: "Change my readers", audience: original };
+  await act(async () => root.render(<ComposerForm edit={edit}/>));
+  const audience = container.querySelector("select")!; expect(audience.disabled).toBe(false);
+  const next = original === AUDIENCE.EVERYONE ? AUDIENCE.FRIENDS : AUDIENCE.EVERYONE;
+  await act(async () => { audience.value = String(next); audience.dispatchEvent(new Event("change", { bubbles: true })); });
+  await click("Save changes");
+  expect(transport.start.mock.calls[0]![0].draft).toMatchObject({ audience: next, edit: { postId: edit.postId, previousVersion: edit.previousVersion, versionNumber: 2 } });
+  expect(container.querySelector("dialog")).toBeNull();
 });

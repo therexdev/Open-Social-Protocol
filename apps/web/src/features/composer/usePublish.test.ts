@@ -99,6 +99,38 @@ describe("publishDraft", () => {
     await expect(publishDraft(deps, { draft: { ...draft, replyTo: toBase64url(parent), replyGuard: { parentHash: toBase64url(hash) } } })).rejects.toThrow("readers of this thread changed");
     expect(provider.sent).toHaveLength(0);
   });
+  it.each([{ from: AUDIENCE.EVERYONE, to: AUDIENCE.FRIENDS }, { from: AUDIENCE.FRIENDS, to: AUDIENCE.EVERYONE }])("gates a $from → $to visibility edit before uploads, then preserves the post ID after the upgrade", async ({ from, to }) => {
+    const session = await openSession(), { protocol, indexer, provider } = chainFor(session.identity.account);
+    const postId = new Uint8Array(32).fill(45), hash = new Uint8Array(32).fill(46);
+    vi.spyOn(protocol.reads.publications, "get_post").mockResolvedValue({ value: {
+      author: session.identity.account, state: 0, audience: from, latest_version: hash, version_count: 1,
+    } } as never);
+    const support = vi.spyOn(protocol.reads.publications, "get_library_version").mockResolvedValue({ version: 1 });
+    const draft = newDraft(session.identity.account, { text: "Revised visibility", audience: to, mediaUrls: [],
+      edit: { postId: toBase64url(postId), previousVersion: toBase64url(hash), versionNumber: 2 } });
+    const deps: PublishDeps = { session, protocol, indexer, payment: "self-only" };
+    // An invalid original attachment would fail conversion if the capability guard ran too late.
+    await expect(publishDraft(deps, { draft, media: [{ url: "https://example.test/original.jpg", mime: "image/jpeg", contentHash: hash, size: 5 }] })).rejects.toThrow("post visibility network upgrade");
+    expect(provider.sent).toHaveLength(0);
+    support.mockResolvedValue({ version: 1, post_visibility_version: 1 });
+    const outcome = await publishDraft(deps, { draft });
+    expect(outcome.postId).toBe(toBase64url(postId));
+    const args = protocol.contracts.decodeOperation(provider.sent[0]!.transaction.operations!.at(-1)!)!.args;
+    expect(args).toMatchObject({ audience: to, post_id: postId, previous_version: hash });
+  });
+  it.each(["group", "private thread"])("rejects a public edit in a %s before converting or uploading its attachments", async kind => {
+    const session = await openSession(), { protocol, indexer, provider } = chainFor(session.identity.account);
+    const postId = new Uint8Array(32).fill(45), parentId = new Uint8Array(32).fill(44), hash = new Uint8Array(32).fill(46);
+    const record = { author: session.identity.account, state: 0, audience: AUDIENCE.CUSTOM, latest_version: hash, version_count: 1,
+      ...(kind === "group" ? { collection_id: parentId } : { reply_to: parentId }) };
+    vi.spyOn(protocol.reads.publications, "get_post").mockImplementation(async args => ({ value: args!.post_id[0] === 45 ? record : { ...record, reply_to: undefined } }) as never);
+    vi.spyOn(protocol.reads.publications, "get_library_version").mockResolvedValue({ version: 1, post_visibility_version: 1 });
+    const draft = newDraft(session.identity.account, { text: "edit", audience: AUDIENCE.EVERYONE, mediaUrls: [],
+      edit: { postId: toBase64url(postId), previousVersion: toBase64url(hash), versionNumber: 2 } });
+    await expect(publishDraft({ session, protocol, indexer, payment: "self-only" }, { draft,
+      media: [{ url: "https://example.test/original.jpg", mime: "image/jpeg", contentHash: hash, size: 5 }] })).rejects.toThrow(kind === "group" ? "Group posts must keep" : "Replies in a private thread must stay private");
+    expect(provider.sent).toHaveLength(0);
+  });
   it("persists the attempt before anything is submitted, so a crash cannot lead to a duplicate", async () => {
     const session = await openSession();
     const { protocol, indexer } = chainFor(session.identity.account);

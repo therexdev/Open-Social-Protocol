@@ -21,12 +21,13 @@ export async function readPostRevision(
     for (const event of decodeReceiptEvents(receipt, chain.deployment)) {
       if (!isEvent(event, "osp.publications.published")) continue;
       const data = event.data;
-      if (data.author !== post.author || data.audience !== post.audience || data.version_number !== version.versionNumber ||
+      if (data.author !== post.author || data.version_number !== version.versionNumber ||
           !bytesEqual(data.post_id, bytesOf(post.postId)) || !bytesEqual(data.content_hash, bytesOf(version.contentHash))) continue;
       return {
         ...post,
         versionNumber: data.version_number,
         contentHash: toBase64url(data.content_hash),
+        audience: data.audience,
         audienceId: toBase64url(data.audience_id),
         epoch: data.epoch,
         envelope: toBase64url(data.envelope),

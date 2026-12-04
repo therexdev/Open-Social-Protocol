@@ -141,6 +141,7 @@ export function statusView(options: ApiOptions): Record<string, unknown> {
     startHeight: String(config.startHeight),
     healthy,
     version: config.version,
+    postVisibilityVersion: 1,
     deployed: deployment !== undefined,
     ...(config.deploymentError && { message: config.deploymentError }),
     sync: {

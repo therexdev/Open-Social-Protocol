@@ -99,10 +99,11 @@ it.skipIf(!checkpoint)("real App: both request directions, removal, retained old
       const textarea = container!.querySelector("textarea")!;
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, text);
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
-      container!.querySelector<HTMLInputElement>('input[name="audience"][value="1"]')!.click();
+      const audience = container!.querySelector<HTMLSelectElement>(".composer-identity-controls select")!;
+      audience.value = "1";
+      audience.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await click("Post");
-    await click("Publish to Friends", true);
     await wait("published content rendered", () => postText(text));
     pass(`UI published: ${text}`);
   };

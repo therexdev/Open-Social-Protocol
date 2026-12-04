@@ -11,6 +11,8 @@ import { bytesOf, toBase64url } from "../../util/bytes";
 import type { DraftRecord, Session } from "../../vault/store";
 import { removeDraft, saveDraft } from "./drafts";
 import { PublishError, buildPublishPlan, currentEpoch, findExistingPost, type MediaAttachment, type PublishIndexer, type PublishPlan } from "./publish";
+import type { IndexerClient } from "../../api/indexer";
+import { mediaForVisibility } from "./mediaVisibility";
 export interface PublishOutcome {
   /** base64url post id. */
   postId: string;
@@ -27,7 +29,7 @@ export interface PublishRequest {
 export interface PublishDeps {
   session: Session;
   protocol: ProtocolClient;
-  indexer: PublishIndexer;
+  indexer: PublishIndexer & Partial<Pick<IndexerClient, "photoChunks">>;
   payment: PaymentPreference;
   verify?: KeyVerifier;
   /** Injectable for tests; defaults to submitAction. */
@@ -131,18 +133,26 @@ export async function publishDraft(deps: PublishDeps, request: PublishRequest, p
   }
   // An uncertain attempt must keep its exact encrypted payload and reading key.
   // Rebuilding it could replace the key while the original transaction confirms.
+  let audienceChanged = false;
   const checkThread = async () => {
     let parentId = draft.replyTo;
     if (draft.edit) {
       const record = (await protocol.reads.publications.get_post({ post_id: bytesOf(draft.edit.postId) }))?.value;
       if (!record || record.author !== draft.account || toBase64url(record.latest_version) !== draft.edit.previousVersion || record.version_count + 1 !== draft.edit.versionNumber)
         throw new PublishError("This post changed after the editor opened. Your draft is saved. Open the latest version before editing again.");
+      if (record.collection_id?.length && draft.audience !== AUDIENCE.CUSTOM) throw new PublishError("Group posts must keep their group's private audience.");
+      audienceChanged = record.audience !== undefined && record.audience !== draft.audience;
+      if (audienceChanged) {
+        const support = await protocol.reads.publications.get_library_version({});
+        if (support?.post_visibility_version !== 1) throw new PublishError("Changing Public or Private needs the post visibility network upgrade. Your edit is saved; nothing was published.");
+      }
       parentId = record.reply_to?.length ? toBase64url(record.reply_to) : undefined;
     }
     if (!parentId) return;
     const parent = (await protocol.reads.publications.get_post({ post_id: bytesOf(parentId) }))?.value;
     if (!parent || parent.state !== LIFECYCLE.ACTIVE) throw new PublishError("This thread is no longer available.");
     if (parent.audience === AUDIENCE.EVERYONE) return;
+    if (draft.audience === AUDIENCE.EVERYONE) throw new PublishError("Replies in a private thread must stay private.");
     const guard = draft.replyGuard;
     const ownFriends = draft.edit && draft.audience === AUDIENCE.FRIENDS && parent.audience === AUDIENCE.FRIENDS && parent.author === draft.account;
     if (draft.replyTo !== parentId || !guard || (draft.audience !== AUDIENCE.CUSTOM && !ownFriends) || toBase64url(parent.latest_version) !== guard.parentHash ||
@@ -150,8 +160,16 @@ export async function publishDraft(deps: PublishDeps, request: PublishRequest, p
       throw new PublishError("The readers of this thread changed. Reopen the original post to compose a new private reply.");
   };
   await checkThread();
+  if (audienceChanged && !draft.publication?.operations) {
+    const media = request.media ?? draft.media?.map(m => ({ ...m, contentHash: bytesOf(m.contentHash) })) ?? [];
+    const converted = await mediaForVisibility(media, draft.audience !== AUDIENCE.EVERYONE,
+      { client: protocol, signer: me.signer, payment: deps.payment }, deps.indexer, draft.account, deps.assertActive);
+    draft = { ...draft, media: converted.map(m => ({ ...m, contentHash: toBase64url(m.contentHash) })), updatedAt: Date.now() };
+    await saveDraft(session, draft);
+    request = { ...request, draft, media: converted };
+  }
   const saved = draft.publication;
-  const built = prepared ?? (saved?.operations ? {
+  const built = (audienceChanged ? undefined : prepared) ?? (saved?.operations ? {
     operations: saved.operations, postId: bytesOf(saved.postId), contentHash: bytesOf(saved.contentHash),
     audience: draft.audience, epoch: saved.epoch, ...(saved.audienceId && { audienceId: bytesOf(saved.audienceId) }), recipients: saved.recipients,
     ...(saved.epochKey && { epochKey: bytesOf(saved.epochKey) }),

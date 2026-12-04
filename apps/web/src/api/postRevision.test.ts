@@ -11,16 +11,18 @@ const author = identityFromSeed(new Uint8Array(32).fill(1));
 const reader = identityFromSeed(new Uint8Array(32).fill(2));
 const id = new Uint8Array(32).fill(5);
 
-function fixture(options: { private?: boolean; source?: string; reverted?: boolean; deleted?: boolean } = {}) {
+function fixture(options: { private?: boolean; originalPrivate?: boolean; source?: string; reverted?: boolean; deleted?: boolean } = {}) {
   const audience = options.private ? AUDIENCE.CUSTOM : AUDIENCE.EVERYONE;
   const makeVersion = (number: number, text: string) => {
+    const privateVersion = number === 1 ? options.originalPrivate ?? options.private : options.private;
+    const versionAudience = privateVersion ? AUDIENCE.CUSTOM : AUDIENCE.EVERYONE;
     const epochKey = new Uint8Array(32).fill(number);
-    const audienceId = options.private ? new Uint8Array(32).fill(number + 5) : new Uint8Array();
+    const audienceId = privateVersion ? new Uint8Array(32).fill(number + 5) : new Uint8Array();
     const envelope = encryptContent({
       content: { text },
-      ...(options.private && { epochKey, aad: { chainId, author: author.account, postId: id, audience, audienceId, epoch: number, versionNumber: number } }),
+      ...(privateVersion && { epochKey, aad: { chainId, author: author.account, postId: id, audience: versionAudience, audienceId, epoch: number, versionNumber: number } }),
     });
-    return { ...envelope, epochKey, audienceId, epoch: number };
+    return { ...envelope, epochKey, audienceId, audience: versionAudience, epoch: number };
   };
   const original = makeVersion(1, "Original text");
   const latest = makeVersion(2, "Updated text");
@@ -30,7 +32,7 @@ function fixture(options: { private?: boolean; source?: string; reverted?: boole
     epoch: latest.epoch, versionNumber: 2, state: 0, contentHash: toBase64url(latest.contentHash), envelope: toBase64url(latest.bytes),
   } as PostView;
   const event = encode("publications.published_event", {
-    author: post.author, post_id: id, audience, audience_id: original.audienceId,
+    author: post.author, post_id: id, audience: original.audience, audience_id: original.audienceId,
     epoch: original.epoch, content_hash: original.contentHash, envelope: original.bytes, version_number: 1,
   });
   const receipt = fakeBlockReceipt("tx", [{ source: options.source ?? deployment.contracts.publications.address, name: "osp.publications.published", data: event }]);
@@ -82,3 +84,19 @@ describe("revision history", () => {
     expect(getBlocks).not.toHaveBeenCalled();
   });
 });
+
+ it("keeps a formerly private revision encrypted after the current post becomes public", async () => {
+  const {post,version,protocol,original}=fixture({private:false,originalPrivate:true});
+  const keys=new KeyStore();
+  expect(await openPostRevision(post,version,{chainId,me:reader,keys},protocol)).toMatchObject({status:"no-key"});
+  await keys.put({author:author.account,audienceId:original.audienceId,epoch:original.epoch},original.epochKey);
+  expect(await openPostRevision(post,version,{chainId,me:reader,keys},protocol)).toMatchObject({status:"decrypted",content:{text:"Original text"}});
+ });
+ it("requires the current private key before opening a formerly public revision", async () => {
+  const {post,version,protocol,latest,getBlocks}=fixture({private:true,originalPrivate:false});
+  const keys=new KeyStore();
+  expect(await openPostRevision(post,version,{chainId,me:reader,keys},protocol)).toMatchObject({status:"no-key"});
+  expect(getBlocks).not.toHaveBeenCalled();
+  await keys.put({author:author.account,audienceId:latest.audienceId,epoch:latest.epoch},latest.epochKey);
+  expect(await openPostRevision(post,version,{chainId,me:reader,keys},protocol)).toMatchObject({status:"plain",content:{text:"Original text"}});
+ });
