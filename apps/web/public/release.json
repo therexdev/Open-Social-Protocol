@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "2026-12-04-sidebar-photo-quality-0.10.2",
+  "release": "2026-12-04-remove-earlier-chats-0.10.3",
   "mainnetAccountsDefault": 1,
   "accountsConfigSmoke": 1,
   "imageGenerationVersion": 1,
@@ -178,5 +178,6 @@
   "collapsibleDesktopSidebar": 1,
   "membersNavigationLabel": 1,
   "progressiveFeedPhotos": 1,
-  "highQualityPhotoUploads": 1
+  "highQualityPhotoUploads": 1,
+  "retiredEarlierChats": 1
 }

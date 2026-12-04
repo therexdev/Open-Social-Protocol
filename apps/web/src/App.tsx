@@ -24,8 +24,6 @@ import { PostPage } from "./features/post/PostPage";
 import { ProfilePage } from "./features/profile/ProfilePage";
 import { HandleProfilePage } from "./features/profile/HandleProfilePage";
 import { RecoveryPage } from "./features/recovery/RecoveryPage";
-import { MessagesPage } from "./features/messages/MessagesPage";
-import { PrivateMessagingProvider } from "./features/messages/PrivateMessagingProvider";
 import {ChatProvider} from "./features/chat/ChatProvider";
 import {ChatPage} from "./features/chat/ChatPage";
 import { TokensPage } from "./features/tokens/TokensPage";
@@ -108,7 +106,8 @@ function PushAccountSync(){
 
 function LegacyChatsRedirect() {
   const location = useLocation();
-  return <Navigate replace to={`${location.pathname.replace(/^\/messages(?=\/|$)/, "/chats")}${location.search}${location.hash}`}/>;
+  const path = location.pathname.replace(/^\/messages(?=\/|$)/, "/chats").replace(/^\/chats\/legacy(?:\/.*)?$/, "/chats");
+  return <Navigate replace to={`${path}${location.search}${location.hash}`}/>;
 }
 
 export function AppRoutes() {
@@ -225,7 +224,7 @@ export function AppRoutes() {
         }
       />
       <Route path="/messages/*" element={<LegacyChatsRedirect/>}/>
-      <Route path="/chats/legacy" element={<RequireAccount><MessagesPage/></RequireAccount>}/>
+      <Route path="/chats/legacy/*" element={<LegacyChatsRedirect/>}/>
       <Route
         path="/tokens"
         element={
@@ -266,14 +265,14 @@ export function App({ vault = defaultVault, settings, services }: AppProps) {
         {...(services && { factory: services })}
       >
         <PublishingProvider>
-          <PrivateMessagingProvider><ChatProvider><PushAccountSync/>
+          <ChatProvider><PushAccountSync/>
             <AccountEffects />
             <HostedSessionEffects />
             <MusicDeliverySync />
             <PostExperienceProvider>
               <Layout><AppRoutes /></Layout>
             </PostExperienceProvider>
-          </ChatProvider></PrivateMessagingProvider>
+          </ChatProvider>
         </PublishingProvider>
       </ServicesProvider>
     </VaultProvider>

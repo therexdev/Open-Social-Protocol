@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { NICKNAMES_CHAIN_ID, ProtocolClient } from "@osp/sdk";
 import { BROWSER_PLUGIN } from "./features/plugin/pluginRelease";
 import { App, type AppProps } from "./App";
@@ -40,6 +40,11 @@ const notDeployedServices: NonNullable<AppProps["services"]> = (resolved) => ({
   indexer: new IndexerClient({ baseUrl: "" }),
 });
 
+function RouteLocation() {
+  const location = useLocation();
+  return <output hidden data-testid="route-location">{location.pathname + location.search + location.hash}</output>;
+}
+
 async function render(path: string, vault = createVaultStore({ storage: memoryStorage(), kdf, passkey: unsupportedPasskey }), services: AppProps["services"] = notDeployedServices) {
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -48,6 +53,7 @@ async function render(path: string, vault = createVaultStore({ storage: memorySt
     root!.render(
       <MemoryRouter initialEntries={[path]}>
         <App vault={vault} services={services} />
+        <RouteLocation/>
       </MemoryRouter>,
     );
   });
@@ -84,6 +90,19 @@ afterEach(async () => {
 });
 
 describe("App", () => {
+  it.each(["/messages", "/messages/legacy", "/messages/legacy/", "/chats/legacy", "/chats/legacy/history"])("opens current Chats from retired URL %s and preserves link context", async path => {
+    const vault = createVaultStore({ storage: memoryStorage(), kdf, passkey: unsupportedPasskey });
+    await vault.getState().init();
+    await vault.getState().create("correct horse battery");
+    const context = "?group=example&channel=general#latest";
+    const { container } = await render(path + context, vault);
+    expect(container.querySelector('[data-testid="route-location"]')?.textContent).toBe("/chats" + context);
+    expect(container.querySelector(".chat-workspace")).not.toBeNull();
+    expect(container.querySelector(".chat-inbox-footer")?.textContent).toBe("Private conversations");
+    expect(container.querySelector('a[href*="/legacy"]')).toBeNull();
+    expect(container.textContent).not.toContain("Earlier chats");
+  });
+
   it("unlocks an account saved before a failed registration and resumes that same account", async () => {
     const storage = memoryStorage();
     const original = createVaultStore({ storage, kdf, passkey: unsupportedPasskey });

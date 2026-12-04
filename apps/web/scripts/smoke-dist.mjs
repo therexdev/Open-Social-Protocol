@@ -13,6 +13,7 @@ assert.ok(html.includes("<!--osp-social-start-->") && html.includes("<!--osp-soc
 const previewHandler = readFileSync(path.join(dist, "post-preview.php"), "utf8");
 assert.ok(!previewHandler.includes("__OSP_PREVIEW_CONFIG__"), "Crawler handler still has an unresolved build placeholder");
 assert.match(readFileSync(path.join(dist, ".htaccess"), "utf8"), /RewriteRule \^post\/.*post-preview\.php/, "Post routing must serve initial HTML metadata");
+assert.ok(readFileSync(path.join(dist, ".htaccess"), "utf8").includes("RewriteRule ^(messages|chats)/legacy(/.*)?$ /chats [R=301,L,NE]"), "Retired chat pages need permanent redirects to Chats");
 const socialCard = readFileSync(path.join(dist, "social-card.png"));
 assert.equal(socialCard.readUInt32BE(16), 1200); assert.equal(socialCard.readUInt32BE(20), 630);
 const dom = new JSDOM(html, { url: "https://opensocial.test/people?q=Rex", pretendToBeVisual: true });
