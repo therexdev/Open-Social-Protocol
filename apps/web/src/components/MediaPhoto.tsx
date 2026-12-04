@@ -20,23 +20,28 @@ export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo",
   const gateways = useSettings(s => s.ipfsGateways);
   const session = useVault(s => s.session);
   const host = useRef<HTMLDivElement & HTMLSpanElement>(null);
-  const [visible,setVisible] = useState(false), [retry,setRetry] = useState(0);
+  const [visible,setVisible] = useState(false), [inViewport,setInViewport] = useState(false), [retry,setRetry] = useState(0);
   const [failedThumbnail,setFailedThumbnail] = useState<string>();
   const [loaded,setLoaded] = useState<{ id: string; url?: string; error?: string; session?: typeof session }>();
+  const [original,setOriginal] = useState<typeof loaded>();
   const id = JSON.stringify([location,hash,mime,size,encryption,thumbnail]);
   const current = useRef(loaded); current.current = loaded;
+  const currentOriginal = useRef(original); currentOriginal.current = original;
   const gatewayKey = JSON.stringify(gateways);
   const hasThumbnail = !!thumbnail && !!thumbnail.encryption === !!encryption && failedThumbnail !== id;
   const source: PhotoSource = hasThumbnail ? { location: thumbnail!.url, hash: thumbnail!.contentHash, mime: thumbnail!.mime, size: thumbnail!.size, encryption: thumbnail!.encryption } : { location, hash, mime, size, encryption };
   const sourceKey = JSON.stringify(source);
   useEffect(() => {
-    if (!host.current || typeof IntersectionObserver === "undefined") { setVisible(true); return; }
+    if (!host.current || typeof IntersectionObserver === "undefined") { setVisible(true); setInViewport(true); return; }
     const observer = new IntersectionObserver(entries => setVisible(entries.some(e => e.isIntersecting)), { rootMargin: "300px" });
-    observer.observe(host.current); return () => observer.disconnect();
+    const viewportObserver = new IntersectionObserver(entries => setInViewport(entries.some(e => e.isIntersecting)), { rootMargin: "0px" });
+    observer.observe(host.current); viewportObserver.observe(host.current);
+    return () => { observer.disconnect(); viewportObserver.disconnect(); };
   },[]);
   // Keep an already-rendered image when it scrolls away; cancel waiting downloads.
   // URLs have a separate lifetime so scrolling cannot revoke a displayed image.
   useEffect(() => () => { if (loaded?.url) URL.revokeObjectURL(loaded.url); }, [loaded?.url]);
+  useEffect(() => () => { if (original?.url) URL.revokeObjectURL(original.url); }, [original?.url]);
   const read = useCallback(async (photo: PhotoSource, signal: AbortSignal, priority: () => number) => {
     if (!(IMAGE_MIMES as readonly string[]).includes(photo.mime)) throw new Error("Unsupported photo format");
     const bytes = await loadVerifiedMedia(photo.location, photo.hash, signal, async sharedSignal => {
@@ -83,17 +88,43 @@ export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo",
     });
     return () => controller.abort();
   },[id,sourceKey,visible,retry,read,encryption ? session : undefined]);
+  // The small preview is only a fast placeholder. Upgrade photos that are on
+  // screen through the same bounded, authenticated queue; do not download full
+  // originals for every post ahead of the reader or for decorative thumbnails.
+  useEffect(() => {
+    if (encryption && !session) { setOriginal(undefined); return; }
+    const full = currentOriginal.current;
+    if (full?.id !== id || encryption && full?.session !== session) setOriginal(undefined);
+    if (!hasThumbnail || decorative || !inViewport || loaded?.id !== id || !loaded.url ||
+      encryption && loaded.session !== session || full?.id === id && full.url && (!encryption || full.session === session)) return;
+    const controller = new AbortController();
+    void read({ location,hash,mime,size,encryption }, controller.signal, () => 4).then(async url => {
+      try {
+        // Decode before replacing the preview so large photos cannot flash blank.
+        const image = new Image(); image.src = url;
+        if (typeof image.decode === "function") await image.decode();
+        if (controller.signal.aborted) URL.revokeObjectURL(url);
+        else setOriginal({ id,url,session });
+      } catch (error) { URL.revokeObjectURL(url); throw error; }
+    }).catch(error => {
+      if (!controller.signal.aborted) setOriginal({ id,error: error instanceof Error ? error.message : "Original unavailable",session });
+    });
+    return () => controller.abort();
+  },[id,hasThumbnail,decorative,inViewport,loaded?.id,loaded?.url,loaded?.session,read,retry,encryption ? session : undefined]);
   const loadOriginal = useCallback(async (signal: AbortSignal) => {
     const src = await read({ location,hash,mime,size,encryption }, signal, () => 10);
     return { src, release: () => URL.revokeObjectURL(src) };
   }, [read,location,hash,mime,size,encryption?.key,encryption?.nonce]);
-  const result = loaded?.id === id && (!encryption || !!session && loaded.session === session) ? loaded : undefined;
-  const image = result?.url && (preview ? <ZoomableImage key={result.url} src={result.url} alt={alt} decoding="async" loadOriginal={hasThumbnail ? loadOriginal : undefined} onError={() => {
-    if (hasThumbnail) { setLoaded(undefined); setFailedThumbnail(id); }
+  const full = original?.id === id && (!encryption || !!session && original.session === session) ? original : undefined;
+  const result = full?.url ? full : loaded?.id === id && (!encryption || !!session && loaded.session === session) ? loaded : undefined;
+  const imageError = () => {
+    if (result === full) setOriginal({ id,error:"This photo could not be displayed.",session });
+    else if (hasThumbnail) { setLoaded(undefined); setFailedThumbnail(id); }
     else setLoaded({ id,error: "This photo could not be displayed.",session });
-  }}/> : <img src={result.url} alt={alt} decoding="async"/>);
+  };
+  const image = result?.url && (preview ? <ZoomableImage key={id} identity={id} src={result.url} alt={alt} decoding="async" loadOriginal={hasThumbnail ? loadOriginal : undefined} onError={imageError}/> : <img src={result.url} alt={alt} decoding="async" onError={imageError}/>);
   if (decorative) return <span ref={host} className="profile-image">{image}</span>;
-  return <div className="ipfs-photo" ref={host}>
+  return <div className="ipfs-photo" ref={host} data-photo-quality={result?.url ? full?.url || !hasThumbnail ? "full" : "preview" : undefined}>
     {encryption && !session ? <p>Unlock to view this photo.</p> : image ? image : result?.error ? <div className="photo-placeholder"><p>{result.error}</p><Button variant="ghost" onClick={() => setRetry(n => n + 1)}>Retry photo</Button></div> : <div className="photo-placeholder" role="status">Loading photo…</div>}
   </div>;
 }

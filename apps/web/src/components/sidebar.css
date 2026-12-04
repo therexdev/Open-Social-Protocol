@@ -1,0 +1,28 @@
+/* Desktop navigation can be compact without removing accessible link names. */
+.sidebar-header{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-shrink:0;min-height:44px}
+.sidebar-header .sidebar-brand{padding:0 0 0 10px;white-space:nowrap;font-size:1.65rem;min-width:0}
+.sidebar-brand .sidebar-symbol{display:none}
+.sidebar-toggle{display:grid;place-items:center;width:32px;height:36px;flex:none;padding:0;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--muted);cursor:pointer}
+.sidebar-toggle:hover{background:var(--accent-soft);color:var(--accent)}
+.sidebar-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(min-width:761px){
+  .app.sidebar-expanded .sidebar{width:264px;padding-inline:12px}
+  .app.sidebar-expanded .app-workspace{margin-left:280px}
+  .app.sidebar-expanded .sidebar .nav-item{justify-content:flex-start;padding-inline:12px;font-size:.9375rem;gap:12px}
+  .app.sidebar-expanded .sidebar .nav-label{display:inline}
+  .app.sidebar-expanded .sidebar .create-post{font-size:.875rem!important}
+  .app.sidebar-expanded .sidebar .privacy-footer-link{align-self:flex-start;justify-content:flex-start}
+  .app.sidebar-expanded .sidebar .privacy-footer-link>span{position:static;width:auto;height:auto;margin:0;overflow:visible;clip-path:none}
+  .app.sidebar-collapsed .sidebar{width:80px;padding-inline:10px}
+  .app.sidebar-collapsed .app-workspace{margin-left:96px}
+  .app.sidebar-collapsed .sidebar-header{flex-direction:column;gap:6px}
+  .app.sidebar-collapsed .sidebar-brand{padding:0;justify-content:center;min-height:40px}
+  .app.sidebar-collapsed .sidebar-wordmark,.app.sidebar-collapsed .sidebar .nav-label,.app.sidebar-collapsed .sidebar .privacy-footer-link>span{display:none}
+  .app.sidebar-collapsed .sidebar-symbol{display:flex}
+  .app.sidebar-collapsed .sidebar-symbol .brand-mark{width:36px;height:36px;border-radius:11px}
+  .app.sidebar-collapsed .sidebar .nav-item,.app.sidebar-collapsed .sidebar .create-post,.app.sidebar-collapsed .sidebar .privacy-footer-link{justify-content:center;gap:0;padding-inline:0}
+  .app.sidebar-collapsed .sidebar .nav-icon{display:inline-flex;align-items:center;justify-content:center}
+  .app.sidebar-collapsed .sidebar .privacy-footer-link{width:100%;min-height:36px}
+  .sidebar,.app-workspace{transition:width 180ms ease,margin-left 180ms ease}
+}
+@media(prefers-reduced-motion:reduce){.sidebar,.app-workspace{transition:none}}

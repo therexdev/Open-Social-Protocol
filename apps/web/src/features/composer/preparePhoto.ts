@@ -143,6 +143,7 @@ async function preparePhotoVariants(file: File, signal: AbortSignal | undefined,
       if (signal?.aborted) throw cancelled();
       const scale = Math.min(1, longest / Math.max(image.width, image.height));
       canvas.width = Math.max(1, Math.round(image.width * scale)); canvas.height = Math.max(1, Math.round(image.height * scale));
+      context.imageSmoothingEnabled = true; context.imageSmoothingQuality = "high";
       context.fillStyle = "#ffffff"; context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(image.source, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
@@ -150,8 +151,11 @@ async function preparePhotoVariants(file: File, signal: AbortSignal | undefined,
       if (blob && blob.type === "image/jpeg" && blob.size > 0 && blob.size <= limit) return new Uint8Array(await readFile(blob, false, signal) as ArrayBuffer);
     };
     let result: Uint8Array | undefined;
-    for (const [longest, quality] of [[2048,0.86],[2048,0.72],[1536,0.82],[1536,0.65],[1024,0.72],[960,0.6],[640,0.5]] as const) {
-      result = await encode(longest, quality, maxBytes);
+    // Hosted posts have room for a detailed original. Keep compression gentle,
+    // never upscale small sources, and still respect older archive byte limits.
+    const originalLimit = Math.min(maxBytes, 8 * 1024 * 1024);
+    for (const [longest, quality] of [[4096,0.94],[4096,0.9],[3072,0.94],[3072,0.9],[2560,0.92],[2048,0.92],[1536,0.9],[1024,0.88],[768,0.86],[640,0.82]] as const) {
+      result = await encode(longest, quality, originalLimit);
       if (result) break;
     }
     if (!result) throw new Error("This photo is still too large after resizing. Choose a smaller image.");

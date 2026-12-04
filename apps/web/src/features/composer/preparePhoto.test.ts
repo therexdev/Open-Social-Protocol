@@ -20,13 +20,29 @@ beforeEach(() => {
   });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
   vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function(this: HTMLCanvasElement, callback, type) {
-    expect(this.width).toBeLessThanOrEqual(2048);
-    expect(this.height).toBeLessThanOrEqual(2048);
+    expect(this.width).toBeLessThanOrEqual(4096);
+    expect(this.height).toBeLessThanOrEqual(4096);
     expect(type).toBe("image/jpeg");
     callback(new Blob([jpeg], { type: "image/jpeg" }));
   });
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it('preserves small source dimensions and uses a detailed 4K high-quality original for large hosted uploads',async()=>{
+  const encodes:{width:number;height:number;quality:number}[]=[];
+  vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation(function(this:HTMLCanvasElement,callback,type,quality){encodes.push({width:this.width,height:this.height,quality:Number(quality)});callback(new Blob([jpeg],{type}));});
+  bitmap.mockResolvedValueOnce({width:6000,height:4000,close}).mockResolvedValueOnce({width:900,height:600,close});
+  await preparePhoto(new File([jpeg],'camera.jpg'),undefined,25*1024*1024);
+  await preparePhoto(new File([jpeg],'small.jpg'),undefined,25*1024*1024);
+  expect(encodes[0]).toEqual({width:4096,height:2731,quality:.94});expect(encodes[1]).toEqual({width:900,height:600,quality:.94});
+});
+
+it('respects the legacy byte budget without falling back to severe JPEG compression',async()=>{
+  const encodes:{width:number;quality:number}[]=[];
+  vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation(function(this:HTMLCanvasElement,callback,type,quality){encodes.push({width:this.width,quality:Number(quality)});callback(new Blob([new Uint8Array(this.width>1024?400_000:200_000)],{type}));});
+  const result=await preparePhoto(new File([jpeg],'bounded.jpg'),undefined,327680-16);
+  expect(result.length).toBeLessThanOrEqual(327680-16);expect(encodes.at(-1)!.width).toBe(1024);expect(encodes.every(e=>e.quality>=.82)).toBe(true);
+});
 
 describe("mobile photo preparation", () => {
   it.each(["", "application/octet-stream", "image/heic"])("recognizes JPEG bytes despite a file-provider MIME of %s", async type => {
@@ -148,7 +164,7 @@ describe("verified feed preview preparation", () => {
     expect(result.bytes.length).toBe(100_000);
     expect(result.thumbnail?.length).toBe(25_000);
     expect(result.thumbnail!.length + 16).toBeLessThanOrEqual(32768);
-    expect(sizes).toEqual([2048, 960, 800]);
+    expect(sizes).toEqual([2600, 960, 800]);
     expect(bitmap).toHaveBeenCalledOnce();
     expect(close).toHaveBeenCalledOnce();
   });

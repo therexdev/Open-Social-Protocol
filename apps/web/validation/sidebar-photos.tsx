@@ -1,0 +1,40 @@
+// Local-only fixture: real sidebar, upload encoder and verified photo rendering.
+import {createRoot} from 'react-dom/client';
+import {BrowserRouter} from 'react-router-dom';
+import {Signer} from 'koilib';
+import {contentHash,toBase64url} from '@osp/sdk';
+import {Layout} from '../src/components/Layout';
+import {MediaPhoto} from '../src/components/MediaPhoto';
+import {ServicesProvider} from '../src/api/services';
+import {VaultProvider} from '../src/vault/context';
+import {createVaultStore} from '../src/vault/store';
+import {buildProfileDocument} from '../src/api/profiles';
+import {ChatContext} from '../src/features/chat/ChatProvider';
+import {emptyChatSnapshot} from '../src/features/chat/service';
+import {preparePhotoWithPreview} from '../src/features/composer/preparePhoto';
+import {startSettingsSync,useSettings} from '../src/stores/settings';
+import {startAppearance} from '../src/theme/appearance';
+import '../src/features/media/post-media.css';
+import '../src/styles.css';import '../src/glass.css';import '../src/alive.css';import '../src/theme/appearance.css';
+if(location.hostname!=='127.0.0.1')throw Error('Synthetic fixtures must run locally.');
+useSettings.getState().update({ipfsGateways:['https://photo-fixture.test']});startSettingsSync(useSettings);startAppearance(useSettings);
+const signer=Signer.fromSeed('sidebar-photo-browser-fixture'),me={account:signer.getAddress(),signer,seed:new Uint8Array(32).fill(37)},vault=createVaultStore();vault.setState({status:'unlocked',account:me.account,session:{identity:me} as any});
+const profile={account:me.account,profileUri:buildProfileDocument({display_name:'Maya Chen'}).uri};
+const indexer={configured:true,profile:async()=>profile,graph:async()=>({friends:[],blocked:[],following:[],pendingIncoming:[],pendingOutgoing:[]}),notifications:async()=>({items:[]}),health:async()=>({ok:true}),watchNotifications:()=>()=>{},topics:async()=>[],recentTopics:async()=>[],recentHashtags:async()=>[],post:async()=>undefined};
+const factory=(resolved:any)=>({resolved:{...resolved,deployed:true,indexerUrl:location.origin},indexer} as any);
+const canvas=document.createElement('canvas');canvas.width=3200;canvas.height=2200;const ctx=canvas.getContext('2d')!;
+const sky=ctx.createLinearGradient(0,0,3200,2200);sky.addColorStop(0,'#185563');sky.addColorStop(.5,'#4fa58d');sky.addColorStop(1,'#f1bd74');ctx.fillStyle=sky;ctx.fillRect(0,0,3200,2200);
+for(let i=0;i<2400;i++){ctx.strokeStyle=`hsla(${(i*47)%360},65%,${40+i%35}%,.55)`;ctx.lineWidth=1+i%5;ctx.beginPath();ctx.moveTo((i*71)%3200,(i*43)%2200);ctx.lineTo((i*71)%3200+80,(i*43)%2200+120);ctx.stroke();}
+ctx.fillStyle='#102a27dd';ctx.fillRect(140,220,2920,520);ctx.fillStyle='#fff';ctx.font='bold 140px sans-serif';ctx.fillText('More detail. Clearer photos.',230,440);ctx.font='55px sans-serif';ctx.fillText('Fine lines, textures and text should stay sharp.',230,590);
+const file=new File([await new Promise<Blob>(resolve=>canvas.toBlob(b=>resolve(b!),'image/png'))],'detail.png',{type:'image/png'}),prepared=await preparePhotoWithPreview(file,undefined,25*1024*1024);
+const preview=prepared.thumbnail!;
+const pixels=(source:CanvasImageSource)=>{const c=document.createElement('canvas');c.width=800;c.height=550;const x=c.getContext('2d')!;x.drawImage(source,0,0,800,550);return x.getImageData(0,0,800,550).data;};
+const expected=pixels(canvas);
+async function measure(bytes:Uint8Array){const image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/jpeg'})),actual=pixels(image);let error=0;for(let i=0;i<actual.length;i++)if(i%4!==3)error+=(actual[i]!-expected[i]!)**2;const value={width:image.width,height:image.height,bytes:bytes.length,mse:error/(800*550*3)};image.close();return value;}
+const fullMetrics=await measure(prepared.bytes),previewMetrics=await measure(preview);
+const fullLocation='ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqw4j4k2pm',previewLocation='ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqw4j4k2pq',reads:string[]=[];
+let release!:()=>void;const gate=new Promise<void>(resolve=>{release=resolve;}),nativeFetch=window.fetch.bind(window);
+window.fetch=async(input,init)=>{const url=String(input);if(!url.startsWith('https://photo-fixture.test/'))return nativeFetch(input,init);const full=url.endsWith(fullLocation.slice(7));reads.push(full?'full':'preview');if(full)await gate;return new Response(new Uint8Array(full?prepared.bytes:preview),{headers:{'content-type':'image/jpeg'}});};
+(window as any).photoFixture={release,reads,metrics:{full:fullMetrics,preview:previewMetrics},ready:true};
+history.replaceState(null,'','/images');
+createRoot(document.getElementById('root')!).render(<BrowserRouter><VaultProvider store={vault}><ServicesProvider factory={factory}><ChatContext.Provider value={{snapshot:emptyChatSnapshot()}}><Layout><div className="feed-page"><div className="feed-heading"><div><h1>Your Feed</h1><p>More room for the people and ideas you follow.</p></div></div><div style={{height:950}} aria-hidden="true"/><article id="quality-post" className="post"><header className="post-header"><div className="post-heading"><strong className="post-author">Maya Chen</strong><small className="post-meta">A closer look</small></div></header><p className="post-text">A photo with fine textures and small details.</p><div className="post-visual-media"><MediaPhoto location={fullLocation} hash={toBase64url(contentHash(prepared.bytes))} mime="image/jpeg" size={prepared.bytes.length} alt="Detailed image quality sample" thumbnail={{url:previewLocation,contentHash:toBase64url(contentHash(preview)),mime:'image/jpeg',size:preview.length}}/></div></article></div></Layout></ChatContext.Provider></ServicesProvider></VaultProvider></BrowserRouter>);

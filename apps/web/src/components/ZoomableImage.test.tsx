@@ -53,3 +53,12 @@ it("drops an open viewer when its source changes or disappears", async () => {
   expect(document.body.querySelector("dialog")).toBeNull();
   expect(document.body.style.overflow).toBe("");
 });
+
+it('keeps an open viewer visible during a quality upgrade of the same photo',async()=>{
+  await act(async()=>root.render(<ZoomableImage identity="same-photo" src="blob:preview"/>));
+  await act(async()=>container.querySelector('button')!.click());
+  await act(async()=>root.render(<ZoomableImage identity="same-photo" src="blob:full"/>));
+  expect(document.body.querySelector('dialog img')?.getAttribute('src')).toBe('blob:full');
+  await act(async()=>root.render(<ZoomableImage identity="different-photo" src="blob:next"/>));
+  expect(document.body.querySelector('dialog')).toBeNull();
+});
