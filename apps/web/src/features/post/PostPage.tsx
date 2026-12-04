@@ -1,3 +1,4 @@
+import {linkMetadata} from "../links/LinkPreview";
 import { PrivateReply } from "./PrivateReply";
 /** A post with its versions, replies, reactions; edit (new version) and delete (tombstone) for the author. */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -33,7 +34,7 @@ function EditDialog({ post, onDone, onCancel }: { post: PostView; onDone: () => 
     ...(m.mediaKey && { encryption: { key: toBase64url(m.mediaKey),nonce: toBase64url(m.nonce) } }),
   })) : [];
   const editor: ComposerFormProps = {
-    edit: { postId: post.postId, previousVersion: post.contentHash, versionNumber: post.versionNumber + 1, text, audience: post.audience, media },
+    edit: { postId: post.postId, previousVersion: post.contentHash, versionNumber: post.versionNumber + 1, text, audience: post.audience, media, linkPreview:content&&"content" in content?content.content.link_preview==="null"?null:linkMetadata(content.content.link_preview,text):undefined },
     quote: post.quotePostId && post.quoteVersion ? { postId: post.quotePostId, version: post.quoteVersion } : undefined,
     selectedAccounts: content && "content" in content ? content.content.share_with : [],
     collectionId: post.collectionId, galleryOnly: post.galleryOnly, defaultAudience: post.audience,

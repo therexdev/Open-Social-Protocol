@@ -10,11 +10,11 @@ const actions: PostAction[] = [
   { id: "appreciate", label: "Appreciate", icon: "heart", run: () => run("appreciate") }, { id: "reply", label: "Reply", icon: "message", run: () => run("reply") },
   { id: "share", label: "Share", icon: "share", run: () => run("share") }, { id: "kai", label: "Ask KAI", icon: "kai", run: () => run("kai") },
 ];
-function View({ controls = false }: { controls?: boolean }) {
+function View({ controls = false, variant = "post" }: { controls?: boolean; variant?: "post" | "message" }) {
   const host = useRef<HTMLElement>(null);
   return <section {...useSwipeTabs(swipe)}><article ref={host} tabIndex={0} onClick={open}><p>Post body</p><a href="#author">Author</a>
     {controls && ["love", "comments"].map(name => <button key={name} data-control={name} onClick={event => { event.stopPropagation(); control(name); }}>{name}</button>)}
-    <PostActionMenu host={host} actions={actions}/></article></section>;
+    <PostActionMenu host={host} actions={actions} variant={variant}/></article></section>;
 }
 beforeEach(async () => { useSettings.setState({ postActionHand: "right" }); vi.clearAllMocks(); box = document.createElement("div"); document.body.append(box); root = createRoot(box); await act(async () => root.render(<View/>)); });
 afterEach(async () => { await act(async () => root.unmount()); box.remove(); vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -158,4 +158,15 @@ it("dismisses a held menu and activates a tapped comment control in the same pre
   await act(async () => { pointer("pointerdown", 180, 350, button); button.focus(); pointer("pointerup", 180, 350, button); button.click(); });
   expect(control).toHaveBeenCalledExactlyOnceWith("comments");
   expect(document.querySelector('[role="menu"]')).toBeNull(); expect(open).not.toHaveBeenCalled();
+});
+
+it.each(["post","message"] as const)("pulses once on hold and each new %s bubble, and respects Off",async variant=>{
+  const vibrate=vi.fn();Object.defineProperty(navigator,"vibrate",{value:vibrate,configurable:true});
+  await act(async()=>{useSettings.setState({hapticStrength:3});root.render(<View variant={variant}/>);});vi.useFakeTimers();
+  await act(async()=>{touch("touchstart",250,300);vi.advanceTimersByTime(450);});expect(vibrate).toHaveBeenCalledExactlyOnceWith(75);
+  const targets=bubbleTargets();
+  await act(async()=>{touch("touchmove",targets.reply!.x,targets.reply!.y);touch("touchmove",targets.reply!.x,targets.reply!.y);});expect(vibrate.mock.calls.map(v=>v[0])).toEqual([75,48]);
+  await act(async()=>{touch("touchmove",700,700);touch("touchmove",targets.reply!.x,targets.reply!.y);});expect(vibrate).toHaveBeenCalledTimes(3);
+  await act(async()=>{useSettings.getState().update({hapticStrength:0});touch("touchmove",700,700);touch("touchmove",targets.share!.x,targets.share!.y);});expect(vibrate).toHaveBeenCalledTimes(3);
+  await act(async()=>touch("touchcancel",0,0));delete (navigator as any).vibrate;useSettings.setState({hapticStrength:3});
 });

@@ -1,3 +1,5 @@
+import { registerPushActivity } from "./pushActivity.js";
+import { registerLinkPreviews } from "./linkPreview.js";
 /**
  * INDEXER API v1 (Fastify 5 + @fastify/cors). See README.md, "API reference".
  *
@@ -156,6 +158,8 @@ export function statusView(options: ApiOptions): Record<string, unknown> {
 export function buildApi(options: ApiOptions): FastifyInstance {
   const { db, config } = options;
   const app = Fastify({ logger: options.logger ?? false });
+  registerLinkPreviews(app);
+  registerPushActivity(app, db, process.env.OSP_PUSH_DELIVERY_TOKEN);
   const timings = new WeakMap<FastifyRequest, { started: number; hydration?: number }>();
   app.addHook("onRequest", async request => { timings.set(request, { started: performance.now() }); });
   app.addHook("onSend", async (request, reply, payload) => {

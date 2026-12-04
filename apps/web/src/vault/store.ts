@@ -47,6 +47,7 @@ export interface VaultRecord {
 }
 
 export interface DraftRecord {
+  linkPreview?: import("../features/links/LinkPreview").LinkMetadata | null;
   quote?: { postId: string; version: string };
   replyGuard?: { parentHash: string; friendsEpoch?: number };
   selectedAccounts?: string[];

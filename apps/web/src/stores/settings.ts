@@ -26,6 +26,8 @@ export interface Settings {
   autoLockMinutes: number;
   /** Hand used for post gestures on this device. */
   postActionHand?: PostActionHand;
+  /** Vibration duration on this device: 0 disables app feedback, 1–3 increases it. */
+  hapticStrength?: number;
   /** Everyone-audience posts from accounts you muted (client only). */
   muted: string[];
   /** Preferences scoped to network + account; importing an identity never enables spending. */
@@ -51,6 +53,7 @@ export function defaultSettings(env: EnvDefaults = ENV): Settings {
     payment: "sponsor-then-self",
     autoLockMinutes: 15,
     postActionHand: "right",
+    hapticStrength: 3,
     muted: [],
   };
 }
@@ -72,6 +75,7 @@ function sanitize(raw: unknown, defaults: Settings): Settings {
     payment: validPayment,
     autoLockMinutes: autoLock,
     postActionHand: r.postActionHand === "left" ? "left" : "right",
+    hapticStrength: Number.isInteger(r.hapticStrength) && Number(r.hapticStrength) >= 0 && Number(r.hapticStrength) <= 3 ? Number(r.hapticStrength) : 3,
     muted: strings(r.muted),
     tipping: r.tipping && typeof r.tipping === "object" && !Array.isArray(r.tipping) ? r.tipping as Record<string, import("@osp/sdk").TippingPreferences> : {},
   };
@@ -112,6 +116,7 @@ export function createSettingsStore(options: SettingsStoreOptions = {}): Setting
     payment: state.payment,
     autoLockMinutes: state.autoLockMinutes,
     postActionHand: state.postActionHand ?? "right",
+    hapticStrength: state.hapticStrength ?? 3,
     muted: state.muted,
     tipping: state.tipping,
   });

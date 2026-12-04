@@ -33,6 +33,7 @@ export interface MediaItem extends MediaPoster {
 /** osp.envelope.content (plaintext of a post). */
 export interface Content {
   text_ref?: string;
+  link_preview?: string;
   share_with?: string[];
   version?: number;
   text?: string;
@@ -151,12 +152,14 @@ export function validateEnvelopeSize(bytes: Uint8Array): void {
 
 /** Canonical encoding of a content document (validates the media limits first). */
 export function encodeContent(content: Content): Uint8Array {
+  if (content.link_preview && (typeof content.link_preview !== "string" || content.link_preview.length > 6000)) throw new EnvelopeError("Link preview is too large");
   validateContent(content);
   return encode(CONTENT_TYPE, content as Record<string, unknown>);
 }
 
 export function decodeContent(bytes: Uint8Array): Required<Pick<Content, "version" | "text" | "mime" | "lang" | "external_ref">> & {
   text_ref?: string;
+  link_preview?: string;
   media: Required<MediaItem>[];
   created_at: string;
   share_with: string[];

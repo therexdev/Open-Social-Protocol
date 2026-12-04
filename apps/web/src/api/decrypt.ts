@@ -10,6 +10,7 @@ import { readPostRevision } from "./postRevision";
 import { parseContentReference } from "@osp/sdk";
 
 export interface OpenedContent {
+  link_preview?: string;
   text_ref?: string;
   share_with?: string[];
   version: number;

@@ -23,3 +23,12 @@ it("gallery reads are account-scoped API calls, cache concurrent reads, and dele
  client.state.lastImage={...meta,dataUri:a.dataUri} as never;call.mockResolvedValue({ok:true});await client.deleteImage(id);expect(client.state.lastImage).toBeUndefined();expect(call).toHaveBeenCalledWith("/images/delete",{id});
  expect(call.mock.calls.some(c=>c[0]==="/images/generations")).toBe(false);
 });
+
+it("recovers the exact edit size, reference and approved price after a lost response",async()=>{
+ const client=new KaiClient({} as never,{} as never,{save:vi.fn().mockResolvedValue(undefined)} as never,{deviceId:"device",messages:[],usePurchased:false,search:false});
+ const options={size:"2048x2048",reference:"iVBORw0KGgo="},call=vi.spyOn(client,"call").mockRejectedValueOnce(Error("lost response"));
+ await expect(client.generateImage("Change the background",false,options)).rejects.toThrow("lost response");const original=structuredClone(client.state.pendingImage)!;
+ call.mockResolvedValueOnce({id:"image",size:options.size,model:"akash-flux2-klein-4b",data:[{b64_json:"iVBORw0KGgo="}],kai:{credits_atoms:"2250000"}});
+ await client.generateImage("Different prompt",false,{size:"1024x1024"});
+ const {id,...request}=original;expect(call.mock.calls[1]).toEqual(["/images/generations",request,id]);expect(request.maxCharge).toBe("2250000");expect(client.state.lastImage?.size).toBe(options.size);
+});

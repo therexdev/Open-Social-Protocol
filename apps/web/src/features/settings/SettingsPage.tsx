@@ -1,3 +1,4 @@
+import { MobileSettings } from "./MobileSettings";
 import { TippingSettings } from "../tipping/TippingSettings";
 import { ProfileSettings } from "../profile/ProfileSettings";
 import { useEffect, useState } from "react";
@@ -305,6 +306,7 @@ export function SettingsPage() {
   const sections: { value: string; label: string; icon: IconName; detail: string }[] = [
     { value: "account", label: "Account & security", icon: "profile", detail: "Your identity, backups, and account protection." },
     { value: "appearance", label: "Appearance & gestures", icon: "spark", detail: "Make the controls comfortable for the way you use Open Social." },
+    { value: "mobile", label: "Mobile", icon: "bell", detail: "Touch feedback and phone notifications on this device." },
     { value: "tipping", label: "Tipping", icon: "heart", detail: "Show your appreciation for others’ content with OSAT." },
     { value: "connections", label: "Privacy & connections", icon: "lock", detail: "Manage your friends, private conversations, and blocked accounts." },
     { value: "devices", label: "Devices & recovery", icon: "shield", detail: "Connected devices and people you trust." },
@@ -316,6 +318,7 @@ export function SettingsPage() {
       <div className="page-header"><div><h1>Settings</h1><p className="page-subtitle">Make this space your own.</p></div></div>
       <div className="settings-layout"><nav className="settings-nav" aria-label="Settings categories">{sections.map(item => <button key={item.value} className={`nav-item${section === item.value ? " active" : ""}`} aria-current={section === item.value ? "page" : undefined} onClick={() => setSection(item.value)}><Icon name={item.icon} size={20}/>{item.label}</button>)}</nav><div className="settings-content"><p className="settings-description">{sections.find(item => item.value === section)?.detail}</p>
       <section hidden={section !== "appearance"} aria-label="Appearance and gesture settings"><GestureSettings/></section>
+      <section hidden={section !== "mobile"} aria-label="Mobile settings"><MobileSettings/></section>
       <section hidden={section !== "tipping"} aria-label="Tipping settings"><TippingSettings/></section>
       <section hidden={section !== "network"} aria-label="Network settings">
       <Card title="Network and endpoints">
@@ -337,7 +340,7 @@ export function SettingsPage() {
           </p>
         )}
       </Card>
-      </section><section hidden={section !== "connections"} aria-label="Privacy settings"><Card title="Privacy & connections"><Link className="setting-link" to="/friends"><Icon name="people"/><span><strong>Friends & blocked accounts</strong><small>Choose who you connect with and share private posts with.</small></span><Icon name="arrow" size={18}/></Link><Link className="setting-link" to="/messages"><Icon name="message"/><span><strong>Private messaging</strong><small>Automatic connections, message history, and messaging browsers.</small></span><Icon name="arrow" size={18}/></Link><p className="hint">Choose Public or Friends each time you post. Public posts can be read by anyone; friends-only posts are encrypted.</p></Card></section><section hidden={section !== "devices"} aria-label="Device settings" className="stack">
+      </section><section hidden={section !== "connections"} aria-label="Privacy settings"><Card title="Privacy & connections"><Link className="setting-link" to="/friends"><Icon name="people"/><span><strong>Friends & blocked accounts</strong><small>Choose who you connect with and share private posts with.</small></span><Icon name="arrow" size={18}/></Link><Link className="setting-link" to="/chats"><Icon name="message"/><span><strong>Private messaging</strong><small>Automatic connections, message history, and messaging browsers.</small></span><Icon name="arrow" size={18}/></Link><p className="hint">Choose Public or Friends each time you post. Public posts can be read by anyone; friends-only posts are encrypted.</p></Card></section><section hidden={section !== "devices"} aria-label="Device settings" className="stack">
       {account && status === "unlocked" && resolved.deployed && (
         <>
           <Card title="Recovery contacts">

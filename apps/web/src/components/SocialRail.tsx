@@ -24,10 +24,10 @@ export function SocialRail({ promotePlugin = false }: { promotePlugin?: boolean 
       {people.error && !people.graph && <p className="hint">Your friends list is temporarily unavailable.</p>}
       <Link className="btn btn-ghost rail-link" to="/people"><Icon name="plus" size={16}/> Find people</Link>
     </section>
-    <section className="rail-card"><div className="rail-heading"><h2>Messages</h2><Icon name="message" size={18}/></div>
-      {groups.map(g=>{const peer=g.members.find(m=>m.account!==account)?.account??account??"",name=g.kind==="group"?g.name:people.name(peer),message=g.channels.flatMap(c=>instant.rooms[roomKey(g.id,c.id)]?.messages??[]).sort((a,b)=>b.createdAt-a.createdAt)[0];return <div className="rail-person" key={g.id}>{g.kind==="group"?<span className="avatar"><Icon name="people"/></span>:<Avatar account={peer} name={name}/>}<Link to={`/messages?group=${encodeURIComponent(g.id)}`}><strong>{name}</strong><small>{message?.text||"Start a conversation"}</small></Link></div>;})}
-      {!groups.length&&chats.map(chat => <div className="rail-person" key={chat.id}><Avatar account={chat.peer} name={people.name(chat.peer)}/><Link to={`/messages/legacy?to=${chat.peer}`}><strong>{people.name(chat.peer)}</strong><small>{chat.messages.at(-1)?.text || "Earlier conversation"}</small></Link></div>)}
-      <Link className="rail-link" to="/messages">Open messages <Icon name="arrow" size={16}/></Link>
+    <section className="rail-card"><div className="rail-heading"><h2>Chats</h2><Icon name="message" size={18}/></div>
+      {groups.map(g=>{const peer=g.members.find(m=>m.account!==account)?.account??account??"",name=g.kind==="group"?g.name:people.name(peer),message=g.channels.flatMap(c=>instant.rooms[roomKey(g.id,c.id)]?.messages??[]).sort((a,b)=>b.createdAt-a.createdAt)[0];return <div className="rail-person" key={g.id}>{g.kind==="group"?<span className="avatar"><Icon name="people"/></span>:<Avatar account={peer} name={name}/>}<Link to={`/chats?group=${encodeURIComponent(g.id)}`}><strong>{name}</strong><small>{message?.text||"Start a conversation"}</small></Link></div>;})}
+      {!groups.length&&chats.map(chat => <div className="rail-person" key={chat.id}><Avatar account={chat.peer} name={people.name(chat.peer)}/><Link to={`/chats/legacy?to=${chat.peer}`}><strong>{people.name(chat.peer)}</strong><small>{chat.messages.at(-1)?.text || "Earlier conversation"}</small></Link></div>)}
+      <Link className="rail-link" to="/chats">Open chats <Icon name="arrow" size={16}/></Link>
     </section>
     <Topics/>
   </aside>;

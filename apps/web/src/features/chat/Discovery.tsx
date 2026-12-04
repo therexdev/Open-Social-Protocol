@@ -37,7 +37,7 @@ export function DiscoverGroups({service,invite,onClose,onOpen}:{service:ChatServ
 export function GroupAdmissions({group,service,people,onClose}:{group:RelayGroup;service:ChatService;people:People;onClose:()=>void}){
   const [link,setLink]=useState(""),[requests,setRequests]=useState<{account:string;status:string;created:number}[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[copied,setCopied]=useState(false);
   const root=`/groups/${encodeURIComponent(group.id)}`;
-  async function load(){const [i,r]=await Promise.all([service.api(`${root}/invite`),service.api(`${root}/requests`)]);setLink(i.token?`${location.origin}/messages?join=${encodeURIComponent(i.token)}`:"");setRequests(r.requests);}
+  async function load(){const [i,r]=await Promise.all([service.api(`${root}/invite`),service.api(`${root}/requests`)]);setLink(i.token?`${location.origin}/chats?join=${encodeURIComponent(i.token)}`:"");setRequests(r.requests);}
   useEffect(()=>{let alive=true;const refresh=()=>{if(alive)void load().catch(e=>{if(alive)setError(e.message);});};refresh();const timer=setInterval(refresh,5000);return()=>{alive=false;clearInterval(timer);};},[group.id]);
   async function run(task:()=>Promise<unknown>){if(busy)return;setBusy(true);setError("");try{await task();await load();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   return <ChatModal title="Join links & requests" onClose={onClose}><div className="chat-form"><h3>Share your group</h3>{group.discovery?.links?<>

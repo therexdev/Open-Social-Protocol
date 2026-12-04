@@ -10,6 +10,10 @@ export function postPermalink(postId: string): string {
   return `https://opensocial.online/post/${encodeURIComponent(postId)}`;
 }
 
+export function xShareUrl(postId: string): string {
+  return `https://x.com/intent/post?${new URLSearchParams({ text: "Check out this post on OpenSocial", url: postPermalink(postId) })}`;
+}
+
 /** Copying a link is available to guests and for private posts; access stays unchanged. */
 export interface ShareControl { open: () => void }
 export function ShareMenu({ ref, post, canQuote }: { ref?: Ref<ShareControl>; post: PostView; canQuote: boolean }) {
@@ -64,6 +68,7 @@ export function ShareMenu({ ref, post, canQuote }: { ref?: Ref<ShareControl>; po
       <div className="share-dialog-choices">
         {canQuote ? <Link data-share-choice to={`/compose?quote=${encodeURIComponent(post.postId)}&version=${encodeURIComponent(post.contentHash)}`} onClick={() => close(false)}><Icon name="share" size={22}/><span><strong>Open Social</strong><small>Share with a post of your own</small></span></Link>
           : <p className="hint">Only public posts can be quoted. A private link keeps its reading permissions.</p>}
+        <a data-share-choice href={xShareUrl(post.postId)} target="_blank" rel="noopener noreferrer" onClick={() => close()}><span aria-hidden="true" style={{fontSize:22}}>𝕏</span><span><strong>Share on X</strong><small>Open a draft with this post’s link</small></span></a>
         <button type="button" data-share-choice aria-label="Copy Link" onClick={() => {
           void copyText(postPermalink(post.postId)).then(() => { setMessage("Link copied"); close(); }, () => { setMessage("Could not copy the link. Open the post and copy its address."); close(); });
         }}><Icon name="link" size={22}/><span><strong>Copy Link</strong><small>Share a link anywhere</small></span></button>

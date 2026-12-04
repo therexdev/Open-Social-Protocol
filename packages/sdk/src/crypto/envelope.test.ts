@@ -24,6 +24,15 @@ const aad: AadInput = { chainId: HARBINGER_CHAIN_ID, author, audience: AUDIENCE.
 const content = { version: 1, text: "hello friends", mime: "text/plain", created_at: 1700000000000 };
 
 describe("envelope", () => {
+  it("keeps link cards and explicit dismissals inside the authenticated encrypted content", () => {
+    const rng=deterministicRng("link-card"),epochKey=newEpochKey(rng);
+    for(const link_preview of [JSON.stringify({url:"https://example.com/",title:"Example"}),"null"]){
+      const result=encryptContent({content:{...content,link_preview},aad,epochKey,rng});
+      expect(decryptContent({envelope:result.bytes,aad,epochKey}).link_preview).toBe(link_preview);
+      expect(new TextDecoder().decode(result.bytes)).not.toContain("https://example.com/");
+    }
+    expect(()=>encodeContent({...content,link_preview:"x".repeat(6001)})).toThrow(EnvelopeError);
+  });
   it("suite 1 round trip", () => {
     const rng = deterministicRng("envelope");
     const epochKey = newEpochKey(rng);

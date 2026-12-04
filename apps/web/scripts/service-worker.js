@@ -8,9 +8,6 @@ self.addEventListener('install', event => {
   // HTTP cache for fingerprinted assets instead of downloading them twice.
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(PRECACHE.map(path => new Request(new URL(path, self.location.origin), { cache: path.startsWith('/assets/') ? 'default' : 'no-cache', credentials: 'omit' })))));
 });
-self.addEventListener('message', event => {
-  if (event.data?.type === 'ACTIVATE_UPDATE') self.skipWaiting();
-});
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     // Keep old shells while other tabs can still be running them.
@@ -64,5 +61,37 @@ self.addEventListener('fetch', event => {
       try { await cache.put(url.pathname, response.clone()); } catch {}
     }
     return response;
+  })());
+});
+
+// Keep notification preferences separate from versioned shell caches.
+const PUSH_PREFS = 'osp-push-preferences';
+self.addEventListener('message', event => {
+  if (event.data?.type === 'ACTIVATE_UPDATE') { self.skipWaiting(); return; }
+  if (event.data?.type === 'PUSH_CURRENT_ACCOUNT') {
+    event.waitUntil(caches.open(PUSH_PREFS).then(async cache => {const saved=await cache.match('/push-account');if(saved&&(await saved.json()).account!==event.data.account)await cache.delete('/push-account');}));return;
+  }
+  if (event.data?.type !== 'PUSH_ACCOUNT') return;
+  event.waitUntil(caches.open(PUSH_PREFS).then(cache => cache.put('/push-account', new Response(JSON.stringify({account:event.data.account ?? null})))));
+});
+self.addEventListener('push', event => {
+  event.waitUntil((async () => {
+    let value;try { value=event.data?.json(); } catch { return; }
+    const saved=await (await caches.open(PUSH_PREFS)).match('/push-account');
+    const account=saved?(await saved.json()).account:null;
+    if(!account||value?.account!==account)return;
+    const candidate=new URL(value.url || '/notifications',self.location.origin);
+    const url=candidate.origin===self.location.origin&&/^\/(chats|notifications)(?:[/?]|$)/.test(candidate.pathname)?candidate.href:new URL('/notifications',self.location.origin).href;
+    await self.registration.showNotification('OpenSocial', {body:value.body==='You have a new chat message.'?value.body:'You have new activity on OpenSocial.',icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:'opensocial-activity',data:{url}});
+  })());
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const url=new URL(event.notification.data?.url||'/notifications',self.location.origin);
+    if(url.origin!==self.location.origin)return;
+    const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    for(const client of windows)if(new URL(client.url).origin===url.origin){await client.navigate(url.href);return client.focus();}
+    return self.clients.openWindow(url.href);
   })());
 });

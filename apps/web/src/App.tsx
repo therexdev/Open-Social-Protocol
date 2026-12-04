@@ -100,6 +100,17 @@ function OwnProfile() {
   );
 }
 
+function PushAccountSync(){
+  const account=useVault(s=>s.account),status=useVault(s=>s.status);
+  useEffect(()=>{if(status==="loading")return;let active=true;if("serviceWorker" in navigator)void navigator.serviceWorker.getRegistration().then(registration=>{if(active)registration?.active?.postMessage({type:"PUSH_CURRENT_ACCOUNT",account:account??null});});return()=>{active=false;};},[account,status]);
+  return null;
+}
+
+function LegacyChatsRedirect() {
+  const location = useLocation();
+  return <Navigate replace to={`${location.pathname.replace(/^\/messages(?=\/|$)/, "/chats")}${location.search}${location.hash}`}/>;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -206,14 +217,15 @@ export function AppRoutes() {
         }
       />
       <Route
-        path="/messages"
+        path="/chats"
         element={
           <RequireAccount>
             <ChatPage />
           </RequireAccount>
         }
       />
-      <Route path="/messages/legacy" element={<RequireAccount><MessagesPage/></RequireAccount>}/>
+      <Route path="/messages/*" element={<LegacyChatsRedirect/>}/>
+      <Route path="/chats/legacy" element={<RequireAccount><MessagesPage/></RequireAccount>}/>
       <Route
         path="/tokens"
         element={
@@ -254,7 +266,7 @@ export function App({ vault = defaultVault, settings, services }: AppProps) {
         {...(services && { factory: services })}
       >
         <PublishingProvider>
-          <PrivateMessagingProvider><ChatProvider>
+          <PrivateMessagingProvider><ChatProvider><PushAccountSync/>
             <AccountEffects />
             <HostedSessionEffects />
             <MusicDeliverySync />

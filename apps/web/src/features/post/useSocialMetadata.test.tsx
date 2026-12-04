@@ -26,7 +26,7 @@ it("clears post details on navigation and ignores a late response from the previ
   box = document.createElement("div"); document.body.append(box); root = createRoot(box);
   await act(async () => root!.render(<Page pathname={path}/>));
   expect(indexer.postPreview).toHaveBeenCalledWith(id);
-  await act(async () => root!.render(<Page pathname="/messages"/>));
+  await act(async () => root!.render(<Page pathname="/chats"/>));
   await act(async () => resolve(preview));
   expect(meta("og:title")).toBe("Open Social"); expect(meta("og:description")).not.toContain("public snippet");
   expect(meta("og:image")).toBe("https://opensocial.online/social-card.png");

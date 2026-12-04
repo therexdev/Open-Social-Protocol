@@ -28,7 +28,7 @@ export class ChatService {
   stop(){this.alive=false;this.stream?.abort();clearInterval(this.timer);this.token="";}
   private async raw(path:string,init:RequestInit={}):Promise<any>{
     this.check();const response=await this.fetchFn(`${this.base}${path}`,{...init,cache:"no-store",headers:{...(init.body&&!(init.body instanceof Uint8Array)?{"Content-Type":"application/json"}:{}),...(this.token?{Authorization:`Bearer ${this.token}`} : {}),...init.headers},credentials:"omit",signal:init.signal??AbortSignal.timeout(25000)});
-    if(!response.ok){const data=await response.json().catch(()=>({}));throw new ChatApiError(response.status,data.error??"unavailable",data.message??"Messages are reconnecting. Your draft is safe.");}
+    if(!response.ok){const data=await response.json().catch(()=>({}));throw new ChatApiError(response.status,data.error??"unavailable",data.message??"Chats are reconnecting. Your draft is safe.");}
     return response.json();
   }
   async api(path:string,body?:unknown,method=body===undefined?"GET":"POST"):Promise<any>{
@@ -269,7 +269,7 @@ export class ChatService {
     const response=await this.fileRequest(`/files/${encodeURIComponent(attachment.id)}`);
     const bytes=decryptChatFile(new Uint8Array(await response.arrayBuffer()),attachment);return new Blob([bytes as BlobPart],{type:attachment.mime});
   }
-  async saveDraft(group:string,channel:string,draft:{text:string;attachments:ChatAttachment[]}){await this.store.edit(async d=>{(d.composers??={})[roomKey(group,channel)]=draft;});}
+  async saveDraft(group:string,channel:string,draft:{text:string;attachments:ChatAttachment[];linkPreview?:import("@osp/sdk").ChatContent["linkPreview"]}){await this.store.edit(async d=>{(d.composers??={})[roomKey(group,channel)]=draft;});}
   async loadDraft(group:string,channel:string){return this.store.edit(async d=>d.composers?.[roomKey(group,channel)]);}
   async exportHistory(){
     const contents=await this.store.edit(async d=>({version:1,account:this.me.account,chain:this.chainId,rooms:d.rooms}));

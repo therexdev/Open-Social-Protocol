@@ -1,3 +1,4 @@
+import {useLinkPreview,LinkPreview} from "../links/LinkPreview";
 import { QuotePreview } from "../feed/QuotePreview";
 import { markdownText } from "../../util/markdownText";
 import { ZoomableImage } from "../../components/ZoomableImage";
@@ -42,7 +43,7 @@ export interface ComposerFormProps {
   /** Existing draft to resume (keeps its attempt id). */
   draft?: DraftRecord;
   replyTo?: string;
-  edit?: DraftRecord["edit"] & { text: string; audience: number; media?: MediaAttachment[] };
+  edit?: DraftRecord["edit"] & { text: string; audience: number; media?: MediaAttachment[]; linkPreview?: DraftRecord["linkPreview"] };
   initialMode?: "post" | ClipKind;
   initialFiles?: File[];
   defaultAudience?: number;
@@ -83,6 +84,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
   const [quote, setQuote] = useState(draft?.quote ?? initialQuote);
   const [alsoPost,setAlsoPost] = useState(!galleryOnly);
   const [media, setMedia] = useState<MediaAttachment[]>(draft?.media?.map(m => ({ ...m, contentHash: bytesOf(m.contentHash) })) ?? edit?.media ?? []);
+  const link = useLinkPreview(text,media.length>0,draft?.linkPreview !== undefined ? draft.linkPreview : edit?.linkPreview);
   const [recordingKind, setRecordingKind] = useState<ClipKind | undefined>(initialMode === "post" ? undefined : initialMode);
   const [capturing, setCapturing] = useState(false);
   const [attaching, setAttaching] = useState(false);
@@ -106,11 +108,11 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
   const encrypted = audience !== AUDIENCE.EVERYONE;
   const bytes = useMemo(() => {
     try {
-      return estimateEnvelopeBytes(buildContent({ text, media, createdAt: Date.now() }), encrypted);
+      return estimateEnvelopeBytes(buildContent({ text, media, linkPreview: link.stored, createdAt: Date.now() }), encrypted);
     } catch {
       return Number.POSITIVE_INFINITY;
     }
-  }, [text, media, encrypted]);
+  }, [text, media, encrypted, link.stored]);
   const hosted = !!protocol && usesExternalMedia(protocol);
   const photoUnits = hosted ? 0 : media.reduce((sum, m) => sum + (m.archiveBytes && m.url.startsWith("osp-photo://") ? photoCost(m.size) : 0) + (m.videoPoster?.archiveBytes ? photoCost(m.videoPoster.size) : 0), 0);
   const voiceUnits = hosted ? 0 : media.filter(m => m.archiveBytes && m.url.startsWith("osp-clip://") && m.mime.startsWith("audio/")).reduce((sum, m) => sum + voiceStorageUnits(m.size), 0);
@@ -199,7 +201,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
       setError(can.reason);
       return;
     }
-    if (attaching || capturing || needsGroup) return;
+    if (attaching || capturing || needsGroup || link.loading) return;
     if ((galleryOnly || text.trim().length === 0) && !media.length && !quote) {
       setError(galleryOnly ? "Add a photo first." : "Write something or upload a file first.");
       return;
@@ -209,6 +211,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
       const record: DraftRecord = draft
         ? { ...draft, text, audience, mediaUrls: media.map((m) => m.url), updatedAt: Date.now() }
         : newDraft(account, { text, audience, mediaUrls: media.map((m) => m.url), ...(replyTo && { replyTo }), ...(edit && { edit: { postId: edit.postId, previousVersion: edit.previousVersion, versionNumber: edit.versionNumber } }) });
+      record.linkPreview = link.stored;
       record.quote = quote;
       record.selectedAccounts = selected;
       record.replyGuard = draft?.replyGuard ?? replyGuard;
@@ -305,10 +308,12 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
       <div className="composer-tools">
         <Button disabled={attaching || capturing || busy || needsGroup || !can.ok || media.length >= LIMITS.maxMediaRefs} onClick={() => fileInput.current?.click()}><Icon name="upload" size={18}/>Upload</Button>
         {!galleryOnly && !collectionId && !edit && !draft?.edit && !replyTo && <Button variant={pollEnabled ? "primary" : "default"} disabled={encrypted || busy || attaching || capturing || !!draft?.publication} aria-pressed={pollEnabled} onClick={() => setPollEnabled(v => !v)}><Icon name="poll" size={18}/>Poll</Button>}
-        <Button className="composer-submit" type="submit" variant="primary" busy={busy} disabled={attaching || capturing || needsGroup || !ready || !can.ok || tooLong || ((galleryOnly || text.trim().length === 0) && !media.length && !quote)}>Post</Button>
+        <Button className="composer-submit" type="submit" variant="primary" busy={busy} disabled={link.loading || attaching || capturing || needsGroup || !ready || !can.ok || tooLong || ((galleryOnly || text.trim().length === 0) && !media.length && !quote)}>Post</Button>
         {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
       </div>
       {quote && <div className="composer-quote"><QuotePreview quote={quote}/>{!edit && !draft?.edit && <Button variant="ghost" onClick={() => setQuote(undefined)}><Icon name="close" size={16}/>Remove shared post</Button>}</div>}
+      {link.loading&&<div className="link-preview-loading" role="status">Loading link preview…<Button variant="ghost" aria-label="Remove link preview" onClick={link.dismiss}><Icon name="close" size={16}/></Button></div>}
+      {link.preview&&<LinkPreview value={link.preview} onClose={link.dismiss}/>}
       {pollEnabled && <fieldset className="poll-editor"><legend>Poll answers</legend>
         <p className="hint">Use the post text as your question. Answers are public. Answering adds participation, not an upvote. The question and answers cannot be edited after publishing.</p>
         {pollOptions.map((option, i) => <div className="row" key={i}><Field label={`Answer ${i + 1}`}>{id => <RichPostEditor id={id} account={account} value={option} maxLength={120} compact formattingVisible={formattingVisible} label={`Answer ${i + 1}`} placeholder="Write an answer…" required onValueChange={value => setPollOptions(items => items.map((v,j) => j === i ? value : v))}/>}</Field>

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Icon, type IconName } from "../../components/Icon";
 import { useSettings } from "../../stores/settings";
 import { placePostActionArc, postActionArc } from "./postActionArc";
+import { hapticFeedback } from "../../util/haptics";
 import { AppreciationHeart } from "./AppreciationBurst";
 
 export interface PostAction { id: string; label: string; icon?: IconName; content?: ReactNode; group?: "reaction"; run: () => void; disabled?: boolean }
@@ -16,6 +17,12 @@ export function PostActionMenu({ actions, host, disabled = false, variant = "pos
   const arc = variant==="message"?actions.map(action=>{const row=actions.filter(a=>a.group===action.group),index=row.indexOf(action);return {x:(index-(row.length-1)/2)*48,y:action.group==="reaction"?-86:-16};}):postActionArc(hand, actions.length), keyboardMenu = useRef(false);
   const [position, setPosition] = useState<{ left: number; top: number }>();
   const [hovered, setHovered] = useState<string>();
+  const hoveredRef = useRef<string | undefined>(undefined);
+  const target = (next: string | undefined) => {
+    if (next === hoveredRef.current) return;
+    hoveredRef.current = next; setHovered(next);
+    if (next) hapticFeedback("target");
+  };
   const menu = useRef<HTMLDivElement>(null), timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const releaseTouch = useRef<() => void>(() => {});
   const gesture = useRef<Gesture>(undefined), suppressClick = useRef(false), currentActions = useRef(actions), id = useId();
@@ -23,7 +30,7 @@ export function PostActionMenu({ actions, host, disabled = false, variant = "pos
   const close = (restore = false) => {
     clearTimeout(timer.current); gesture.current = undefined; releaseTouch.current();
     if (host.current) delete host.current.dataset.holding;
-    setPosition(undefined); setHovered(undefined);
+    setPosition(undefined); hoveredRef.current = undefined; setHovered(undefined);
     onOpenChange?.(false);
     if (restore && keyboardMenu.current) host.current?.focus({ preventScroll: true });
   };
@@ -72,6 +79,7 @@ export function PostActionMenu({ actions, host, disabled = false, variant = "pos
         if (!began) return;
         began.held = true; suppressClick.current = true;
         if (began.source === "pointer") surface.setPointerCapture?.(began.id);
+        hapticFeedback("open");
         place(began.x, began.y);
       }, 420);
     };
@@ -83,7 +91,7 @@ export function PostActionMenu({ actions, host, disabled = false, variant = "pos
         return;
       }
       if (event.cancelable) event.preventDefault();
-      setHovered(Math.hypot(x - began.x, y - began.y) >= 28 ? actionAt(x, y)?.id : undefined);
+      target(Math.hypot(x - began.x, y - began.y) >= 28 ? actionAt(x, y)?.id : undefined);
     };
     const finish = (event: Event, x: number, y: number) => {
       clearTimeout(timer.current); delete surface.dataset.holding;
@@ -94,7 +102,7 @@ export function PostActionMenu({ actions, host, disabled = false, variant = "pos
       const action = Math.hypot(x - began.x, y - began.y) >= 28 ? actionAt(x, y) : undefined;
       if (action) { close(); action.run(); }
       else {
-        setHovered(undefined);
+        target(undefined);
         if (began.source === "pointer") menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
       }
     };
@@ -205,6 +213,8 @@ export function PostActionMenu({ actions, host, disabled = false, variant = "pos
       const offset = arc[index]!;
       return <button key={action.id} role="menuitem" type="button" aria-label={action.label} data-post-action={action.id} data-action-group={action.group} disabled={action.disabled}
         className={`post-action-bubble${hovered === action.id ? " is-target" : ""}`} style={{ "--bubble-x": `${offset.x}px`, "--bubble-y": `${offset.y}px`, "--bubble-index": index } as CSSProperties}
+        onPointerEnter={event => { if (event.pointerType !== "mouse") target(action.id); }}
+        onPointerLeave={() => target(undefined)}
         onClick={event => { event.stopPropagation(); close(true); action.run(); }}>
         <span className="post-action-disc">{action.content??(action.icon === "heart" ? <AppreciationHeart/> : action.icon&&<Icon name={action.icon} size={25}/>)}</span><span className="post-action-label">{action.label}</span>
       </button>;

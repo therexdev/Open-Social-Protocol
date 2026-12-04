@@ -98,7 +98,7 @@ export function FriendsPage() {
           <ul className="list">
             {graph?.friends.filter(f => `${name(f.account)} ${f.account}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map((f) => (
               <Person key={f.account} account={f.account}>
-                <div className="row friend-actions"><Link className="btn" to={`/u/${f.account}`}>View profile</Link><Link className="btn btn-primary" to={`/messages?to=${f.account}`}><Icon name="message" size={17}/>Message</Link><details className="friend-options"><summary aria-label={`Manage friendship with ${name(f.account)}`}><Icon name="more"/></summary><RelationshipActions target={f.account} graph={graph} onChanged={() => void refresh()} /></details></div>
+                <div className="row friend-actions"><Link className="btn" to={`/u/${f.account}`}>View profile</Link><Link className="btn btn-primary" to={`/chats?to=${f.account}`}><Icon name="message" size={17}/>Message</Link><details className="friend-options"><summary aria-label={`Manage friendship with ${name(f.account)}`}><Icon name="more"/></summary><RelationshipActions target={f.account} graph={graph} onChanged={() => void refresh()} /></details></div>
               </Person>
             ))}
           </ul>
