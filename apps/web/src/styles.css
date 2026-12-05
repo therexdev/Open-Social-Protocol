@@ -296,8 +296,10 @@ fieldset {
   justify-content: center;
   transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
-.btn:hover:not(:disabled) {
-  background: var(--surface-2);
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
 }
 .btn:disabled {
   opacity: 0.55;
@@ -308,9 +310,11 @@ fieldset {
   border-color: var(--accent);
   color: var(--accent-text);
 }
-.btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-  background: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+    background: var(--accent);
+  }
 }
 .btn-danger {
   color: var(--danger);
@@ -618,7 +622,9 @@ a { text-underline-offset: 3px; }
 .desktop-nav .nav-item { min-height: 40px; padding: clamp(6px, .9vh, 10px) .75rem; font-size: .85rem; white-space: nowrap; }
 .desktop-nav .nav-divider { margin-block: clamp(5px, 1vh, 12px); }
 .nav-item { display: flex; gap: .9rem; align-items: center; position: relative; min-height: 47px; padding: .7rem .85rem; color: var(--muted); font-weight: 560; font-size: .9rem; border-radius: 12px; text-decoration: none; border: 0; background: transparent; cursor: pointer; transition: background-color 170ms ease, color 170ms ease; }
-.nav-item:hover { background: var(--surface-2); color: var(--text); }
+@media (hover: hover) and (pointer: fine) {
+  .nav-item:hover { background: var(--surface-2); color: var(--text); }
+}
 .nav-item.active { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); font-weight: 700; }
 .nav-icon { display: inline-flex; position: relative; }
 .nav-divider { height: 1px; background: var(--border); margin: 1rem .85rem; }

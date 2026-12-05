@@ -3,7 +3,9 @@
 .sidebar-header .sidebar-brand{padding:0 0 0 10px;white-space:nowrap;font-size:1.65rem;min-width:0}
 .sidebar-brand .sidebar-symbol{display:none}
 .sidebar-toggle{display:grid;place-items:center;width:32px;height:36px;flex:none;padding:0;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--muted);cursor:pointer}
-.sidebar-toggle:hover{background:var(--accent-soft);color:var(--accent)}
+@media (hover: hover) and (pointer: fine) {
+  .sidebar-toggle:hover{background:var(--accent-soft);color:var(--accent)}
+}
 .sidebar-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(min-width:761px){
   .app.sidebar-expanded .sidebar{width:264px;padding-inline:12px}
@@ -15,8 +17,9 @@
   .app.sidebar-expanded .sidebar .privacy-footer-link>span{position:static;width:auto;height:auto;margin:0;overflow:visible;clip-path:none}
   .app.sidebar-collapsed .sidebar{width:80px;padding-inline:10px}
   .app.sidebar-collapsed .app-workspace{margin-left:96px}
-  .app.sidebar-collapsed .sidebar-header{flex-direction:column;gap:6px}
-  .app.sidebar-collapsed .sidebar-brand{padding:0;justify-content:center;min-height:40px}
+  .app.sidebar-collapsed .sidebar-header{flex-direction:column;gap:4px}
+  .app.sidebar-collapsed .sidebar-brand{padding:0;justify-content:center;min-height:36px}
+  .app.sidebar-collapsed .sidebar-toggle{height:32px}
   .app.sidebar-collapsed .sidebar-wordmark,.app.sidebar-collapsed .sidebar .nav-label,.app.sidebar-collapsed .sidebar .privacy-footer-link>span{display:none}
   .app.sidebar-collapsed .sidebar-symbol{display:flex}
   .app.sidebar-collapsed .sidebar-symbol .brand-mark{width:36px;height:36px;border-radius:11px}

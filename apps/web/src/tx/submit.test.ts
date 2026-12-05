@@ -164,21 +164,21 @@ describe("submitAction payment preference", () => {
     expect(humanizeError(error)).toContain("no longer friends");
     expect(humanizeError(error)).not.toContain("Check the network");
   });
-  it("explains a sponsor refusal instead of hiding it behind a zero-Mana RPC error", () => {
+  it("explains exhausted account Mana when the sponsor refusal already fell back to self-pay", () => {
     const error = new InsufficientManaError(me.account, [{
       endpoint: "https://sponsor.test", error: new SponsorError("quota_exceeded", "daily allowance exhausted"),
     }]);
-    expect(humanizeError(error)).toContain("free daily usage");
-    expect(humanizeError(error)).toContain("daily reset");
+    expect(humanizeError(error)).toContain("available Mana");
+    expect(humanizeError(error)).not.toContain("free daily usage");
   });
 
   it("stops an unfunded self-payment before it reaches the RPC", async () => {
     const provider = fakeProvider({ rc: { [me.account]: "0" } });
     const client = new ProtocolClient({ rpc: provider, deployment: fixtureDeployment() });
     const operation = await client.ops.relationships.follow({ follower: me.account, target: me.account });
-    await expect(submitAction({ client, signer: me.signer, payment: "self-only" }, [operation], { label: "Following" })).rejects.toThrow("not have enough recharged capacity");
+    await expect(submitAction({ client, signer: me.signer, payment: "self-only" }, [operation], { label: "Following" })).rejects.toThrow("available Mana");
     expect(provider.sent).toHaveLength(0);
-    expect(useToasts.getState().toasts.some((t) => t.message?.includes("add KOIN"))).toBe(true);
+    expect(useToasts.getState().toasts.some((t) => t.message?.includes("available Mana"))).toBe(true);
   });
 
   it("refuses to self-pay under 'sponsors only' when no sponsor is configured", async () => {

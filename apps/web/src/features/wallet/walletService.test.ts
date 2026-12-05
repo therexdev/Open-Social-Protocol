@@ -18,7 +18,7 @@ beforeEach(() => {
   vi.spyOn(client.reads.token, "get_account").mockResolvedValue({ value: { balance: "100", transferable: "7", resource_version: 2 } } as never);
   vi.spyOn(client.reads.identity, "get_identity").mockResolvedValue({ value: { account: other.account } } as never);
   vi.mocked(submitAction).mockImplementation(async (context, _ops, options) => {
-    expect(context.payment).toBe(options.label === "Saving your reaction and appreciation" ? ctx.payment : "sponsor-only");
+    expect(context.payment).toBe(ctx.payment);
     await options.beforeSubmit?.(); await options.beforeBroadcast?.(transaction);
     return { transaction, sponsored: true } as never;
   });
@@ -68,7 +68,7 @@ it("keeps an uncertain OSAT purchase for reconciliation and updates its saved pr
   expect(pending).toBeUndefined();
   expect(submitAction).toHaveBeenCalledTimes(1);
 });
-it("uses sponsor-only payment, persists before submission and clears after confirmation", async () => {
+it("honors the payment preference, persists before submission and clears after confirmation", async () => {
   expect(await sendWalletTransfer(ctx, review, store)).toBe(transaction.id);
   expect(store.save).toHaveBeenCalledWith(expect.objectContaining({ transaction, amount: "7" }));
   expect(pending).toBeUndefined();

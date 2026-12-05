@@ -81,7 +81,7 @@
 @media (prefers-reduced-motion: no-preference) {
   :root[data-glass] .glass-backdrop > span { will-change: transform; }
 }
-:root[data-glass] :is(.card,.post,.rail-card,.quick-composer,.profile-hero,.plugin-promo,.topbar,.sidebar,.mobile-nav,.dialog,.conversation-sheet,.membership-plan,.kai-compose,.chat-workspace,.settings-layout) {
+:root[data-glass] :is(.card,.post,.rail-card,.activity-card,.activity-empty,.activity-loading,.toast,.desktop-notification-prompt,.quick-composer,.profile-hero,.plugin-promo,.topbar,.sidebar,.mobile-nav,.dialog,.conversation-sheet,.membership-plan,.kai-compose,.chat-workspace,.settings-layout) {
   background: var(--glass-panel);
   border: 1px solid color-mix(in srgb, var(--glass-panel-border) 55%, transparent);
   border-radius: var(--glass-radius);
@@ -96,7 +96,7 @@
     inset -1px 0 1px var(--glass-highlight),
     inset -4px 0 0 color-mix(in srgb, var(--glass-highlight) 22%, transparent);
 }
-:root[data-glass] :is(.sidebar .nav-item.active,.btn-primary,.chat-send,.feed-switch-position) {
+:root[data-glass] :is(.sidebar .nav-item.active,.more-menu .nav-item.active,.btn-primary,.chat-send,.feed-switch-position) {
   background: var(--glass-accent-control);
   border-color: color-mix(in srgb, var(--glass-highlight) 45%, var(--accent));
   box-shadow: var(--glass-accent-shadow);
@@ -138,10 +138,14 @@
 }
 :root[data-glass] .quick-upload { min-width: 44px; min-height: 44px; margin-right: 3px; color: var(--text); }
 :root[data-glass] .quick-upload span { display: none; }
-:root[data-glass] .quick-upload:hover { background: var(--accent-soft); border-radius: 12px; }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-glass] .quick-upload:hover { background: var(--accent-soft); border-radius: 12px; }
+}
 :root[data-glass] .quick-composer .avatar { width: 42px; height: 42px; }
 /* Overlays need a denser fill when other text is immediately behind them. */
-:root[data-glass] :is(.dialog,.conversation-sheet,.more-menu,.share-menu,.reaction-options) { background: var(--glass-strong); }
+:root[data-glass] :is(.dialog,.conversation-sheet,.more-menu,.share-menu,.reaction-options,.toast) {
+  background: var(--glass-panel); background-color: var(--glass-strong);
+}
 :root[data-glass] :is(.chat-inbox,.chat-topics,.chat-room-header,.chat-composer-area) { background: var(--glass-panel-mid); }
 :root[data-glass] .chat-conversation { background: color-mix(in srgb, var(--bg) 22%, transparent); }
 :root[data-glass] .chat-message:not(.is-mine) .chat-bubble { background: var(--glass-chat-bubble); }
@@ -164,7 +168,7 @@
 }
 @media (max-width: 760px) {
   :root[data-glass] { --glass-radius: 22px; }
-  :root[data-glass] :is(.card,.post,.rail-card,.quick-composer,.topbar,.mobile-nav) { -webkit-backdrop-filter: blur(14px) saturate(110%); backdrop-filter: blur(14px) saturate(110%); }
+  :root[data-glass] :is(.card,.post,.rail-card,.activity-card,.activity-empty,.activity-loading,.toast,.desktop-notification-prompt,.quick-composer,.topbar,.mobile-nav) { -webkit-backdrop-filter: blur(14px) saturate(110%); backdrop-filter: blur(14px) saturate(110%); }
   :root[data-glass] .quick-composer { padding: 12px; gap: 10px; }
   :root[data-glass] .quick-composer .avatar { width: 36px; height: 36px; }
   :root[data-glass] .mobile-nav {
@@ -173,11 +177,10 @@
     background: var(--glass-panel); box-shadow: var(--glass-elevation);
   }
   :root[data-glass] .mobile-nav .nav-item { color: var(--text); font-size: .6875rem; font-weight: 500; }
-  :root[data-glass] .mobile-nav .nav-item.active { color: var(--accent); background: transparent; }
-  :root[data-glass] .mobile-nav .nav-item[href$="/kai"] {
-    flex: 0 0 54px; margin-inline: auto; border-radius: 18px; color: var(--accent-text);
-    background: var(--glass-accent-control);
-    box-shadow: var(--glass-accent-shadow); border: 1px solid var(--glass-panel-border);
+  :root[data-glass] .mobile-nav .nav-item { border: 1px solid transparent; border-radius: 18px; }
+  :root[data-glass] .mobile-nav .nav-item.active {
+    color: var(--accent-text); background: var(--glass-accent-control);
+    box-shadow: var(--glass-accent-shadow); border-color: var(--glass-panel-border);
   }
   :root[data-glass] .mobile-compose { bottom: calc(94px + env(safe-area-inset-bottom)); }
   :root[data-glass] .app:not(.app-chat):not(.app-claims) { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
@@ -188,7 +191,7 @@
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   :root[data-glass] { --glass-panel: var(--surface); --glass-control: var(--surface) !important; }
   :root[data-glass] .glass-backdrop { display: none; }
-  :root[data-glass] :is(.card,.post,.rail-card,.quick-composer,.profile-hero,.plugin-promo,.topbar,.sidebar,.mobile-nav,.dialog,.conversation-sheet,.membership-plan,.kai-compose,.chat-workspace,.settings-layout) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root[data-glass] :is(.card,.post,.rail-card,.activity-card,.activity-empty,.activity-loading,.toast,.desktop-notification-prompt,.quick-composer,.profile-hero,.plugin-promo,.topbar,.sidebar,.mobile-nav,.dialog,.conversation-sheet,.membership-plan,.kai-compose,.chat-workspace,.settings-layout) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root[data-glass] { --glass-panel: var(--surface); --glass-control: var(--surface) !important; }

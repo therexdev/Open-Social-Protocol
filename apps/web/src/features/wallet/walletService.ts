@@ -59,7 +59,7 @@ export async function sendWalletTransfer(ctx: SubmitContext, review: WalletRevie
   });
   try {
     const operation = await walletTransferOperation(ctx.client, review.balance, review.to, review.amount);
-    const result = await submitAction({ ...ctx, payment: "sponsor-only" }, [operation], {
+    const result = await submitAction(ctx, [operation], {
       label: `Sending ${review.balance.symbol}`,
       success: `${review.balance.symbol} transferred`,
       waitForReceipt: true,
@@ -136,7 +136,7 @@ export async function sendAppreciationExchange(ctx: SubmitContext, review: Walle
   try {
     const operations = buying ? await appreciationPurchaseOperations(ctx.client, review.account, review.to, review.amount, nonce)
       : [await ctx.client.ops.token.redeem_appreciation({ account: review.account, to: review.to, value: review.amount, nonce })];
-    const result = await submitAction({ ...ctx, payment: "sponsor-only" }, operations, {
+    const result = await submitAction(ctx, operations, {
       label: buying ? "Buying OSAT" : "Redeeming OSAT", success: buying ? "OSAT added to your wallet" : "OSAT redeemed for KOIN", waitForReceipt: true,
       beforeSubmit: async () => {
         if (await store.load()) throw new Error("Check the pending wallet transaction before sending another.");

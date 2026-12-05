@@ -1,10 +1,10 @@
 /** Move only the highlights on the hovered control and its enclosing panels.
  * One frame per input batch; no idle animation, global repaint, or touch handler. */
 const reflectiveSurfaces = [
-  '.card', '.post:not(.reel-post)', '.rail-card', '.quick-composer', '.topbar', '.sidebar',
+  '.card', '.post:not(.reel-post)', '.rail-card', '.activity-card', '.toast', '.quick-composer', '.topbar', '.sidebar',
   '.dialog', '.conversation-sheet', '.btn-primary', '.btn-default', '.chat-send', '.icon-button', '.header-search',
   '.sidebar-toggle', '.compose-entry', '.feed-view-control', '.feed-switch', '.feed-switch-position',
-  '.sidebar .nav-item.active', '.chip-public', '.rail-topics > a',
+  '.sidebar .nav-item.active', '.more-menu .nav-item.active', '.chip-public', '.rail-topics > a',
 ].join(',');
 const properties = ['--glass-light-x', '--glass-light-y'];
 
