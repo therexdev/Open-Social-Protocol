@@ -21,13 +21,27 @@ import { RelationshipActions, useGraph } from "../friends/RelationshipActions";
 import { useCanAct } from "../session";
 import { useProfileInfo } from "./useProfileName";
 
+const profileTabs = ["posts", "photos", "music", "videos", "groups", "about"] as const;
+type ProfileTab = typeof profileTabs[number];
+
 export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccount?: string; resolvedHandle?: string } = {}) {
   const params = useParams();
   const account = resolvedAccount ?? params.account ?? "";
   const navigate = useNavigate();
   const location = useLocation();
-  const [search] = useSearchParams();
-  const requestedTab = search.get("tab");
+  const [search, setSearch] = useSearchParams();
+  const requestedTab = search.get("tab") === "images" ? "photos" : search.get("tab");
+  // Keep navigation in the URL so a late address-to-handle redirect, reload,
+  // shared link, or browser Back cannot reset a user's selected section.
+  const tab: ProfileTab = profileTabs.includes(requestedTab as ProfileTab) ? requestedTab as ProfileTab : "posts";
+  const selectTab = (next: ProfileTab) => {
+    if (next === tab) return;
+    setSearch(previous => {
+      const params = new URLSearchParams(previous);
+      if (next === "posts") params.delete("tab"); else params.set("tab", next);
+      return params;
+    }, { preventScrollReset: true });
+  };
   const { indexer } = useServices();
   const me = useVault((s) => s.account);
   const status = useVault((s) => s.status);
@@ -36,7 +50,6 @@ export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccou
   const can = useCanAct();
   const { graph, refresh } = useGraph(viewer);
   const [editing, setEditing] = useState(false);
-  const [tab, setTab] = useState<"posts" | "about" | "photos" | "groups" | "music" | "videos">("posts");
   const [mobileTabs, setMobileTabs] = useState(() => window.matchMedia?.("(max-width: 700px)").matches ?? false);
   useEffect(() => {
     const query = window.matchMedia?.("(max-width: 700px)"); if (!query) return;
@@ -51,8 +64,7 @@ export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccou
 
   useEffect(() => {
     setEditing(false);
-    setTab(requestedTab === "videos" || requestedTab === "music" ? requestedTab : "posts");
-  }, [account, requestedTab]);
+  }, [account]);
 
   return (
     <div className="page profile-page">
@@ -91,7 +103,7 @@ export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccou
           if (location.pathname !== path) navigate(path + location.search + location.hash, { replace: true });
         }} />}
       </Card>
-      <Tabs value={tab} onChange={setTab} label="Profile views" options={tabOrder.map(value => {
+      <Tabs value={tab} onChange={selectTab} label="Profile views" options={tabOrder.map(value => {
         const title = value[0]!.toUpperCase() + value.slice(1);
         return { value, title, label: <><Icon name={tabIcons[value]} size={22}/><span className="visually-hidden">{title}</span></> };
       })}/>

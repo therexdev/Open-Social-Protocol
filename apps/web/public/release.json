@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "immersive-media-aura-gif-0.15.7",
+  "release": "profile-section-links-0.15.8",
   "claimsFeedLoading": 3,
   "reactionManaPreference": 1,
   "claimsShareMenu": 1,
@@ -224,5 +224,7 @@
   "imageGalleryStability": 1,
   "decodedImagePreviews": 1,
   "animatedGifDisplay": 1,
-  "fullWorkspaceImages": 1
+  "fullWorkspaceImages": 1,
+  "profileSectionUrls": 1,
+  "stableProfileTabs": 1
 }

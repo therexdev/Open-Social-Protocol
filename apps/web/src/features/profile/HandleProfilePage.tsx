@@ -12,13 +12,20 @@ export function HandleProfilePage() {
   const { protocol } = useServices();
   const [retry, setRetry] = useState(0);
   const handle = normalizeHandle(profileHandle);
-  const scope = useMemo(() => ({}), [protocol, profileHandle, location.key, retry]);
+  // A query/fragment change selects a section of this same verified profile.
+  // It must not unmount the page and restart its background content reads.
+  const scope = useMemo(() => ({}), [protocol, handle, retry]);
   const redirect = useMemo(() => protocol ? readProfileRedirect(protocol, handle, location.state) : undefined, [protocol, handle, location.key, location.state]);
   const [loaded, setLoaded] = useState<{ scope: object; account?: string; error?: string; missing?: boolean }>();
   const result: { account?: string; error?: string; missing?: boolean } | undefined = loaded?.scope === scope ? loaded : redirect;
   useEffect(() => {
     if (!protocol || !profileHandle.startsWith("@")) return;
-    if (redirect) { consumeProfileRedirect(protocol, location.state); return; }
+    if (redirect) {
+      setLoaded({ scope, account: redirect.account });
+      consumeProfileRedirect(protocol, location.state);
+      return;
+    }
+    if (loaded?.scope === scope) return;
     let active = true;
     void resolveHandleProfile(protocol, handle).then(account => {
       if (active) setLoaded({ scope, account, missing: !account });
