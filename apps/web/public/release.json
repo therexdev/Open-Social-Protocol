@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "liquid-glass-colors-0.12.1",
+  "release": "unclipped-post-corners-0.12.2",
   "mainnetAccountsDefault": 1,
   "accountsConfigSmoke": 1,
   "imageGenerationVersion": 1,
@@ -202,5 +202,6 @@
   "refractiveGlassThemes": 1,
   "glassBackgroundParallax": 1,
   "liquidGlassBase": 1,
-  "smoothGlassCorners": 1
+  "smoothGlassCorners": 2,
+  "unclippedFeedGlass": 1
 }
