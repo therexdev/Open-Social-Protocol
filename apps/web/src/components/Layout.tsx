@@ -77,6 +77,7 @@ const secondary = [
   { to: "/videos", label: "Videos", icon: "play" },
   { to: "/images", label: "Images", icon: "photo" },
   { to: "/groups", label: "Groups", icon: "people" },
+  { to: "/games", label: "Games", icon: "games" },
   { to: "/notifications", label: "Activity", icon: "bell" },
   { to: "/tokens", label: "Tokens", icon: "token" },
   { to: "/wallet", label: "Wallet", icon: "wallet" },
@@ -100,7 +101,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const sidebarCollapsed=useSettings(s=>s.sidebarCollapsed??false),updateSettings=useSettings(s=>s.update);
   const chromeHidden = useMobileChrome({
-    enabled: !["/kai", "/chats", "/videos", "/compose", "/welcome", "/recover"].includes(location.pathname),
+    enabled: !location.pathname.startsWith("/games") && !["/kai", "/chats", "/videos", "/compose", "/welcome", "/recover"].includes(location.pathname),
     resetKey: `${location.pathname}${location.search}`, blocked: menuOpen,
   });
   const [wide, setWide] = useState(() => window.matchMedia?.("(min-width: 1251px)").matches ?? false);
@@ -140,13 +141,13 @@ export function Layout({ children }: { children: ReactNode }) {
     return <NavLink key={item.to} to={profile ? ownProfile : item.to} end={item.to === "/"} aria-label={item.to==="/chats"&&chatUnread?`Chats, ${chatUnread} unread messages`:item.to==="/notifications"&&unread?`Activity, ${unread} new notifications`:item.label} title={item.label} className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}><span className="nav-icon"><Icon name={item.icon} size={22} />{item.to === "/notifications" && unread > 0 && <span className="badge" aria-label={`${unread} new`}>{unread > 99 ? "99+" : unread}</span>}{item.to==="/chats"&&chatUnread>0&&<span className="badge" aria-label={`${chatUnread} unread messages`}>{chatUnread>99?"99+":chatUnread}</span>}</span><span className="nav-label">{mobile && profile ? "Profile" : item.label}</span></NavLink>;
   };
   const lockControl = status === "unlocked" ? <Button variant="ghost" onClick={() => lock()}><Icon name="lock"/> Lock account</Button> : status === "locked" ? <Link className="btn btn-ghost" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}><Icon name="lock"/> Unlock account</Link> : <Link className="btn btn-primary" to="/welcome">Get started <Icon name="arrow" /></Link>;
-  const fullWidth = ["/chats", "/settings", "/welcome", "/compose", "/browser-plugin", "/kai", "/account", "/videos", "/images"].includes(location.pathname);
+  const fullWidth = location.pathname.startsWith("/games") || ["/chats", "/settings", "/welcome", "/compose", "/browser-plugin", "/kai", "/account", "/videos", "/images"].includes(location.pathname);
   return <div className={`app ${sidebarCollapsed?"sidebar-collapsed":"sidebar-expanded"}${pageTitle ? " app-titled-page" : ""}${location.pathname === "/videos" ? " app-videos" : ""}${fullWidth ? " app-wide" : ""}${location.pathname === "/compose" ? " app-composing" : ""}${location.pathname === "/kai" ? " app-kai" : ""}${location.pathname==="/chats"?" app-chat":""}${location.pathname==="/chats"&&new URLSearchParams(location.search).has("group")?" chat-room-open":""}${chromeHidden ? " mobile-chrome-hidden" : ""}`}>
     <GlassBackdrop/>
     <a className="skip-link" href="#main">Skip to content</a>
     <aside className="sidebar">
       <div className="sidebar-header"><Link to="/" className="brand sidebar-brand" aria-label={`${APP_NAME} home`} title="OpenSocial home"><span className="sidebar-symbol"><BrandMark/></span><span className="sidebar-wordmark">Open<span className="brand-light">Social</span></span></Link><button type="button" className="sidebar-toggle" aria-label={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} title={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} aria-expanded={!sidebarCollapsed} aria-controls="desktop-nav" onClick={()=>updateSettings({sidebarCollapsed:!sidebarCollapsed})}><Icon name={sidebarCollapsed?"arrow":"back"} size={18}/></button></div>
-      <nav id="desktop-nav" className="desktop-nav" aria-label="Primary">{[primary[0], secondary.find(item=>item.to==="/videos")!, secondary.find(item=>item.to==="/images")!, secondary.find(item=>item.to==="/groups")!, primary[2], secondary[0], primary[3], primary[4], secondary.find(item=>item.to==="/wallet")!, secondary[1]].map(item => navItem(item))}</nav>
+      <nav id="desktop-nav" className="desktop-nav" aria-label="Primary">{[primary[0], secondary.find(item=>item.to==="/videos")!, secondary.find(item=>item.to==="/images")!, secondary.find(item=>item.to==="/groups")!, secondary.find(item=>item.to==="/games")!, primary[2], secondary[0], primary[3], primary[4], secondary.find(item=>item.to==="/wallet")!, secondary[1]].map(item => navItem(item))}</nav>
       <div className="sidebar-bottom">{navItem(secondary.find(item=>item.to==="/settings")!)}<button className="nav-item" aria-label="More" title="More" onClick={() => setMenuOpen(true)}><span className="nav-icon"><Icon name="more" size={22}/></span><span className="nav-label">More</span></button><Link className="btn btn-primary create-post" to="/compose" aria-label="Create a post" title="Create a post"><Icon name="plus" size={19}/><span className="nav-label">Create a post</span></Link><PrivacyPolicyLink footer /></div>
     </aside>
     <div className="app-workspace">
@@ -162,7 +163,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <div className="content-grid">
         <main id="main" className="main" tabIndex={-1} {...swipe}>
           <FriendKeySync/>
-          {!["/kai","/account","/chats","/videos","/notifications"].includes(location.pathname) && <AnnouncementCarousel/>}
+          {!location.pathname.startsWith("/games") && !["/kai","/account","/chats","/videos","/notifications"].includes(location.pathname) && <AnnouncementCarousel/>}
           <div key={location.pathname} className="route-content">{children}</div>
         </main>
         {wide && !fullWidth && <SocialRail promotePlugin={false}/>}

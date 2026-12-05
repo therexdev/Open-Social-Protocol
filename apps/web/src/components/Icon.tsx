@@ -5,6 +5,8 @@ import { ProfileImage } from "../features/profile/ProfileImage";
 import type { CSSProperties } from "react";
 
 const paths = {
+  games: "M7 8h10a4 4 0 0 1 4 3l1 7a2 2 0 0 1-3.4 1.7L16 17H8l-2.6 2.7A2 2 0 0 1 2 18l1-7a4 4 0 0 1 4-3ZM7 11v5m-2.5-2.5h5M16 12h.01M19 15h.01M9 8V5h6",
+  claims: "M4 4h16v12H9l-5 4V4Zm4 5 2 2 5-5M9 14h7",
   chevron: "m6 9 6 6 6-6",
   share: "M14 4 22 11 14 18v-4C8 14 5 16 2 20c0-8 4-12 12-12z",
   puzzle: "M3 9V4h5a3 3 0 1 1 6 0h5v5a3 3 0 1 1 0 6v5h-5a3 3 0 1 0-6 0H3v-5a3 3 0 1 0 0-6Z",

@@ -8,6 +8,8 @@ const loadPostKaiPanel = () => import("../kai/PostKaiPanel");
 const PostKaiPanel = lazy(loadPostKaiPanel);
 import { QuotePreview } from "./QuotePreview";
 import { PostEditLink } from "../post/PostEditLink";
+const InlineClaim = lazy(() => import("../games/Games").then(m => ({ default: m.InlineClaim })));
+const CLAIM_MARKER = "osp:claim:v1";
 import { PollCard } from "../polls/PollCard";
 import { OsatEarned } from "../tipping/OsatEarned";
 import { PostEconomyActions } from "../tokens/PostEconomyActions";
@@ -225,7 +227,7 @@ export function OpenedPostCard({ post: original, onChanged, expanded = false, co
           Reply to <Link to={`/post/${post.replyTo}`}>a post</Link>
         </p>
       )}
-      {presentation === "image" && readable ? <ImagePostBody content={content.content}/> : post.poll && post.state === LIFECYCLE.ACTIVE && !reel ? <><PollCard post={post} onChanged={onChanged}/>{(content?.status === "plain" || content?.status === "decrypted") && <MediaList content={content.content}/>}</> : <PostBody content={content} expanded={expanded} reel={reel && { ...reel, active: reel.active && !kaiOpen && !experience?.conversationOpen }}/>}
+      {presentation === "image" && readable ? <ImagePostBody content={content.content}/> : post.poll && post.state === LIFECYCLE.ACTIVE && !reel ? <>{((content?.status === "plain" || content?.status === "decrypted") && content.content.external_ref === CLAIM_MARKER || post.poll.definition.forecast) ? <Suspense fallback={<p role="status">Opening claim…</p>}><InlineClaim postId={post.postId}/></Suspense> : <PollCard post={post} onChanged={onChanged}/>}{(content?.status === "plain" || content?.status === "decrypted") && <MediaList content={content.content}/>}</> : <PostBody content={content} expanded={expanded} reel={reel && { ...reel, active: reel.active && !kaiOpen && !experience?.conversationOpen }}/>}
       {post.quotePostId && post.quoteVersion && (content?.status === "plain" || content?.status === "decrypted") && <QuotePreview quote={{ postId: post.quotePostId, version: post.quoteVersion }}/>}
       {post.promoted && <p className="promotion-label"><Icon name="spark" size={14}/> Promoted · paid for by the author</p>}
       </div>

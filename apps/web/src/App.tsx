@@ -1,9 +1,14 @@
 import { ImagesPage } from "./features/media/ImagesPage";
+const gamePages = () => import("./features/games/Games");
+const GamesPage = lazy(() => gamePages().then(m => ({ default: m.GamesPage })));
+const ClaimsPage = lazy(() => gamePages().then(m => ({ default: m.ClaimsPage })));
+const ClaimPage = lazy(() => gamePages().then(m => ({ default: m.ClaimPage })));
+const NewClaimPage = lazy(() => gamePages().then(m => ({ default: m.NewClaimPage })));
 import { MusicPage } from "./features/music/MusicPage";
 import { MusicDeliverySync } from "./features/music/MusicDeliverySync";
 import { GroupsPage, CollectionPage } from "./features/library/LibraryPages";
 /** Routes and the account gate: empty vault -> onboarding, locked -> unlock screen, unlocked -> app. */
-import { useEffect, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { ServicesProvider, useServices, type ServicesProviderProps } from "./api/services";
 import { BrowserPluginPage } from "./features/plugin/BrowserPluginPage";
@@ -113,6 +118,10 @@ function LegacyChatsRedirect() {
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path="/games" element={<Optional><Suspense fallback={<Spinner label="Opening game"/>}><GamesPage/></Suspense></Optional>}/>
+      <Route path="/games/claims" element={<Optional><Suspense fallback={<Spinner label="Opening game"/>}><ClaimsPage/></Suspense></Optional>}/>
+      <Route path="/games/claims/new" element={<RequireAccount><Suspense fallback={<Spinner label="Opening game"/>}><NewClaimPage/></Suspense></RequireAccount>}/>
+      <Route path="/games/claims/:id" element={<Optional><Suspense fallback={<Spinner label="Opening game"/>}><ClaimPage/></Suspense></Optional>}/>
       <Route path="/images" element={<Optional><ImagesPage/></Optional>}/>
       <Route element={<RequireAccount><Outlet/></RequireAccount>}>
         <Route path="/kai" element={<KaiPage/>}/>

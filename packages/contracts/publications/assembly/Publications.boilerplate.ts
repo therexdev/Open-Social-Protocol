@@ -47,6 +47,7 @@ export class Publications {
     // const reply_friends_epoch = args.reply_friends_epoch;
     // const quote_post_id = args.quote_post_id;
     // const quote_version = args.quote_version;
+    // const forecast_resolution = args.forecast_resolution;
 
     // YOUR CODE HERE
 
@@ -220,6 +221,30 @@ export class Publications {
     const res = new publications.get_token_contract_result();
     // res.value = ;
     // res.token_free = ;
+
+    return res;
+  }
+
+  set_claims_contract(
+    args: publications.set_claims_contract_arguments
+  ): publications.set_claims_contract_result {
+    // const address = args.address;
+
+    // YOUR CODE HERE
+
+    const res = new publications.set_claims_contract_result();
+
+    return res;
+  }
+
+  get_claims_contract(
+    args: publications.get_claims_contract_arguments
+  ): publications.get_claims_contract_result {
+    // YOUR CODE HERE
+
+    const res = new publications.get_claims_contract_result();
+    // res.version = ;
+    // res.address = ;
 
     return res;
   }

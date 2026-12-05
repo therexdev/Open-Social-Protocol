@@ -262,10 +262,11 @@ export interface MediaRef {
   locations: string[];
   key_ref: Uint8Array;
 }
-export interface PollDefinition { question: string; options: string[]; closes_at: string; }
+export interface PollDefinition { question: string; options: string[]; closes_at: string; forecast?: { confirms_at: string; expires_at: string; parent_id?: Bytes; resolver?: Address; voting_days: number }; }
 export interface PollRecord { definition: PollDefinition; counts: number[]; participants: number; engagement_participants: number; engagement_milli: string; }
 export interface PollView { value?: PollRecord; ballot?: { option: number }; now: string; }
 export interface PublishArgs {
+  forecast_resolution?: { post_id: Bytes; outcome: number; evidence_ref: string };
   quote_post_id?: Bytes;
   quote_version?: Bytes;
   reply_parent_version?: Bytes;
@@ -371,6 +372,7 @@ export interface PublicationsDependencies {
 }
 
 export interface PublicationsWriteMethods {
+  set_claims_contract: { address: Address };
   set_music_config: { recipient: Address; rate_per_mb: U64; max_bytes: number; enabled: boolean; flat_fee?: U64 };
   begin_music: BeginMusicArgs;
   set_music_cover: { owner: Address; id: Bytes; cover?: MusicCover; expected_revision: number };
@@ -396,6 +398,7 @@ export interface PublicationsWriteMethods {
   record_cross_post: RecordCrossPostArgs;
 }
 export interface PublicationsReadMethods {
+  get_claims_contract: [Record<string, never>, { version: number; address: string }];
   get_music_access: [{ id: Bytes; buyer: Address }, { value?: MusicAccess; eligible: boolean; now: string }];
   list_music_requests: [{ owner: Address; after?: Bytes }, { items: MusicAccess[]; next: Bytes }];
   list_music_comments: [{ id: Bytes; after?: Bytes }, { items: MusicComment[]; next: Bytes }];

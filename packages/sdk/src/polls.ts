@@ -8,5 +8,5 @@ export function validatePoll(poll: PollDefinition, now = Date.now()): void {
   if (new Set(poll.options.map(o => o.trim().toLowerCase())).size !== poll.options.length) throw new Error("Each answer must be different.");
   if (!/^\d+$/.test(poll.closes_at)) throw new Error("Choose a valid closing time.");
   const closes = BigInt(poll.closes_at);
-  if (closes < BigInt(now + 300000) || closes > BigInt(now + 2592000000)) throw new Error("Polls must close in 5 minutes to 30 days.");
+  if (closes < BigInt(now + 300000) || closes > BigInt(now + (poll.forecast ? 7776300000 : 2592000000))) throw new Error(poll.forecast ? "Claims must use a 7, 30 or 90 day voting period." : "Polls must close in 5 minutes to 30 days.");
 }

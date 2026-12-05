@@ -34,7 +34,7 @@ export const CONTRACTS = [
   "messaging",
   "token",
 ];
-const AUXILIARY_CONTRACTS = ["chat_groups"];
+const AUXILIARY_CONTRACTS = ["chat_groups", "claims"];
 const ALL_CONTRACTS = [...CONTRACTS, ...AUXILIARY_CONTRACTS];
 const CLIENT_ONLY = ["envelope"];
 

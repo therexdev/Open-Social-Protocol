@@ -1,0 +1,78 @@
+syntax = "proto3";
+package claims;
+import "koinos/options.proto";
+
+// Text and evidence stay in content-addressed storage. All choices and outcomes
+// are ledger state. Only the configured Publications contract may relay writes.
+message claim_record {
+  bytes post_id = 1;
+  bytes author = 2 [(koinos.btype) = ADDRESS];
+  bytes content_hash = 3;
+  string snapshot_ref = 4;
+  uint64 created_at = 5 [jstype = JS_STRING];
+  uint64 closes_at = 6 [jstype = JS_STRING];
+  uint64 confirms_at = 7 [jstype = JS_STRING];
+  uint64 expires_at = 8 [jstype = JS_STRING];
+  bytes parent_id = 9;
+  bytes resolver = 10 [(koinos.btype) = ADDRESS];
+  uint32 agrees = 11;
+  uint32 disagrees = 12;
+  uint32 outcome = 13; // 0 pending, 1 true, 2 false, 3 invalid
+  string evidence_ref = 14;
+  uint64 resolved_at = 15 [jstype = JS_STRING];
+  uint64 history_count = 16 [jstype = JS_STRING];
+  uint32 voting_days = 17;
+  bytes resolution_post = 18;
+  uint64 created_block = 19 [jstype = JS_STRING];
+  uint64 resolved_block = 20 [jstype = JS_STRING];
+}
+message ballot {
+  bytes post_id = 1;
+  bytes actor = 2 [(koinos.btype) = ADDRESS];
+  uint32 option = 3; // 0 agree, 1 disagree; absence is never option zero
+  uint32 first_option = 4;
+  uint64 first_at = 5 [jstype = JS_STRING];
+  uint64 updated_at = 6 [jstype = JS_STRING];
+  uint32 changes = 7;
+  uint64 updated_block = 8 [jstype = JS_STRING];
+}
+message history_entry { ballot value = 1; uint64 at = 2 [jstype = JS_STRING]; uint64 block = 3 [jstype = JS_STRING]; }
+message claim_ref { bytes id = 1; }
+message counter { uint64 count = 1 [jstype = JS_STRING]; }
+message call_view { claim_record claim = 1; ballot value = 2; }
+// @read-only false
+message set_publications_arguments { bytes address = 1 [(koinos.btype) = ADDRESS]; }
+message set_publications_result {}
+// @read-only true
+message get_status_arguments {}
+message get_status_result { uint32 version = 1; bytes publications = 2 [(koinos.btype) = ADDRESS]; }
+// @read-only false
+message register_claim_arguments {
+  bytes post_id = 1; bytes author = 2 [(koinos.btype) = ADDRESS]; bytes content_hash = 3;
+  string snapshot_ref = 4; uint64 closes_at = 5 [jstype = JS_STRING]; uint64 confirms_at = 6 [jstype = JS_STRING];
+  uint64 expires_at = 7 [jstype = JS_STRING]; bytes parent_id = 8;
+  bytes resolver = 9 [(koinos.btype) = ADDRESS]; uint32 voting_days = 10;
+}
+message register_claim_result {}
+// @read-only false
+message record_answer_arguments { bytes post_id = 1; bytes actor = 2 [(koinos.btype) = ADDRESS]; uint32 option = 3; }
+message record_answer_result {}
+// @read-only false
+message record_result_arguments { bytes post_id = 1; bytes actor = 2 [(koinos.btype) = ADDRESS]; uint32 outcome = 3; string evidence_ref = 4; bytes resolution_post = 5; }
+message record_result_result {}
+// @read-only true
+message get_claim_arguments { bytes post_id = 1; bytes viewer = 2 [(koinos.btype) = ADDRESS]; }
+message get_claim_result { claim_record value = 1; ballot answer = 2; uint64 now = 3 [jstype = JS_STRING]; }
+// @read-only true
+message list_claims_arguments { uint64 cursor = 1 [jstype = JS_STRING]; uint32 limit = 2; bytes author = 3 [(koinos.btype) = ADDRESS]; bytes parent_id = 4; bytes viewer = 5 [(koinos.btype) = ADDRESS]; }
+message list_claims_result { repeated call_view values = 1; uint64 next_cursor = 2 [jstype = JS_STRING]; uint64 now = 3 [jstype = JS_STRING]; }
+// @read-only true
+message list_calls_arguments { bytes account = 1 [(koinos.btype) = ADDRESS]; uint64 cursor = 2 [jstype = JS_STRING]; uint32 limit = 3; }
+message list_calls_result { repeated call_view values = 1; uint64 next_cursor = 2 [jstype = JS_STRING]; uint64 now = 3 [jstype = JS_STRING]; }
+// @read-only true
+message get_history_arguments { bytes post_id = 1; uint64 cursor = 2 [jstype = JS_STRING]; uint32 limit = 3; }
+message get_history_result { repeated history_entry values = 1; uint64 next_cursor = 2 [jstype = JS_STRING]; uint64 now = 3 [jstype = JS_STRING]; }
+// @read-only true
+message list_participants_arguments { bytes post_id = 1; uint64 cursor = 2 [jstype = JS_STRING]; uint32 limit = 3; }
+message list_participants_result { repeated ballot values = 1; uint64 next_cursor = 2 [jstype = JS_STRING]; uint64 now = 3 [jstype = JS_STRING]; }
+message changed_event { bytes post_id = 1; claim_record value = 2; ballot answer = 3; uint64 timestamp = 4 [jstype = JS_STRING]; }

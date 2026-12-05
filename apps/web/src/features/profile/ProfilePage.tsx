@@ -69,7 +69,7 @@ export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccou
             {info?.bio && <p className="bio">{info.bio}</p>}
             {info && !info.registered && indexer.configured && <p className="muted">This account is not registered on the network (or the indexer has not seen it yet).</p>}
             {view && (
-              <div className="profile-stats">{Object.entries(view.counts).map(([label, count]) => <div key={label}><strong>{count}</strong><span>{label}</span></div>)}</div>
+              <><Link className="btn btn-ghost" to={`/games/claims?tab=records&account=${encodeURIComponent(account)}`}><Icon name="claims" size={17}/>Prediction record</Link><div className="profile-stats">{Object.entries(view.counts).map(([label, count]) => <div key={label}><strong>{count}</strong><span>{label}</span></div>)}</div></>
             )}
           </div>
           <div>

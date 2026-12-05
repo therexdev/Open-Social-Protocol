@@ -40,6 +40,7 @@ export * from "./privateConfirmation.js";
 export * from "./media.js";
 
 export * from "./polls.js";
+export * from "./games.js";
 
 export * from "./photoLibrary.js";
 

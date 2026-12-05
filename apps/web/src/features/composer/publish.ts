@@ -80,6 +80,8 @@ export interface PublishIdentity {
 }
 
 export interface PublishInput {
+  externalRef?: string;
+  forecastResolution?: import("@osp/sdk").PublishArgs["forecast_resolution"];
   linkPreview?: import("../links/LinkPreview").LinkMetadata | null;
   quote?: { postId: string; version: string };
   hostText?: (text: string, encrypted: boolean) => Promise<string>;
@@ -155,8 +157,9 @@ export function estimateEnvelopeBytes(content: Content, encrypted: boolean): num
   return encrypted ? plain + 16 + 24 + 48 + 24 + 16 : plain + 8;
 }
 
-export function buildContent(input: Pick<PublishInput, "text" | "media" | "lang" | "createdAt" | "linkPreview">, contentKey?: Uint8Array): Content {
+export function buildContent(input: Pick<PublishInput, "text" | "media" | "lang" | "createdAt" | "linkPreview" | "externalRef">, contentKey?: Uint8Array): Content {
   const content: Content = { version: 1, text: input.text, mime: "text/plain" };
+  if (input.externalRef) content.external_ref = input.externalRef;
   if (input.linkPreview !== undefined && !input.media?.length) content.link_preview = JSON.stringify(input.linkPreview);
   if (input.lang) content.lang = input.lang;
   if (input.createdAt) content.created_at = String(input.createdAt);
@@ -363,6 +366,7 @@ export async function buildPublishPlan(input: PublishInput): Promise<PublishPlan
   operations.push(
     await input.chain.ops.publications.publish({
       author: input.me.account,
+      ...(input.forecastResolution && { forecast_resolution: input.forecastResolution }),
       ...(input.quote && { quote_post_id: bytesOf(input.quote.postId), quote_version: bytesOf(input.quote.version) }),
       ...(input.poll && { poll: input.poll }),
       post_id: postId,

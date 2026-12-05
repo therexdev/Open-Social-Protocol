@@ -14,7 +14,7 @@ import { CONTRACT_NAMES, nicknameRegistry, NICKNAME_ENTRIES, type ContractName, 
 export const SPONSORED_CONTRACTS: readonly ContractName[] = ["identity", "relationships", "publications", "communities", "messaging"];
 
 /** Methods that are never sponsored by default (contract-account administration). */
-export const ADMIN_METHODS: ReadonlySet<string> = new Set(["set_music_config", "set_identity_contract", "set_relationships_contract", "set_token_contract", "set_dependencies", "init", "init_appreciation", "set_reward_policy", "activate_recharge", "activate_economy", "grant_test_tokens", "consume", "allocate_private_usage", "reserve_music_payment", "settle_music_payment"]);
+export const ADMIN_METHODS: ReadonlySet<string> = new Set(["set_claims_contract", "set_music_config", "set_identity_contract", "set_relationships_contract", "set_token_contract", "set_dependencies", "init", "init_appreciation", "set_reward_policy", "activate_recharge", "activate_economy", "grant_test_tokens", "consume", "allocate_private_usage", "reserve_music_payment", "settle_music_payment"]);
 
 /**
  * Argument field naming the acting account per method. `null` marks methods anyone may

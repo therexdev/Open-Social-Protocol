@@ -1,0 +1,75 @@
+name: deploy-claims
+on:
+  push:
+    branches: [codex/prediction-game]
+    paths:
+      - '.github/workflows/deploy-claims.yml'
+      - 'packages/contracts/claims/**'
+      - 'packages/contracts/publications/assembly/Publications.ts'
+      - 'packages/proto/osp/claims.proto'
+      - 'packages/proto/osp/publications.proto'
+      - 'scripts/deploy-claims.ts'
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [simulate, deploy, verify, accounts]
+        default: deploy
+permissions:
+  contents: write
+concurrency:
+  group: osp-mainnet-claims-deployment
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: mainnet
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/build.mjs packages/proto packages/sdk
+      - name: Build and exercise the actual release contracts
+        run: |
+          node packages/contracts/scripts/build.mjs release claims
+          node packages/contracts/scripts/build.mjs release publications
+          node --import tsx scripts/test-claims-contract.ts
+          node --import tsx scripts/test-claims-integration.ts
+          node packages/contracts/scripts/test.mjs publications
+          npx vitest run packages/sdk/src/games.test.ts
+      - name: Deploy Claims and upgrade Publications without token or funding operations
+        env:
+          KOINOS_RPC: ${{ vars.KOINOS_MAINNET_RPC }}
+          KOINOS_MAINNET_DEPLOYER_WIF: ${{ secrets.KOINOS_MAINNET_DEPLOYER_WIF }}
+          OSP_MAINNET_CONTRACT_SEED: ${{ secrets.OSP_MAINNET_CONTRACT_SEED }}
+          CLAIMS_DEPLOY_ACTION: ${{ inputs.action || 'deploy' }}
+        run: node --import tsx scripts/deploy-claims.ts --network mainnet --action "$CLAIMS_DEPLOY_ACTION"
+      - name: Retain verified manifests and deployment checkpoints
+        if: always()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for path in deployments/claims/mainnet.json deployments/mainnet.json deployment-progress/claims/mainnet.json; do
+            if [ -f "$path" ]; then git add "$path"; fi
+          done
+          if ! git diff --cached --quiet; then
+            git commit -m 'Record Claims deployment and confirmation checkpoints'
+            git push origin HEAD:${{ github.ref_name }}
+          fi
+      - name: Build mainnet test frontend
+        env:
+          VITE_OSP_NETWORK: mainnet
+        run: node scripts/build.mjs apps/web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: claims-mainnet-testing
+          include-hidden-files: true
+          path: |
+            apps/web/dist
+            deployments/claims/mainnet.json
+            deployment-progress/claims/mainnet.json

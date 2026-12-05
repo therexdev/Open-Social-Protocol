@@ -65,6 +65,9 @@ function writeAsconfig(dir) {
       exportRuntime: true,
       use: ["RTRACE=1"],
       debug: true,
+      // Revert fixtures reuse one VM. Host-thrown reverts retain AS shadow-stack
+      // frames; the real chain starts each invocation with a fresh stack.
+      stackSize: 128 * 1024,
       exportTable: true,
     },
     extends: "../asconfig.json",
