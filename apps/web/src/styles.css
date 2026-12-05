@@ -1141,10 +1141,10 @@ input, textarea { caret-color: var(--accent); }
 .message-bubble.mine .text-link { color: var(--palette-muted, #063e50); }
 .message-bubble.mine .hashtag-link { color: var(--palette-accent, #403365); }
 .message-bubble small { font-size: .65rem; opacity: .85; }
-.chat-composer { border-top: 1px solid var(--border); padding-top: 1rem; }
-.chat-composer textarea { background: var(--bg); font-size: .9rem; }
-.chat-composer .field label { font-size: .8rem; color: var(--muted); }
-.chat-composer > .btn { align-self: flex-end; font-size: .82rem; }
+.conversation-pane .chat-composer { border-top: 1px solid var(--border); padding-top: 1rem; }
+.conversation-pane .chat-composer textarea { background: var(--bg); font-size: .9rem; }
+.conversation-pane .chat-composer .field label { font-size: .8rem; color: var(--muted); }
+.conversation-pane .chat-composer > .btn { align-self: flex-end; font-size: .82rem; }
 .conversation-pane > .btn-ghost { align-self: flex-end; font-size: .72rem; margin-top: .4rem; color: var(--muted); }
 .private-message-details { border-top: 1px solid var(--border); padding-top: .8rem; }
 .private-message-details[open] summary { margin-bottom: .8rem; }

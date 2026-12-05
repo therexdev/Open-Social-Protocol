@@ -9,12 +9,13 @@ import { useProfileName } from "../profile/useProfileName";
 import { RelationshipActions } from "./RelationshipActions";
 import { useMessagePeople } from "../messages/useMessagePeople";
 import { ignoreRequest, ignoredRequests, unignoreRequest } from "./actions";
+import "./friends.css";
 
-function Person({ account, children, id }: { account: string; children?: React.ReactNode; id?: string }) {
+function Person({ account, children, id, compact = false }: { account: string; children?: React.ReactNode; id?: string; compact?: boolean }) {
   const name = useProfileName(account);
   return (
-    <li className="list-item" id={id}>
-      <span className="person-identity"><Avatar account={account} name={name} /><span><AccountLink account={account} name={name} /><small className="muted person-address">{account.slice(0, 7)}…{account.slice(-5)}</small></span></span>
+    <li className={`list-item${compact ? " friend-row" : ""}`} id={id}>
+      <span className="person-identity"><Avatar account={account} name={name} /><span className="person-copy"><AccountLink account={account} name={name} /><small className="muted person-address">{account.slice(0, 7)}…{account.slice(-5)}</small></span></span>
       {children}
     </li>
   );
@@ -104,8 +105,12 @@ export function FriendsPage() {
         ) : (
           <ul className="list">
             {graph?.friends.filter(f => `${name(f.account)} ${f.account}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map((f) => (
-              <Person key={f.account} account={f.account}>
-                <div className="row friend-actions"><Link className="btn" to={`/u/${f.account}`}>View profile</Link><Link className="btn btn-primary" to={`/chats?to=${f.account}`}><Icon name="message" size={17}/>Message</Link><details className="friend-options"><summary aria-label={`Manage friendship with ${name(f.account)}`}><Icon name="more"/></summary><RelationshipActions target={f.account} graph={graph} onChanged={() => void refresh()} /></details></div>
+              <Person key={f.account} account={f.account} compact>
+                <div className="row friend-actions">
+                  <Link className="btn btn-default" to={`/u/${f.account}`} aria-label={`View profile for ${name(f.account)}`} title="View profile"><Icon name="profile" size={18}/><span className="friend-action-label">View profile</span></Link>
+                  <Link className="btn btn-primary" to={`/chats?to=${f.account}`} aria-label={`Message ${name(f.account)}`} title="Message"><Icon name="message" size={18}/><span className="friend-action-label">Message</span></Link>
+                  <details className="friend-options"><summary className="icon-button" aria-label={`Manage friendship with ${name(f.account)}`} title="Manage friendship"><Icon name="more"/></summary><RelationshipActions target={f.account} graph={graph} onChanged={() => void refresh()} /></details>
+                </div>
               </Person>
             ))}
           </ul>
