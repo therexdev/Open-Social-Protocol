@@ -18,7 +18,7 @@ import { FeedLoadMore } from "./FeedLoadMore";
 
 type Tab = "public" | "friends";
 
-export function usePagedPosts<T extends { postId: string } = PostView>(load: (cursor?: string) => Promise<{ items: T[]; nextCursor: string | null }>, deps: unknown[], live?: { indexer: IndexerClient; active?: boolean; deferNew?: () => boolean }) {
+export function usePagedPosts<T extends { postId: string } = PostView>(load: (cursor?: string, progress?: (items: T[]) => void) => Promise<{ items: T[]; nextCursor: string | null }>, deps: unknown[], live?: { indexer: IndexerClient; active?: boolean; deferNew?: () => boolean }) {
   const version = useRef(0);
   const inFlight = useRef<object | undefined>(undefined);
   const failedPage = useRef(false);
@@ -36,7 +36,11 @@ export function usePagedPosts<T extends { postId: string } = PostView>(load: (cu
     failedPage.current = false;
     if (!quiet) { setLoading(true); setError(undefined); }
     try {
-      const page = await load();
+      const page = await load(undefined, partial => {
+        // Image scans can reveal their first verified candidates while fetching
+        // the rest. Never replace a populated timeline during a quiet refresh.
+        if (!quiet && request === version.current) setItems(partial);
+      });
       if (request !== version.current) return;
       const previous = currentItems.current;
       const buffered = automatic && previous.length > 0 && deferNew.current?.();
@@ -66,7 +70,9 @@ export function usePagedPosts<T extends { postId: string } = PostView>(load: (cu
     setLoading(true);
     setError(undefined);
     try {
-      const page = await load(cursor);
+      const page = await load(cursor, partial => {
+        if (request === version.current) setItems(prev => [...prev, ...partial.filter(p => !prev.some(q => q.postId === p.postId))]);
+      });
       if (request !== version.current) return;
       setItems((prev) => [...prev, ...page.items.filter((p) => !prev.some((q) => q.postId === p.postId))]);
       // A broken server must not make an automatic loader request the same page forever.

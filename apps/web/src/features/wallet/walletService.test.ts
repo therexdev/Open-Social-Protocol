@@ -18,7 +18,7 @@ beforeEach(() => {
   vi.spyOn(client.reads.token, "get_account").mockResolvedValue({ value: { balance: "100", transferable: "7", resource_version: 2 } } as never);
   vi.spyOn(client.reads.identity, "get_identity").mockResolvedValue({ value: { account: other.account } } as never);
   vi.mocked(submitAction).mockImplementation(async (context, _ops, options) => {
-    expect(context.payment).toBe("sponsor-only");
+    expect(context.payment).toBe(options.label === "Saving your reaction and appreciation" ? ctx.payment : "sponsor-only");
     await options.beforeSubmit?.(); await options.beforeBroadcast?.(transaction);
     return { transaction, sponsored: true } as never;
   });

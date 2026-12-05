@@ -1,3 +1,4 @@
+import { appPath } from "../../util/appPath";
 import { useEffect, useState } from "react";
 import { checkHandle, handleError, nicknameRegistry, normalizeHandle, type ProtocolClient } from "@osp/sdk";
 import { Field } from "../../components/ui";
@@ -28,7 +29,7 @@ export function HandleField({ client, account, value, onChange, disabled = false
         placeholder="your-handle" maxLength={33} autoCapitalize="none" autoCorrect="off" spellCheck={false}
         disabled={disabled || !supported} aria-invalid={!!syntax || !!current?.error} />}
     </Field>
-    <p className="hint handle-url">{window.location.origin}{profilePath(account, !syntax ? value : "")}</p>
+    <p className="hint handle-url">{window.location.origin}{appPath(profilePath(account, !syntax ? value : ""))}</p>
     {!supported ? <p className="hint">Custom handles are available on Koinos mainnet.</p>
       : value && !syntax && !current?.error && <p className="hint" role="status">{current?.message ?? "Checking handle…"}</p>}
     <p className="hint">Registered handles use Koinos Nicknames. Taken names and names too similar to existing ones cannot be registered.</p>

@@ -1,16 +1,16 @@
 import workerSource from "../../scripts/service-worker.js?raw";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
-const source = workerSource.replace("__VERSION__", '"test"').replace("__FILES__", JSON.stringify(["/index.html", "/assets/app.js", "/assets/editor.js", "/manifest.webmanifest"])).replace("__PRECACHE__", JSON.stringify(["/index.html", "/assets/app.js", "/manifest.webmanifest"]));
-function worker(online = true, tabs = 1) {
+const source = (base = "/") => workerSource.replace("__BASE__", JSON.stringify(base)).replace("__VERSION__", '"test"').replace("__FILES__", JSON.stringify(["index.html", "assets/app.js", "assets/editor.js", "manifest.webmanifest"].map(path => base + path))).replace("__PRECACHE__", JSON.stringify(["index.html", "assets/app.js", "manifest.webmanifest"].map(path => base + path)));
+function worker(online = true, tabs = 1, base = "/") {
   const handlers: Record<string, (event: any) => void> = {};
   const shell = { html: "offline app shell" };
-  const saved = new Map<string, unknown>([["/index.html", shell]]);
+  const saved = new Map<string, unknown>([[`${base}index.html`, shell]]);
   const cache = { delete: vi.fn(async (url:string)=>saved.delete(url)), addAll: vi.fn(async (_requests: Request[]) => {}), match: vi.fn(async (url: string) => (saved.get(url) instanceof Response?(saved.get(url) as Response).clone():saved.get(url))), put: vi.fn(async (url: string, response: unknown) => { saved.set(url, response); }) };
-  const caches = { open: vi.fn(async () => cache), keys: vi.fn(async () => ["osp-shell-old", "osp-shell-test", "unrelated"]), delete: vi.fn(async () => true) };
-  const self = { registration:{showNotification:vi.fn(async()=>{})}, location: { origin: "https://opensocial.online" }, addEventListener: (name: string, fn: any) => { handlers[name] = fn; }, skipWaiting: vi.fn(), clients: { matchAll: vi.fn(async () => Array.from({ length: tabs }, () => ({}))), claim: vi.fn(async () => {}) } };
+  const caches = { open: vi.fn(async () => cache), keys: vi.fn(async () => ["osp-shell-old", "osp-shell-test", "osp-preview-shell-/dev/temp/DB568/-old", "unrelated"]), delete: vi.fn(async () => true) };
+  const self = { registration:{showNotification:vi.fn(async()=>{})}, location: { origin: "https://opensocial.online" }, addEventListener: (name: string, fn: any) => { handlers[name] = fn; }, skipWaiting: vi.fn(), clients: { matchAll: vi.fn(async () => Array.from({ length: tabs }, () => ({ url: `https://opensocial.online${base}`, postMessage: vi.fn() }))), claim: vi.fn(async () => {}) } };
   const fetch = vi.fn(async () => { if (!online) throw new Error("offline"); return { ok: true, redirected: false, clone() { return this; } }; });
-  runInNewContext(source, { self, caches, fetch, URL, Request, Response });
+  runInNewContext(source(base), { self, caches, fetch, URL, Request, Response });
   return { handlers, self, caches, cache, fetch, shell };
 }
 describe("PWA privacy and update lifecycle", () => {
@@ -99,10 +99,39 @@ it('shows generic push content for the opted-in account only and clears it on ac
  w.handlers.push!(event({json:()=>({account:'alice',body:'You have a new chat message.',url:'/chats'})}));await done;expect(w.self.registration.showNotification).toHaveBeenCalledTimes(1);
 });
 it('wakes the matching account tab counter when push arrives and ignores another account',async()=>{
- const w=worker(),postMessage=vi.fn();w.self.clients.matchAll.mockResolvedValue([{postMessage}]);
+ const w=worker(),postMessage=vi.fn();w.self.clients.matchAll.mockResolvedValue([{postMessage,url:"https://opensocial.online/"}]);
  let done:Promise<unknown>|undefined;const event=(data:any)=>({data,waitUntil:(p:Promise<unknown>)=>{done=p;}});
  w.handlers.message!(event({type:'PUSH_ACCOUNT',account:'alice'}));await done;
  w.handlers.push!(event({json:()=>({account:'bob'})}));await done;expect(postMessage).not.toHaveBeenCalled();
  w.handlers.push!(event({json:()=>({account:'alice'})}));await done;
  expect(postMessage).toHaveBeenCalledExactlyOnceWith({type:'PUSH_ACTIVITY',account:'alice'});
+});
+
+it("keeps preview installation, offline navigation and cleanup inside its folder", async () => {
+  const base = "/dev/temp/DB568/", w = worker(false, 1, base);
+  let done: Promise<unknown> | undefined;
+  w.handlers.install!({ waitUntil: (p: Promise<unknown>) => { done = p; } });
+  await done;
+  const requests = w.cache.addAll.mock.calls[0]![0];
+  expect(requests.every(request => new URL(request.url).pathname.startsWith(base))).toBe(true);
+  expect(requests.find(request => request.url.endsWith("app.js"))!.cache).toBe("default");
+  const respondWith = vi.fn();
+  for (const path of ["/", "/games", "/assets/app.js", `${base}api/private`])
+    w.handlers.fetch!({ request: { url: `https://opensocial.online${path}`, method: "GET", mode: "navigate" }, respondWith });
+  expect(respondWith).not.toHaveBeenCalled();
+  w.handlers.fetch!({ request: { url: `https://opensocial.online${base}games/claims`, method: "GET", mode: "navigate" }, respondWith: (p: Promise<unknown>) => { done = p; } });
+  expect(await done).toBe(w.shell);
+  w.handlers.activate!({ waitUntil: (p: Promise<unknown>) => { done = p; } });
+  await done;
+  expect(w.caches.delete.mock.calls).toEqual([["osp-preview-shell-/dev/temp/DB568/-old"]]);
+});
+it("opens preview push links inside the preview instead of the main app", async () => {
+  const base = "/dev/temp/DB568/", w = worker(true, 1, base);
+  let done: Promise<unknown> | undefined;
+  const event = (data: unknown) => ({ data, waitUntil: (p: Promise<unknown>) => { done = p; } });
+  w.handlers.message!(event({ type: "PUSH_ACCOUNT", account: "alice" })); await done;
+  w.handlers.push!(event({ json: () => ({ account: "alice", url: "/chats?group=abc" }) })); await done;
+  expect(w.self.registration.showNotification).toHaveBeenCalledWith("OpenSocial", expect.objectContaining({
+    icon: `${base}icons/icon-192.png`, data: { url: `https://opensocial.online${base}chats?group=abc` },
+  }));
 });

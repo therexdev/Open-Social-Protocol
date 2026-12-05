@@ -26,7 +26,7 @@ function execute(address: string, entryPoint: number, bytes: Uint8Array, caller 
     const memory = instance.exports.memory as WebAssembly.Memory, buffer = new Uint8Array(memory.buffer, argPtr, argLen), input = koinos.chain.call_arguments.decode(buffer), target = utils.encodeBase58(input.contract_id);
     let result: Uint8Array;
     if (modules.has(target)) { nested++; result = execute(target, input.entry_point, input.args, address); vm.setInstance(instance); }
-    else if (target === identity) result = encode("identity.resolve_actor_result", { ok: true, signer: utils.decodeBase58(actor), epoch: 1 });
+    else if (target === identity) { const request = decode<any>("identity.resolve_actor_arguments", input.args); result = encode("identity.resolve_actor_result", { ok: true, signer: request.account, epoch: 1 }); }
     else if (target === relationships) result = encode("relationships.is_blocked_result", { blocked: false });
     else throw Error(`Unexpected cross-contract call to ${target}`);
     const output = koinos.chain.call_result.encode({ value: result }).finish(); assert(output.length <= retLen); new Uint8Array(memory.buffer, retPtr, output.length).set(output); new Uint32Array(memory.buffer, retBytes, 1)[0] = output.length; return 0;
@@ -56,7 +56,7 @@ const snapshot = contentReferenceUri(contentReference(utf8('{"question":"My meas
 function publication(sequence: number, extra: any = {}) {
   const content = { version: 1, text: `Measurable prediction ${sequence}`, external_ref: "osp:claim:v1" }, envelope = encryptContent({ content, aad: { chainId: chain, author: alice.getAddress(), audience: AUDIENCE.EVERYONE, epoch: 0, versionNumber: 1 } }).bytes, hash = contentHash(envelope);
   const id = postId({ chainId: chain, author: alice.getAddress(), sequence: String(sequence), contentHash: hash });
-  return { author: alice.getAddress(), sequence: String(sequence), post_id: toBase64url(id), envelope: toBase64url(envelope), content_hash: toBase64url(hash), audience: 0, poll: { question: snapshot, options: ["0", "1"], closes_at: String(t0 + 7 * day), forecast: { confirms_at: String(t0 + 15 * day), expires_at: String(t0 + 45 * day), voting_days: 7 } }, ...extra };
+  return { author: alice.getAddress(), sequence: String(sequence), post_id: toBase64url(id), envelope: toBase64url(envelope), content_hash: toBase64url(hash), audience: 0, poll: { question: snapshot, options: ["0", "1"], closes_at: String(t0 + 8 * day), forecast: { confirms_at: String(t0 + 15 * day), expires_at: String(t0 + 29 * day), voting_days: 0, rules_version: 2 } }, ...extra };
 }
 const first = publication(1); await call(pub, "publish", first);
 const original = (await call(game, "get_claim", { post_id: first.post_id, viewer: alice.getAddress() }));
@@ -67,10 +67,13 @@ assert.equal((await call(game, "get_claim", { post_id: first.post_id, viewer: bo
 assert.equal((await call(pub, "get_poll", { post_id: first.post_id })).value.counts[1], 1);
 await assert.rejects(call(pub, "answer_poll", { actor: alice.getAddress(), post_id: first.post_id, option: 1 }), /new claim/);
 assert.equal((await call(pub, "get_poll", { post_id: first.post_id })).value.counts[0], 1, "Rejected ledger callback rolls native poll state back");
-const bad = publication(2); bad.poll.forecast.confirms_at = String(t0 + 8 * day);
-await assert.rejects(call(pub, "publish", bad), /seven-day/);
+const bad = publication(2); bad.poll.forecast.confirms_at = String(t0 + 7 * day);
+await assert.rejects(call(pub, "publish", bad), /24 hours voting/);
 assert.equal((await call(pub, "get_post", { post_id: bad.post_id })).value, undefined, "Failed registration rolls publication back");
 assert.equal((await call(pub, "get_author_state", { author: alice.getAddress() })).value.next_sequence, "2", "Rejected registration does not consume the author's sequence");
+const thirdPartyResolver = publication(2); (thirdPartyResolver.poll.forecast as any).resolver = bob.getAddress();
+await assert.rejects(call(pub, "publish", thirdPartyResolver), /owner must confirm/);
+assert.equal((await call(pub, "get_author_state", {author:alice.getAddress()})).value.next_sequence,"2");
 const second = publication(2); await call(pub, "publish", second);
 const result = publication(3, { poll: undefined, forecast_resolution: { post_id: first.post_id, outcome: 2, evidence_ref: snapshot } });
 await assert.rejects(call(pub, "publish", result), /date has not arrived/);
@@ -80,5 +83,37 @@ assert.equal((await call(game, "get_claim", { post_id: first.post_id })).value.o
 await call(pub, "set_lifecycle", { author: alice.getAddress(), post_id: first.post_id, version: first.content_hash, state: 2 });
 assert.equal((await call(game, "get_claim", { post_id: first.post_id })).value.outcome, 2);
 assert.equal((await call(game, "get_history", { post_id: first.post_id })).values.length, 2, "Moderation never removes the ledger record");
-assert(nested >= 6);
-console.log(`Publications + Claims release WASM: ${nested} real nested calls; atomic publish/register, mirrored free ballots, failed registration rollback, outcome publication and retained history passed.`);
+now=t0+29*day;
+assert.equal((await call(game,"get_claim",{post_id:second.post_id})).value.outcome,4);
+const late=publication(4,{poll:undefined,forecast_resolution:{post_id:second.post_id,outcome:1,evidence_ref:snapshot}});
+await assert.rejects(call(pub,"publish",late),/Unconfirmed/);
+assert.equal((await call(pub,"get_post",{post_id:late.post_id})).value,undefined,"Late confirmation leaves no result post");
+// A configured Open Social admin publishes a correction through the same
+// authenticated Publications relay; failures must leave no result post behind.
+await call(game,"set_result_admin",{address:bob.getAddress()},gameOwner.getAddress());
+assert.equal((await call(pub,"get_claims_contract")).admin_version,1);
+const fix=publication(4,{poll:undefined,forecast_resolution:{post_id:first.post_id,outcome:1,evidence_ref:snapshot,admin_correction:true,expected_revision:"1",expected_outcome:2}});
+await assert.rejects(call(pub,"publish",fix),/configured result admin/);
+assert.equal((await call(pub,"get_post",{post_id:fix.post_id})).value,undefined);
+// The fixture resolves actor from its signer; the publish author is that same account.
+function adminPost(sequence:number,revision:string,outcome:number,previous:number){
+ const envelope=encryptContent({content:{text:"Admin correction: the earlier outcome was wrong.",external_ref:"osp:claim-correction:v1"}}).bytes,hash=contentHash(envelope);
+ return {author:bob.getAddress(),sequence:String(sequence),post_id:toBase64url(postId({chainId:chain,author:bob.getAddress(),sequence:String(sequence),contentHash:hash})),content_hash:toBase64url(hash),envelope:toBase64url(envelope),audience:0,forecast_resolution:{post_id:first.post_id,outcome,evidence_ref:snapshot,admin_correction:true,expected_revision:revision,expected_outcome:previous}};
+}
+const corrected=adminPost(1,"1",1,2);
+await assert.rejects(call(pub,"publish",corrected,alice.getAddress()),/authoriz/i);
+await call(pub,"publish",corrected,bob.getAddress());
+let value=(await call(game,"get_claim",{post_id:first.post_id})).value;
+assert.equal(value.outcome,1);assert.equal(value.resolver,bob.getAddress());assert.equal(value.admin_corrected,true);assert.equal(value.resolution_post,corrected.post_id);
+assert((await call(pub,"get_post",{post_id:corrected.post_id})).value,"Correction and public explanation post commit together");
+const stale=adminPost(2,"1",2,1);await assert.rejects(call(pub,"publish",stale,bob.getAddress()),/result changed/);
+assert.equal((await call(pub,"get_post",{post_id:stale.post_id})).value,undefined,"Stale correction rolls publication back");
+assert.equal((await call(pub,"get_author_state",{author:bob.getAddress()})).value.next_sequence,"2");
+const neutral=adminPost(2,"2",4,1);await call(pub,"publish",neutral,bob.getAddress());
+value=(await call(game,"get_claim",{post_id:first.post_id})).value;assert.equal(value.outcome,4);
+const history=await call(game,"get_result_history",{post_id:first.post_id});
+assert.equal(history.values.length,3);assert.equal(history.values[2].current.resolution_post,result.post_id);assert.equal(history.values[1].previous.outcome,2);
+await call(game,"set_result_admin",{},gameOwner.getAddress());
+await assert.rejects(call(pub,"publish",adminPost(3,"3",1,4),bob.getAddress()),/configured result admin/);
+assert(nested >= 10);
+console.log(`Publications + Claims release WASM: ${nested} real nested calls; atomic registration, free ballots, result/correction publication rollback, admin revocation and retained history passed.`);

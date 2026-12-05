@@ -15,7 +15,11 @@ type Gate = {
   pacing: Promise<void>; next: number; retryAt: number; failures: number;
   chainId?: string; chainCheck?: Promise<string>; pending: Map<string, Promise<unknown>>;
   queue: Queued[]; activeReads: number; writing: boolean; drainScheduled: boolean;
+  batchDisabled?: boolean;
 };
+type RpcReply = { id?: number; result?: unknown; error?: { code?: number; message?: string; data?: string } };
+type RpcRead = { method: string; params: unknown; resolve: (value: unknown) => void; reject: (error: unknown) => void };
+class BatchUnsupported extends Error {}
 const MAX_READS = 3;
 const START_GAP_MS = 400;
 const PRIORITY_AGE_MS = 3000;
@@ -64,7 +68,19 @@ const readOnly = new Set(["chain.read_contract", "chain.get_head_info", "chain.g
 /** koilib's browser transport otherwise starts every concurrent read immediately,
  * and a CORS-hidden 429 becomes an unhelpful, repeatedly retried TypeError. */
 export class BrowserRpcProvider extends Provider {
-  constructor(nodes: string[], private readonly expectedChainId?: string, private readonly options: { readPriority?: RpcReadPriority } = {}) {
+  private contentReads = new Set<string>();
+  private batches = new Map<Gate, RpcRead[]>();
+  prioritizeContentReads(address: string, entryPoints: readonly number[]) {
+    for (const entry of entryPoints) this.contentReads.add(`${address}:${entry}`);
+  }
+  private priority(method: string, params: unknown) {
+    if (method === "chain.read_contract" && params && typeof params === "object") {
+      const p = params as Record<string, unknown>;
+      if (this.contentReads.has(`${p.contract_id}:${p.entry_point}`)) return 1;
+    }
+    return this.options.readPriority?.(method, params) ?? 0;
+  }
+  constructor(nodes: string[], private readonly expectedChainId?: string, private readonly options: { readPriority?: RpcReadPriority; batchReadEndpoints?: readonly string[] } = {}) {
     super([...new Set(nodes)]);
   }
 
@@ -83,7 +99,7 @@ export class BrowserRpcProvider extends Provider {
       const key = readOnly.has(method) ? JSON.stringify([this.expectedChainId, method, params]) : undefined;
       let task = key ? gate.pending.get(key) : undefined;
       if (!task) {
-        task = schedule(gate, readOnly.has(method), readOnly.has(method) ? this.options.readPriority?.(method, params) ?? 0 : 0, async () => {
+        task = schedule(gate, readOnly.has(method), readOnly.has(method) ? this.priority(method, params) : 0, async () => {
           // Each endpoint must identify the intended network before it supplies data.
           if (this.expectedChainId && gate.chainId !== this.expectedChainId) {
             // Concurrent readers share one handshake, but each checks its own network.
@@ -118,6 +134,52 @@ export class BrowserRpcProvider extends Provider {
   }
 
   private async request<T>(endpoint: string, gate: Gate, method: string, params: unknown): Promise<T> {
+    // Only verified-capability endpoints and these explicit reads are batched.
+    // Writes, nonce checks, and unknown RPC methods always use the original path.
+    if (!gate.batchDisabled && ["chain.read_contract", "chain.get_head_info"].includes(method) &&
+        this.options.batchReadEndpoints?.some(url => url.replace(/\/+$/, "") === endpoint.replace(/\/+$/, ""))) {
+      return new Promise<T>((resolve, reject) => {
+        let batch = this.batches.get(gate);
+        if (!batch) {
+          batch = []; this.batches.set(gate, batch);
+          setTimeout(() => { this.batches.delete(gate); void this.flushBatch(endpoint, gate, batch!); }, 0);
+        }
+        batch.push({ method, params, resolve: value => resolve(value as T), reject });
+      });
+    }
+    return this.decode<T>(await this.wire(endpoint, gate, { jsonrpc: "2.0", id: 1, method, params }) as RpcReply, gate);
+  }
+
+  private async flushBatch(endpoint: string, gate: Gate, batch: RpcRead[]) {
+    if (batch.length === 1) {
+      const item = batch[0]!;
+      try { item.resolve(this.decode(await this.wire(endpoint, gate, { jsonrpc: "2.0", id: 1, method: item.method, params: item.params }) as RpcReply, gate)); }
+      catch (error) { item.reject(error); }
+      return;
+    }
+    try {
+      const response = await this.wire(endpoint, gate, batch.map((item, id) => ({ jsonrpc: "2.0", id, method: item.method, params: item.params })));
+      if (!Array.isArray(response) && response?.error && ![-32600, -32601].includes(response.error.code ?? 0)) this.decode(response, gate);
+      if (!Array.isArray(response) || response.length !== batch.length ||
+          new Set(response.map(item => item?.id)).size !== batch.length ||
+          response.some(item => typeof item?.id !== "number" || !Number.isInteger(item.id) || item.id < 0 || item.id >= batch.length)) throw new BatchUnsupported();
+      for (const reply of response) {
+        const item = batch[reply.id!]!;
+        try { item.resolve(this.decode(reply, gate)); } catch (error) { item.reject(error); }
+      }
+    } catch (error) {
+      if (error instanceof BatchUnsupported) {
+        // Idempotent reads only. Never replay a write or trust a mismatched reply.
+        gate.batchDisabled = true;
+        await Promise.all(batch.map(async item => {
+          try { item.resolve(await this.request(endpoint, gate, item.method, item.params)); }
+          catch (error) { item.reject(error); }
+        }));
+      } else for (const item of batch) item.reject(error);
+    }
+  }
+
+  private async wire(endpoint: string, gate: Gate, payload: unknown): Promise<RpcReply | RpcReply[]> {
     // Serialize just the start reservation, not the entire network round trip.
     // Retain the existing request-rate ceiling while allowing slow reads to overlap.
     const start = gate.pacing.then(async () => {
@@ -137,18 +199,27 @@ export class BrowserRpcProvider extends Provider {
     let response: Response;
     try {
       response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(20_000) });
+        body: JSON.stringify(payload), signal: AbortSignal.timeout(20_000) });
     } catch { throw unavailable(); }
     if (!response.ok) {
+      if (Array.isArray(payload) && [400, 415, 422].includes(response.status)) throw new BatchUnsupported();
       const retry = response.headers.get("retry-after"), seconds = Number(retry);
       const retryMs = retry ? (Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retry) - Date.now()) : 0;
       throw unavailable(Number.isFinite(retryMs) ? Math.min(300_000, Math.max(0, retryMs)) : 0);
     }
-    let json: { result?: T; error?: { code?: number; message?: string; data?: string } };
+    let json: RpcReply | RpcReply[];
     try { json = await response.json(); } catch { throw unavailable(); }
-    if (json.error && (json.error.code === 429 || /too many requests|rate.?limit/i.test(json.error.message ?? ""))) throw unavailable();
+    return json;
+  }
+
+  private decode<T>(json: RpcReply, gate: Gate): T {
+    if (!json || typeof json !== "object" || Array.isArray(json)) throw new RpcUnavailableError(Date.now() + 5000);
+    if (json.error && (json.error.code === 429 || /too many requests|rate.?limit/i.test(json.error.message ?? ""))) {
+      gate.retryAt = Math.max(gate.retryAt, Date.now() + Math.min(60_000, 5000 * 2 ** Math.min(gate.failures++, 4)));
+      throw new RpcUnavailableError(gate.retryAt);
+    }
     gate.failures = 0;
-    if (json.result !== undefined) return json.result;
+    if (json.result !== undefined) return json.result as T;
     // Contract rejections are authoritative, not transport failures. Never retry
     // a submission here; koilib retains its unknown-transaction recovery rules.
     if (!json.error?.data) throw Error(json.error?.message ?? "The RPC returned an invalid response.");

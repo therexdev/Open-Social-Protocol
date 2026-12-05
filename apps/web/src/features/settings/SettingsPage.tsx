@@ -1,3 +1,4 @@
+import { appPath } from "../../util/appPath";
 import {AppearanceSettings} from "./AppearanceSettings";
 import { MobileSettings } from "./MobileSettings";
 import { TippingSettings } from "../tipping/TippingSettings";
@@ -291,7 +292,7 @@ function AboutSection() {
         </li>
       </ul>
       <p>
-        Source and documentation: <a href={DOCS.repository}>{DOCS.repository}</a>. Read our <a href="/privacy/" target="_blank" rel="noopener noreferrer" aria-label="Privacy Policy (opens in a new tab)">Privacy Policy</a> for details about account data, browser storage, and service records.
+        Source and documentation: <a href={DOCS.repository}>{DOCS.repository}</a>. Read our <a href={appPath("privacy/")} target="_blank" rel="noopener noreferrer" aria-label="Privacy Policy (opens in a new tab)">Privacy Policy</a> for details about account data, browser storage, and service records.
       </p>
     </div>
   );

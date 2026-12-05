@@ -4,6 +4,7 @@ import { startPwa } from "./pwa/state";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
+import { appBase } from "./util/appPath";
 import { App } from "./App";
 import { startAutoLock, useVault } from "./vault/store";
 import { startSettingsSync, useSettings } from "./stores/settings";
@@ -20,7 +21,7 @@ const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
 createRoot(root).render(
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={appBase}>
       <App />
     </BrowserRouter>
   </StrictMode>,

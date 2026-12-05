@@ -1,0 +1,36 @@
+/* The stable frame scrolls normally; only the card's transform is animated. */
+.feed-claim { min-width:0; padding:16px 8px; margin:-16px -8px; overflow:clip; }
+.claim-card-feed { margin:0; isolation:isolate; }
+.claim-card-feed .claim-card-surface { display:flex; flex-direction:column; min-height:clamp(420px,72svh,650px); box-sizing:border-box; padding:22px 24px 10px; border:1px solid var(--glass-panel-border,var(--border)); border-top-color:color-mix(in srgb,var(--glass-highlight,#fff) 82%,transparent); border-radius:var(--glass-radius,26px); background:var(--glass-panel,var(--surface)); box-shadow:var(--glass-elevation,0 12px 35px #0001); -webkit-backdrop-filter:blur(18px) saturate(112%); backdrop-filter:blur(18px) saturate(112%); transform-origin:50% 80%; }
+.claim-card-feed .claim-card-surface.is-dragging { transition:none; }
+.claim-card-feed .claim-card-header { margin:0; align-items:center; }
+.claim-card-feed .claim-state.state-open { display:none; }
+.claim-card-feed .claim-card-copy { flex:1; display:flex; flex-direction:column; justify-content:center; padding:24px 0; }
+.claim-card-feed .claim-statement { margin:0; font-size:clamp(1.55rem,3.5vw,2.2rem); line-height:1.22; letter-spacing:-.035em; }
+.claim-card-feed .claim-long-text .claim-statement { font-size:1.3rem; line-height:1.4; }
+.claim-card-feed .claim-argument { font-size:.9rem; }
+.claim-card-feed .claim-dates { background:none; padding:0; margin:12px 0; gap:14px; }
+.claim-card-feed .claim-dates strong { font-size:.82rem; }
+.claim-card-feed .claim-dates span { font-size:.7rem; }
+.claim-card-feed .claim-split { margin:6px 0 12px; }
+.claim-card-feed .claim-split-labels { font-size:.75rem; margin-bottom:7px; }
+.claim-card-feed .claim-split-track { height:4px; }
+.claim-card-feed .claim-accounts { display:none; }
+.claim-card-feed .claim-actions { display:flex; justify-content:center; align-items:center; gap:28px; margin:8px 0; }
+.claim-card-feed .claim-actions>.btn { flex-direction:column; width:68px; height:68px; min-height:0; padding:8px 0; gap:3px; border-radius:50%; font-size:.65rem; border-width:1px; }
+.claim-card-feed .claim-actions>.btn .icon { width:27px; height:27px; }
+.claim-card-feed .claim-card-footer { flex-wrap:wrap; gap:8px; margin:8px 0 0; min-height:36px; font-size:.75rem; }
+.claim-card-feed .claim-card-footer .btn { min-height:36px; font-size:.75rem; }
+.claim-card-feed .claim-create-small { padding:6px 12px; gap:4px; border-radius:22px; background:var(--glass-control,var(--surface)); border-color:var(--glass-panel-border,var(--border)); }
+.claim-card-feed .claim-account-gate { padding:2px 0; }
+.claim-card-feed .claim-account-gate p { display:none; }
+.claim-card-feed .claim-account-gate .btn { min-height:30px; padding:6px 12px; font-size:.75rem; }
+.claim-card-feed .claim-static-guide { text-align:center; color:var(--muted); font-size:.7rem; }
+.claim-card-feed .claim-saving-call { position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; color:var(--muted); }
+.claim-card-feed .claim-feed-feedback { position:absolute; z-index:2; }
+@media(max-width:760px) {
+  .claim-card-feed .claim-card-surface { padding:16px 16px 8px; }
+  .claim-card-feed .claim-person .avatar { width:34px; height:34px; }
+  .claim-card-feed .claim-person>div>span { font-size:.68rem; }
+}
+@media(prefers-reduced-motion:reduce) { .claim-card-feed .claim-card-surface { animation:none; transition:none; } }

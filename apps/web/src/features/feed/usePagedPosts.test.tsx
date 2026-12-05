@@ -42,7 +42,7 @@ it("appends one page at a time, retries the failed cursor and keeps the scrolled
   expect(load).toHaveBeenCalledTimes(2); expect(feed.error).toBe("temporary outage");
   expect(container.textContent).toBe("one,two");
   await act(async () => window.dispatchEvent(new Event("online")));
-  expect(load.mock.calls[2]).toEqual(["older"]); expect(feed.error).toBeUndefined();
+  expect(load.mock.calls[2]).toEqual(["older", expect.any(Function)]); expect(feed.error).toBeUndefined();
   expect(container.textContent).toBe("one,two,three");
   await act(async () => feed.refresh(true));
   expect(container.textContent).toBe("new,one,two,three");
@@ -85,5 +85,19 @@ it("updates from remote wakeups, buffers new posts while reading, and keeps pagi
   expect(container.textContent).toBe("new:0,one:3,two:0,"); expect(feed.newCount).toBe(0);
   load.mockResolvedValue({ items: [item("newer")], nextCursor: "gap" });
   await act(async () => changed()); await act(async () => feed.more());
-  expect(load.mock.calls.at(-1)).toEqual(["gap"]);
+  expect(load.mock.calls.at(-1)).toEqual(["gap", expect.any(Function)]);
+});
+
+it("shows progressive candidates immediately and ignores stale account progress", async () => {
+  const item = (postId: string) => ({ postId } as PostView);
+  let progress!: (items: PostView[]) => void, finish!: (page: { items: PostView[]; nextCursor: null }) => void;
+  const old = vi.fn((_cursor, publish) => { progress = publish; return new Promise<{ items: PostView[]; nextCursor: null }>(resolve => { finish = resolve; }); });
+  const next = vi.fn().mockResolvedValue({ items: [item("new-account")], nextCursor: null });
+  function View({ account }: { account: string }) { const feed = usePagedPosts(account === "old" ? old : next, [account]); return <>{feed.items.map(p => p.postId).join(",")}</>; }
+  container = document.createElement("div"); root = createRoot(container);
+  await act(async () => root!.render(<View account="old"/>));
+  await act(async () => progress([item("first-image")])); expect(container.textContent).toBe("first-image");
+  await act(async () => root!.render(<View account="new"/>));
+  await act(async () => { progress([item("stale-image")]); finish({ items: [item("stale-final")], nextCursor: null }); });
+  expect(container.textContent).toBe("new-account");
 });

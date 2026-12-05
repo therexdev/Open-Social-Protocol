@@ -202,3 +202,11 @@ describe("submitAction payment preference", () => {
     expect(paymentBlocker("self-only", 0)).toBeUndefined();
   });
 });
+
+it("lets the game's inline notice own pending feedback without duplicate popup warnings", async () => {
+  const client = new ProtocolClient({ rpc: fakeProvider(), deployment: fixtureDeployment() });
+  const tx = { id: "saved-game-transaction" };
+  const send = vi.spyOn(client, "submit").mockRejectedValue(new TransactionOutcomeUnknownError(tx, fakeReceipt(tx, { rpc_error: "timeout" })));
+  await expect(submitAction({ client, signer: me.signer, payment: "self-only" }, [], { label: "Publishing your claim", quietProgress: true, inlinePending: true })).rejects.toBeInstanceOf(ActionError);
+  expect(send).toHaveBeenCalledOnce(); expect(useToasts.getState().toasts).toHaveLength(0);
+});

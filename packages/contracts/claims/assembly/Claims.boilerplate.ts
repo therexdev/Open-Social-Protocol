@@ -20,6 +20,20 @@ export class Claims {
     const res = new claims.get_status_result();
     // res.version = ;
     // res.publications = ;
+    // res.admin_version = ;
+    // res.result_admin = ;
+
+    return res;
+  }
+
+  set_result_admin(
+    args: claims.set_result_admin_arguments
+  ): claims.set_result_admin_result {
+    // const address = args.address;
+
+    // YOUR CODE HERE
+
+    const res = new claims.set_result_admin_result();
 
     return res;
   }
@@ -37,6 +51,7 @@ export class Claims {
     // const parent_id = args.parent_id;
     // const resolver = args.resolver;
     // const voting_days = args.voting_days;
+    // const rules_version = args.rules_version;
 
     // YOUR CODE HERE
 
@@ -71,6 +86,41 @@ export class Claims {
     // YOUR CODE HERE
 
     const res = new claims.record_result_result();
+
+    return res;
+  }
+
+  correct_result(
+    args: claims.correct_result_arguments
+  ): claims.correct_result_result {
+    // const post_id = args.post_id;
+    // const actor = args.actor;
+    // const outcome = args.outcome;
+    // const evidence_ref = args.evidence_ref;
+    // const resolution_post = args.resolution_post;
+    // const expected_revision = args.expected_revision;
+    // const expected_outcome = args.expected_outcome;
+
+    // YOUR CODE HERE
+
+    const res = new claims.correct_result_result();
+
+    return res;
+  }
+
+  get_result_history(
+    args: claims.get_result_history_arguments
+  ): claims.get_result_history_result {
+    // const post_id = args.post_id;
+    // const cursor = args.cursor;
+    // const limit = args.limit;
+
+    // YOUR CODE HERE
+
+    const res = new claims.get_result_history_result();
+    // res.values = ;
+    // res.next_cursor = ;
+    // res.now = ;
 
     return res;
   }

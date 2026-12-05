@@ -17,7 +17,7 @@ message claim_record {
   bytes resolver = 10 [(koinos.btype) = ADDRESS];
   uint32 agrees = 11;
   uint32 disagrees = 12;
-  uint32 outcome = 13; // 0 pending, 1 true, 2 false, 3 invalid
+  uint32 outcome = 13; // 0 pending, 1 true, 2 false, 3 legacy invalid, 4 unconfirmed
   string evidence_ref = 14;
   uint64 resolved_at = 15 [jstype = JS_STRING];
   uint64 history_count = 16 [jstype = JS_STRING];
@@ -25,6 +25,9 @@ message claim_record {
   bytes resolution_post = 18;
   uint64 created_block = 19 [jstype = JS_STRING];
   uint64 resolved_block = 20 [jstype = JS_STRING];
+  uint32 rules_version = 21; // 0/1 legacy; 2 automatic voting and owner confirmation
+  uint64 result_revision = 22 [jstype = JS_STRING];
+  bool admin_corrected = 23;
 }
 message ballot {
   bytes post_id = 1;
@@ -45,13 +48,18 @@ message set_publications_arguments { bytes address = 1 [(koinos.btype) = ADDRESS
 message set_publications_result {}
 // @read-only true
 message get_status_arguments {}
-message get_status_result { uint32 version = 1; bytes publications = 2 [(koinos.btype) = ADDRESS]; }
+message get_status_result { uint32 version = 1; bytes publications = 2 [(koinos.btype) = ADDRESS]; uint32 admin_version = 3; bytes result_admin = 4 [(koinos.btype) = ADDRESS]; }
+// Only the Claims contract account may appoint, rotate or disable this delegate.
+// An empty address disables corrections; it does not erase any history.
+// @read-only false
+message set_result_admin_arguments { bytes address = 1 [(koinos.btype) = ADDRESS]; }
+message set_result_admin_result {}
 // @read-only false
 message register_claim_arguments {
   bytes post_id = 1; bytes author = 2 [(koinos.btype) = ADDRESS]; bytes content_hash = 3;
   string snapshot_ref = 4; uint64 closes_at = 5 [jstype = JS_STRING]; uint64 confirms_at = 6 [jstype = JS_STRING];
   uint64 expires_at = 7 [jstype = JS_STRING]; bytes parent_id = 8;
-  bytes resolver = 9 [(koinos.btype) = ADDRESS]; uint32 voting_days = 10;
+  bytes resolver = 9 [(koinos.btype) = ADDRESS]; uint32 voting_days = 10; uint32 rules_version = 11;
 }
 message register_claim_result {}
 // @read-only false
@@ -60,6 +68,20 @@ message record_answer_result {}
 // @read-only false
 message record_result_arguments { bytes post_id = 1; bytes actor = 2 [(koinos.btype) = ADDRESS]; uint32 outcome = 3; string evidence_ref = 4; bytes resolution_post = 5; }
 message record_result_result {}
+// @read-only false
+message correct_result_arguments { bytes post_id = 1; bytes actor = 2 [(koinos.btype) = ADDRESS]; uint32 outcome = 3; string evidence_ref = 4; bytes resolution_post = 5; uint64 expected_revision = 6 [jstype = JS_STRING]; uint32 expected_outcome = 7; }
+message correct_result_result {}
+message result_snapshot {
+  uint32 outcome = 1; bytes actor = 2 [(koinos.btype) = ADDRESS]; string evidence_ref = 3;
+  uint64 resolved_at = 4 [jstype = JS_STRING]; uint64 block = 5 [jstype = JS_STRING]; bytes resolution_post = 6;
+  uint64 revision = 7 [jstype = JS_STRING]; bool admin_correction = 8;
+}
+message result_change { result_snapshot previous = 1; result_snapshot current = 2; }
+// @read-only true
+message get_result_history_arguments { bytes post_id = 1; uint64 cursor = 2 [jstype = JS_STRING]; uint32 limit = 3; }
+message get_result_history_result { repeated result_change values = 1; uint64 next_cursor = 2 [jstype = JS_STRING]; uint64 now = 3 [jstype = JS_STRING]; }
+message result_admin_changed_event { bytes previous = 1 [(koinos.btype) = ADDRESS]; bytes current = 2 [(koinos.btype) = ADDRESS]; uint64 timestamp = 3 [jstype = JS_STRING]; }
+message result_corrected_event { bytes post_id = 1; result_change change = 2; }
 // @read-only true
 message get_claim_arguments { bytes post_id = 1; bytes viewer = 2 [(koinos.btype) = ADDRESS]; }
 message get_claim_result { claim_record value = 1; ballot answer = 2; uint64 now = 3 [jstype = JS_STRING]; }

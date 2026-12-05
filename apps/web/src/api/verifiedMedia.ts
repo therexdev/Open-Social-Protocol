@@ -1,5 +1,5 @@
 import { mediaCacheKey, rememberMediaBytes, restoredMediaBytes } from "./mediaCache";
-import { queueMediaLoad } from "./mediaLoading";
+import { queueMediaLoad, refreshMediaLoadPriorities } from "./mediaLoading";
 
 type Reader = { priority: () => number };
 type Pending = { controller: AbortController; readers: Set<Reader>; promise: Promise<Uint8Array> };
@@ -25,12 +25,13 @@ export function loadVerifiedMedia(location: string, hash: string, signal: AbortS
         if (controller.signal.aborted) throw cancelled(controller.signal);
         rememberMediaBytes(location, hash, bytes);
         return bytes;
-      }, () => Math.max(0, ...Array.from(readers, reader => reader.priority())));
+      }, () => readers.size ? Math.max(...Array.from(readers, reader => reader.priority())) : 0);
     })().finally(() => { if (pending.get(key) === current) pending.delete(key); });
     pending.set(key, work);
   }
   const current = work, reader = { priority };
   current.readers.add(reader);
+  refreshMediaLoadPriorities();
   return new Promise<Uint8Array>((resolve, reject) => {
     const release = () => {
       signal.removeEventListener("abort", abort);

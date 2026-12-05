@@ -55,6 +55,8 @@ $imageAlt = 'Open Social — Your people. Your world.';
 $public = false;
 $id = '';
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+$base = $config['base'] ?? '/';
+if (is_string($path) && $base !== '/' && str_starts_with($path, $base)) $path = '/' . substr($path, strlen($base));
 if (is_string($path)) $path = rawurldecode($path);
 if (is_string($path) && preg_match('~^/post/([A-Za-z0-9_-]{43}=?)/?$~D', $path, $match)) {
     $id = rtrim($match[1], '=') . '=';

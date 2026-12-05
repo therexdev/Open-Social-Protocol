@@ -25,7 +25,7 @@ function ImagePost({ post, report, refresh }: { post: PostView; report: (id: str
 }
 function ImageFeed({ scope, viewer }: { scope: "public" | "friends"; viewer?: string }) {
   const { indexer } = useServices(), muted = useSettings(state => state.muted);
-  const feed = usePagedPosts(cursor => loadImagePage(query => indexer.feed(query), { scope, viewer, cursor }), [indexer, scope, viewer], { indexer, deferNew: () => true });
+  const feed = usePagedPosts((cursor, progress) => loadImagePage(query => indexer.feed(query), { scope, viewer, cursor }, progress), [indexer, scope, viewer], { indexer, deferNew: () => true });
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const report = useCallback((id: string, found: boolean) => setChecked(previous => previous[id] === found ? previous : { ...previous, [id]: found }), []);
   const refresh = useCallback(() => { void feed.refresh(true); }, [feed.refresh]);
@@ -35,7 +35,7 @@ function ImageFeed({ scope, viewer }: { scope: "public" | "friends"; viewer?: st
     {scope === "friends" && !viewer && <Notice>Unlock your account to see your friends’ images. <Link to="/welcome">Unlock account</Link></Notice>}
     {feed.newCount > 0 && <Button onClick={() => { void feed.refresh(); window.scrollTo({ top: 0 }); }}>New posts available · Show latest</Button>}
     {feed.error && <Notice kind="error">{feed.error} <Button onClick={() => void (feed.hasMore ? feed.more() : feed.refresh())}>Retry</Button></Notice>}
-    <MasonryFeed enabled>{candidates.map((post, index) => <DeferredFeedItem key={version(post)} active eager={index < 4}>
+    <MasonryFeed enabled>{candidates.map((post, index) => <DeferredFeedItem key={version(post)} active eager={index < 6}>
       <ImagePost post={post} report={report} refresh={refresh}/>
     </DeferredFeedItem>)}</MasonryFeed>
     {feed.loading && <Spinner label="Finding images"/>}

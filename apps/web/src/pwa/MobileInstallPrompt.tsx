@@ -1,3 +1,4 @@
+import { appPath } from "../util/appPath";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Icon } from "../components/Icon";
@@ -30,7 +31,7 @@ export function MobileInstallPrompt({ blocked }: { blocked: boolean }) {
   const platform = installPlatform();
   if (!ready || !mobile || installed || dismissed || blocked || editing || /^\/(welcome|recover|compose|kai|chats|messages|videos)(\/|$)/.test(location.pathname)) return null;
   return <aside className="mobile-install-prompt" aria-label="Install OpenSocial" role="region">
-    <img className="mobile-install-icon" src="/icons/os-icon-192-1e8b1cd9058a.png" width={56} height={56} alt=""/>
+    <img className="mobile-install-icon" src={appPath("icons/os-icon-192-1e8b1cd9058a.png")} width={56} height={56} alt=""/>
     <div className="mobile-install-copy"><strong>Take OpenSocial with you</strong><p>{platform === "ios" ? "Add OpenSocial to your iPhone’s Home Screen for its own app window." : "Install OpenSocial on your phone. Open it from your Home Screen."}</p><InstallButton label={platform === "ios" ? "How to install" : "Install app"}/></div>
     <button type="button" className="icon-button mobile-install-close" aria-label="Close install suggestion" onClick={dismissInstallPrompt}><Icon name="close"/></button>
   </aside>;

@@ -1,3 +1,4 @@
+import { appPath } from "../util/appPath";
 import { useMemo } from "react";
 import { parseProfileUri } from "../api/profiles";
 import { useProfiles } from "../stores/profiles";
@@ -60,7 +61,7 @@ export function Icon({ name, size = 20, className = "" }: { name: IconName; size
   return <svg className={`icon ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 export function BrandMark() {
-  return <span className="brand-mark" aria-hidden="true"><img src="/icons/os-icon-192.png" width="32" height="32" alt=""/></span>;
+  return <span className="brand-mark" aria-hidden="true"><img src={appPath("icons/os-icon-192.png")} width="32" height="32" alt=""/></span>;
 }
 export function Avatar({ account, name, large = false, preview = true }: { account: string; name?: string; large?: boolean; preview?: boolean }) {
   const uri = useProfiles(state => state.profiles[account]?.profileUri);

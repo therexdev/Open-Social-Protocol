@@ -17,7 +17,7 @@ beforeEach(()=>{
   // Existing on-demand tests model a prefetched image just outside the viewport.
   vi.stubGlobal("IntersectionObserver",class {
     constructor(callback:(entries:{isIntersecting:boolean}[])=>void,private options:IntersectionObserverInit){visibility[options.rootMargin!]=callback;}
-    observe(){const margin=this.options.rootMargin!;queueMicrotask(()=>visibility[margin]!([{isIntersecting:margin==="300px"}]));}
+    observe(){const margin=this.options.rootMargin!;queueMicrotask(()=>visibility[margin]!([{isIntersecting:margin==="1000px"}]));}
     disconnect(){}
   });
 });
@@ -112,7 +112,7 @@ it("reuses the rendered image when scrolling away and back", async () => {
   const bytes = utf8("viewport reuse original"), fetchFn = vi.fn().mockResolvedValue(new Response(new Uint8Array(bytes)));
   vi.stubGlobal("fetch", fetchFn);
   let intersect!: (entries: { isIntersecting: boolean }[]) => void;
-  vi.stubGlobal("IntersectionObserver", class { constructor(callback: typeof intersect,options:IntersectionObserverInit) { if(options.rootMargin==="300px")intersect = callback; } observe() {} disconnect() {} });
+  vi.stubGlobal("IntersectionObserver", class { constructor(callback: typeof intersect,options:IntersectionObserverInit) { if(options.rootMargin==="1000px")intersect = callback; } observe() {} disconnect() {} });
   Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn().mockReturnValue("blob:viewport") });
   const revoke = vi.fn(); Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revoke });
   state.session = {}; container = document.createElement("div"); root = createRoot(container);
@@ -207,8 +207,8 @@ it.each([true,false])("upgrades visible feed photos without a click and keeps th
   expect(decode).toHaveBeenCalledTimes(1);expect(container.querySelector('img')?.src).toBe('blob:progressive-thumb');
   await act(async()=>finishDecode());
   expect(container.querySelector('img')?.src).toBe('blob:progressive-full');expect(container.querySelector('.ipfs-photo')?.getAttribute('data-photo-quality')).toBe('full');
-  await act(async()=>{visibility['0px']!([{isIntersecting:false}]);visibility['300px']!([{isIntersecting:false}]);});
-  await act(async()=>{visibility['0px']!([{isIntersecting:true}]);visibility['300px']!([{isIntersecting:true}]);});
+  await act(async()=>{visibility['0px']!([{isIntersecting:false}]);visibility['1000px']!([{isIntersecting:false}]);});
+  await act(async()=>{visibility['0px']!([{isIntersecting:true}]);visibility['1000px']!([{isIntersecting:true}]);});
   expect(fetchFn).toHaveBeenCalledTimes(2);expect(revoke).not.toHaveBeenCalled();
 });
 

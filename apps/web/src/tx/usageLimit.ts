@@ -12,8 +12,6 @@ export const insufficientCapacity = (message: string) => /insufficient (?:rc|man
 export function usageLimitKind(error: unknown): UsageLimitKind | undefined {
   if (!(error instanceof Error) || error.name === "TransactionOutcomeUnknownError") return;
   if (error instanceof InsufficientManaError) {
-    if (error.refusals.some(r => daily(r.error))) return "daily";
-    if (error.refusals.some(r => capacity(r.error))) return "service";
     if (error.refusals.some(r => burst(r.error) || r.error.category === "invalid_transaction" || r.error.category === "invalid_signature")) return;
     return "account";
   }
@@ -28,7 +26,7 @@ export function usageLimitKind(error: unknown): UsageLimitKind | undefined {
 export function usageLimitMessage(kind: UsageLimitKind): string {
   if (kind === "daily") return "Your free daily usage is used up or temporarily held by recent activity. Try again shortly, wait for the daily reset, or use a funded account for extra usage.";
   if (kind === "service") return "Free usage is temporarily unavailable. Try again later, or use a funded account for extra usage.";
-  return "Your account does not have enough recharged capacity for this action. Wait for it to recharge, or add KOIN to your current wallet.";
+  return "This action could not get enough available Mana. A KOIN balance can still have used or reserved Mana. Check your wallet’s available Mana or wait for it to recharge.";
 }
 export function presentUsageLimit(error: unknown, ctx: SubmitContext, background = false, canUseOwnAccount = true): void {
   const kind = usageLimitKind(error);

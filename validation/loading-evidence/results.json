@@ -1,0 +1,461 @@
+[
+  {
+    "label": "before",
+    "scenario": "claims",
+    "readyMs": 4858,
+    "calls": [
+      {
+        "at": 431,
+        "kind": "feed",
+        "offset": 0
+      },
+      {
+        "at": 472,
+        "kind": "rpc",
+        "methods": [
+          "chain.get_chain_id"
+        ],
+        "size": 1
+      },
+      {
+        "at": 478,
+        "kind": "media",
+        "hash": "sOmiZf-WS3nc86sl2D3yWGFOcdu8G-ZtRIGtzO4ZMNQ=",
+        "delay": 250
+      },
+      {
+        "at": 868,
+        "kind": "rpc",
+        "methods": [
+          "chain.get_head_info"
+        ],
+        "size": 1
+      },
+      {
+        "at": 1847,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 2247,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 2648,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 3047,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 3452,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 3848,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 4248,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      }
+    ],
+    "errors": []
+  },
+  {
+    "label": "before",
+    "scenario": "images",
+    "firstMs": 1413,
+    "loaded": 2,
+    "calls": [
+      {
+        "at": 435,
+        "kind": "feed",
+        "offset": 0
+      },
+      {
+        "at": 461,
+        "kind": "rpc",
+        "methods": [
+          "chain.get_chain_id"
+        ],
+        "size": 1
+      },
+      {
+        "at": 612,
+        "kind": "feed",
+        "offset": 1
+      },
+      {
+        "at": 768,
+        "kind": "feed",
+        "offset": 2
+      },
+      {
+        "at": 858,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 937,
+        "kind": "feed",
+        "offset": 3
+      },
+      {
+        "at": 1101,
+        "kind": "feed",
+        "offset": 4
+      },
+      {
+        "at": 1154,
+        "kind": "media",
+        "hash": "y47tdlPE3WO1RoG340rtsmOAuinMh3oc2eU728h14Ow=",
+        "delay": 250
+      },
+      {
+        "at": 1257,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 1280,
+        "kind": "feed",
+        "offset": 5
+      },
+      {
+        "at": 1417,
+        "kind": "media",
+        "hash": "ro7dilX6xrYrZiPpYIhhLMZ711leapCtKalpBFUuOUQ=",
+        "delay": 1500
+      },
+      {
+        "at": 1466,
+        "kind": "feed",
+        "offset": 6
+      },
+      {
+        "at": 1537,
+        "kind": "media",
+        "hash": "CUN7QpWeoDJ9SPX-dVLZ4r4SHOKqgkjo2_yyzi2Y93k=",
+        "delay": 250
+      },
+      {
+        "at": 1634,
+        "kind": "feed",
+        "offset": 7
+      },
+      {
+        "at": 1660,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 1797,
+        "kind": "media",
+        "hash": "_MbvUY-89BotOzhIh9tp8uuOmEikRQBmcYOCIjkXtpE=",
+        "delay": 1500
+      },
+      {
+        "at": 2060,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 2461,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 2862,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 3264,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 3665,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 4120,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      }
+    ],
+    "errors": []
+  },
+  {
+    "label": "after",
+    "scenario": "claims",
+    "readyMs": 2082,
+    "calls": [
+      {
+        "at": 368,
+        "kind": "feed",
+        "offset": 0
+      },
+      {
+        "at": 420,
+        "kind": "rpc",
+        "methods": [
+          "chain.get_chain_id"
+        ],
+        "size": 1
+      },
+      {
+        "at": 422,
+        "kind": "media",
+        "hash": "sOmiZf-WS3nc86sl2D3yWGFOcdu8G-ZtRIGtzO4ZMNQ=",
+        "delay": 250
+      },
+      {
+        "at": 820,
+        "kind": "rpc",
+        "methods": [
+          "chain.get_head_info",
+          "chain.read_contract",
+          "chain.read_contract"
+        ],
+        "size": 3
+      },
+      {
+        "at": 1220,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract",
+          "chain.read_contract",
+          "chain.read_contract"
+        ],
+        "size": 3
+      },
+      {
+        "at": 1621,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      }
+    ],
+    "errors": []
+  },
+  {
+    "label": "after",
+    "scenario": "images",
+    "firstMs": 1440,
+    "loaded": 4,
+    "calls": [
+      {
+        "at": 437,
+        "kind": "feed",
+        "offset": 0
+      },
+      {
+        "at": 460,
+        "kind": "rpc",
+        "methods": [
+          "chain.get_chain_id"
+        ],
+        "size": 1
+      },
+      {
+        "at": 592,
+        "kind": "feed",
+        "offset": 1
+      },
+      {
+        "at": 748,
+        "kind": "feed",
+        "offset": 2
+      },
+      {
+        "at": 860,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract",
+          "chain.read_contract"
+        ],
+        "size": 2
+      },
+      {
+        "at": 902,
+        "kind": "feed",
+        "offset": 3
+      },
+      {
+        "at": 1055,
+        "kind": "feed",
+        "offset": 4
+      },
+      {
+        "at": 1165,
+        "kind": "media",
+        "hash": "y47tdlPE3WO1RoG340rtsmOAuinMh3oc2eU728h14Ow=",
+        "delay": 250
+      },
+      {
+        "at": 1165,
+        "kind": "media",
+        "hash": "CUN7QpWeoDJ9SPX-dVLZ4r4SHOKqgkjo2_yyzi2Y93k=",
+        "delay": 250
+      },
+      {
+        "at": 1243,
+        "kind": "feed",
+        "offset": 5
+      },
+      {
+        "at": 1259,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 1396,
+        "kind": "feed",
+        "offset": 6
+      },
+      {
+        "at": 1433,
+        "kind": "media",
+        "hash": "ro7dilX6xrYrZiPpYIhhLMZ711leapCtKalpBFUuOUQ=",
+        "delay": 1500
+      },
+      {
+        "at": 1524,
+        "kind": "media",
+        "hash": "th9NMWCCn-iEpS_wFgJSDxTd9kMbvpmSvCp2onuU4_0=",
+        "delay": 250
+      },
+      {
+        "at": 1549,
+        "kind": "feed",
+        "offset": 7
+      },
+      {
+        "at": 1660,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract",
+          "chain.read_contract"
+        ],
+        "size": 2
+      },
+      {
+        "at": 1927,
+        "kind": "media",
+        "hash": "ZjT6-Oj7Yt5Kz2BozY5tmwvc50HT48gJ5HiOWDgwQGY=",
+        "delay": 250
+      },
+      {
+        "at": 2061,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 2463,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract",
+          "chain.read_contract"
+        ],
+        "size": 2
+      },
+      {
+        "at": 2864,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 2940,
+        "kind": "media",
+        "hash": "_MbvUY-89BotOzhIh9tp8uuOmEikRQBmcYOCIjkXtpE=",
+        "delay": 1500
+      },
+      {
+        "at": 3261,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      },
+      {
+        "at": 3663,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract"
+        ],
+        "size": 1
+      }
+    ],
+    "errors": []
+  }
+]

@@ -4,7 +4,7 @@ import type { FeedQuery, Page, PostView } from "../../api/indexer";
 export const isImageMedia = (media: { mime: string; locations: string[] }) => media.mime.startsWith("image/") && media.locations.length > 0;
 
 /** Use existing feed reads, filtering public metadata before opening private envelopes locally. */
-export async function loadImagePage(load: (query: FeedQuery) => Promise<Page<PostView>>, query: FeedQuery): Promise<Page<PostView>> {
+export async function loadImagePage(load: (query: FeedQuery) => Promise<Page<PostView>>, query: FeedQuery, progress?: (items: PostView[]) => void): Promise<Page<PostView>> {
   if (query.scope === "friends" && !query.viewer) return { items: [], nextCursor: null };
   const visited = new Set<string | undefined>(), items = new Map<string, PostView>();
   let cursor = query.cursor;
@@ -16,7 +16,8 @@ export async function loadImagePage(load: (query: FeedQuery) => Promise<Page<Pos
       if (post.audience === 0 ? post.media.some(isImageMedia) : !!query.viewer) items.set(post.postId, post);
     }
     const next = page.nextCursor && !visited.has(page.nextCursor) ? page.nextCursor : null;
-    if (items.size || !next || pageNumber === 4) return { items: [...items.values()], nextCursor: next };
+    if (items.size) progress?.([...items.values()]);
+    if (items.size >= 6 || !next || pageNumber === 4) return { items: [...items.values()], nextCursor: next };
     cursor = next;
   }
   return { items: [], nextCursor: null };

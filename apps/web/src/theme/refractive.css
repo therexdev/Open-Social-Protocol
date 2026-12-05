@@ -99,7 +99,7 @@
     background: var(--glass-panel); box-shadow: var(--glass-elevation);
   }
   :root[data-glass] .mobile-compose { bottom: calc(94px + env(safe-area-inset-bottom)); }
-  :root[data-glass] .app:not(.app-chat) { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+  :root[data-glass] .app:not(.app-chat):not(.app-claims) { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .glass-backdrop > span { transform: none; will-change: auto; }

@@ -1,3 +1,4 @@
+import { appRoute } from "../../util/appPath";
 /** Unread notification count: indexer cursor vs. the locally stored "seen" cursor (no secrets). */
 import { useEffect, useState } from "react";
 import { useServices } from "../../api/services";
@@ -55,7 +56,7 @@ export function useNotificationsBadge(pollMs?: number): number {
         if (!cancelled) {
           latest = page.items; recount(); // Activity may have cleared the cursor in flight.
           const fresh = page.items.filter(n => lastId !== undefined && isNewerCursor(n.id, lastId) && isNewerCursor(n.id, getSeenCursor(account)) && n.actor !== account && ["friend_request", "friend_accepted", "reaction", "reply", "appreciation"].includes(n.kind));
-          if (fresh.length && visible() && !window.location.pathname.startsWith("/notifications")) {
+          if (fresh.length && visible() && !appRoute(window.location.pathname).startsWith("/notifications")) {
             const friend = fresh.length === 1 && fresh[0]!.kind === "friend_request";
             useToasts.getState().push({ id: `activity:${account}`, kind: "info", title: friend ? "New friend request" : "New activity", message: friend ? "Someone sent you a friend request." : `${fresh.length} new ${fresh.length === 1 ? "notification" : "notifications"}.`, href: friend ? "/friends" : "/notifications" });
           }

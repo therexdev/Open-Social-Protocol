@@ -22,7 +22,7 @@ it("opens the limit dialog on a rejected action without broadcasting or changing
   const client = new ProtocolClient({ rpc: provider, deployment: fixtureDeployment() });
   useSettings.getState().update({ payment: "sponsor-only" });
   const op = await client.ops.relationships.follow({ follower: me.account, target: me.account });
-  await expect(submitAction({ client, signer: me.signer, payment: "self-only" }, [op], { label: "Following" })).rejects.toThrow("recharged capacity");
+  await expect(submitAction({ client, signer: me.signer, payment: "self-only" }, [op], { label: "Following" })).rejects.toThrow("available Mana");
   expect(provider.sent).toHaveLength(0); expect(useSettings.getState().payment).toBe("sponsor-only");
   expect(useUsagePrompt.getState().notice).toMatchObject({ kind: "account", payer: me.signer.getAddress(), chainId: client.chainId, canUseOwnAccount: true });
 });

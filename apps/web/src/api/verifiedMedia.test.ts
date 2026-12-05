@@ -3,6 +3,32 @@ import { contentHash, toBase64url, utf8 } from "@osp/sdk";
 import { loadVerifiedMedia } from "./verifiedMedia";
 const cid = "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqw4j4k2pm";
 
+it("keeps background original reads below new previews through the shared cache", async () => {
+  const bytes = ["original-one", "original-two", "visible-preview"].map(utf8);
+  const order: number[] = []; let finish!: () => void;
+  const signal = new AbortController().signal;
+  const load = (i: number, priority: number) => loadVerifiedMedia(cid, toBase64url(contentHash(bytes[i]!)), signal, async () => {
+    order.push(i); if (i === 0) await new Promise<void>(resolve => { finish = resolve; }); return bytes[i]!;
+  }, () => priority);
+  const first = load(0, -1); await vi.waitFor(() => expect(order).toEqual([0]));
+  const second = load(1, -1), preview = load(2, 3);
+  await preview; expect(order).toEqual([0, 2]); finish(); await Promise.all([first, second]);
+  expect(order).toEqual([0, 2, 1]);
+});
+
+it("promotes a queued original immediately when the viewer opens it", async () => {
+  const bytes = ["busy-original", "zoomed-original"].map(utf8), signal = new AbortController().signal;
+  let finish!: () => void;
+  const first = loadVerifiedMedia(cid, toBase64url(contentHash(bytes[0]!)), signal, () => new Promise<Uint8Array>(resolve => { finish = () => resolve(bytes[0]!); }), () => -1);
+  await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+  const load = vi.fn(async () => bytes[1]!);
+  const queued = loadVerifiedMedia(cid, toBase64url(contentHash(bytes[1]!)), signal, load, () => -1);
+  await new Promise(resolve => setTimeout(resolve, 10)); expect(load).not.toHaveBeenCalled();
+  const zoom = loadVerifiedMedia(cid, toBase64url(contentHash(bytes[1]!)), signal, load, () => 10);
+  expect(await zoom).toEqual(bytes[1]); expect(load).toHaveBeenCalledOnce();
+  finish(); await Promise.all([first, queued]);
+});
+
 it("uses one verified download for simultaneous readers and no download for a repeat read", async () => {
   const bytes = utf8("shared media read"), hash = toBase64url(contentHash(bytes));
   const load = vi.fn(async () => bytes), signal = new AbortController().signal;

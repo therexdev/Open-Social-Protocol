@@ -28,3 +28,10 @@ describe("startup download scheduling", () => {
     expect(register).not.toHaveBeenCalled();
   });
 });
+
+it("precaches the preview shell from its hosting folder", () => {
+  const base = "/dev/temp/DB568/";
+  const files = ["index.html", "manifest.webmanifest", "favicon.svg", "assets/main.js", "assets/app.css", "assets/games.js"].map(path => base + path);
+  const html = `<script src="${base}assets/main.js"></script><link href="${base}assets/app.css"><script src="/assets/main.js"></script>`;
+  expect(shellFiles(html, files, base)).toEqual(files.slice(0, 5));
+});

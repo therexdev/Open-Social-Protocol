@@ -146,7 +146,7 @@ message publish_arguments {
   // Immutable public source and its content hash at the time of sharing.
   bytes quote_post_id = 19;
   bytes quote_version = 20;
-  // A sourced outcome publication. The configured claims ledger verifies authority and dates.
+  // An owner-confirmed outcome publication. The configured claims ledger verifies authority and dates.
   forecast_result forecast_resolution = 21;
 }
 message publish_result {}
@@ -351,14 +351,15 @@ message forecast_definition {
   bytes parent_id = 3;
   bytes resolver = 4 [(koinos.btype) = ADDRESS];
   uint32 voting_days = 5;
+  uint32 rules_version = 6;
 }
-message forecast_result { bytes post_id = 1; uint32 outcome = 2; string evidence_ref = 3; }
+message forecast_result { bytes post_id = 1; uint32 outcome = 2; string evidence_ref = 3; bool admin_correction = 4; uint64 expected_revision = 5 [jstype = JS_STRING]; uint32 expected_outcome = 6; }
 // @read-only false
 message set_claims_contract_arguments { bytes address = 1 [(koinos.btype) = ADDRESS]; }
 message set_claims_contract_result {}
 // @read-only true
 message get_claims_contract_arguments {}
-message get_claims_contract_result { uint32 version = 1; bytes address = 2 [(koinos.btype) = ADDRESS]; }
+message get_claims_contract_result { uint32 version = 1; bytes address = 2 [(koinos.btype) = ADDRESS]; uint32 admin_version = 3; }
 message poll_record {
   poll_definition definition = 1;
   repeated uint32 counts = 2;

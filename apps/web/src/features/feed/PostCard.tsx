@@ -8,7 +8,7 @@ const loadPostKaiPanel = () => import("../kai/PostKaiPanel");
 const PostKaiPanel = lazy(loadPostKaiPanel);
 import { QuotePreview } from "./QuotePreview";
 import { PostEditLink } from "../post/PostEditLink";
-const InlineClaim = lazy(() => import("../games/Games").then(m => ({ default: m.InlineClaim })));
+import { InlineClaim } from "../games/InlineClaim";
 const CLAIM_MARKER = "osp:claim:v1";
 import { PollCard } from "../polls/PollCard";
 import { OsatEarned } from "../tipping/OsatEarned";
@@ -139,15 +139,16 @@ export interface PostCardProps {
   presentation?: "image";
 }
 
+const standaloneClaim = ({ post, expanded, reel, presentation }: PostCardProps) => !expanded && !reel && presentation !== "image" && post.state === LIFECYCLE.ACTIVE && post.audience === AUDIENCE.EVERYONE && !post.collectionId && !!post.poll?.definition.forecast;
 export function PostCard(props: PostCardProps) {
-  const content = usePostContent(props.post);
+  const content = usePostContent(props.post, undefined, !standaloneClaim(props));
   return <OpenedPostCard {...props} content={content}/>;
 }
 
 /** Reuse verified, locally opened content when a tag result has already read it. */
 export function OpenedPostCard({ post: original, onChanged, expanded = false, content, reel, presentation }: PostCardProps & { content: PostContent | undefined }) {
   const navigate = useNavigate(), article = useRef<HTMLElement>(null);
-  const post = useLivePostStats(original, article);
+  const post = useLivePostStats(original, article, !standaloneClaim({ post: original, expanded, reel, presentation }));
   const name = useProfileName(post.author);
   // A plaintext envelope is by definition an everyone post, whatever the indexer's audience field says.
   const audience = content?.status === "plain" ? AUDIENCE.EVERYONE : post.audience;
@@ -192,6 +193,15 @@ export function OpenedPostCard({ post: original, onChanged, expanded = false, co
       </article>
     );
   }
+
+  // Claims in a scrolling list are one game card, not a card nested inside
+  // another post. The post page retains social reactions and discussion.
+  const isClaim = post.poll && post.state === LIFECYCLE.ACTIVE && !reel && (readable && content.content.external_ref === CLAIM_MARKER || post.poll.definition.forecast);
+  if (isClaim && !expanded && presentation !== "image") return <div ref={article as React.RefObject<HTMLDivElement>} className="feed-claim">
+    {post.labels.length > 0 && <div className="labels" aria-label="Community labels">{post.labels.map((label, i) => <span key={i} className="chip chip-label" title={label.reason || undefined}>{label.label}</span>)}</div>}
+    <Suspense fallback={<p role="status">Opening claim…</p>}><InlineClaim postId={post.postId} post={post} feed/></Suspense>
+    {post.promoted && <p className="promotion-label"><Icon name="spark" size={14}/> Promoted · paid for by the author</p>}
+  </div>;
 
   return (
     <article ref={article} tabIndex={expanded ? undefined : 0} aria-keyshortcuts="Shift+F10" data-openable={!expanded && !showKai || undefined}

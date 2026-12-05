@@ -28,6 +28,8 @@ import {useChat} from "../features/chat/ChatProvider";
 import {useSettings} from "../stores/settings";
 import "./sidebar.css";
 import {GlassBackdrop} from '../theme/GlassBackdrop';
+import { ClaimsNavigation } from "../features/games/ClaimsNavigation";
+import "../features/games/immersive.css";
 
 function DeploymentBanner() {
   const { resolved } = useServices();
@@ -142,6 +144,16 @@ export function Layout({ children }: { children: ReactNode }) {
   };
   const lockControl = status === "unlocked" ? <Button variant="ghost" onClick={() => lock()}><Icon name="lock"/> Lock account</Button> : status === "locked" ? <Link className="btn btn-ghost" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}><Icon name="lock"/> Unlock account</Link> : <Link className="btn btn-primary" to="/welcome">Get started <Icon name="arrow" /></Link>;
   const fullWidth = location.pathname.startsWith("/games") || ["/chats", "/settings", "/welcome", "/compose", "/browser-plugin", "/kai", "/account", "/videos", "/images"].includes(location.pathname);
+  if (/^\/games\/claims(?:\/|$)/.test(location.pathname)) return <div className="app app-claims">
+    <GlassBackdrop/>
+    <a className="skip-link" href="#main">Skip to game</a>
+    <ClaimsNavigation/>
+    <main id="main" className="claims-main" tabIndex={-1}>
+      <FriendKeySync/>
+      <div key={location.pathname} className="route-content">{children}</div>
+    </main>
+    <Toasts/>
+  </div>;
   return <div className={`app ${sidebarCollapsed?"sidebar-collapsed":"sidebar-expanded"}${pageTitle ? " app-titled-page" : ""}${location.pathname === "/videos" ? " app-videos" : ""}${fullWidth ? " app-wide" : ""}${location.pathname === "/compose" ? " app-composing" : ""}${location.pathname === "/kai" ? " app-kai" : ""}${location.pathname==="/chats"?" app-chat":""}${location.pathname==="/chats"&&new URLSearchParams(location.search).has("group")?" chat-room-open":""}${chromeHidden ? " mobile-chrome-hidden" : ""}`}>
     <GlassBackdrop/>
     <a className="skip-link" href="#main">Skip to content</a>

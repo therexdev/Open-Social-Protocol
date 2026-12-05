@@ -7,16 +7,18 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { JSDOM } from "jsdom";
 
-const dist = fileURLToPath(new URL("../dist/", import.meta.url));
+const dist = process.argv[2] ? path.resolve(process.argv[2]) : fileURLToPath(new URL("../dist/", import.meta.url));
+const base = JSON.parse(readFileSync(path.join(dist, "manifest.webmanifest"), "utf8")).scope;
+const appPath = path => base + path.replace(/^\//, "");
 const html = readFileSync(path.join(dist, "index.html"), "utf8");
 assert.ok(html.includes("<!--osp-social-start-->") && html.includes("<!--osp-social-end-->"), "Crawler metadata replacement markers are missing");
 const previewHandler = readFileSync(path.join(dist, "post-preview.php"), "utf8");
 assert.ok(!previewHandler.includes("__OSP_PREVIEW_CONFIG__"), "Crawler handler still has an unresolved build placeholder");
 assert.match(readFileSync(path.join(dist, ".htaccess"), "utf8"), /RewriteRule \^post\/.*post-preview\.php/, "Post routing must serve initial HTML metadata");
-assert.ok(readFileSync(path.join(dist, ".htaccess"), "utf8").includes("RewriteRule ^(messages|chats)/legacy(/.*)?$ /chats [R=301,L,NE]"), "Retired chat pages need permanent redirects to Chats");
+assert.ok(readFileSync(path.join(dist, ".htaccess"), "utf8").includes(`RewriteRule ^(messages|chats)/legacy(/.*)?$ ${base}chats [R=301,L,NE]`), "Retired chat pages need permanent redirects to Chats");
 const socialCard = readFileSync(path.join(dist, "social-card.png"));
 assert.equal(socialCard.readUInt32BE(16), 1200); assert.equal(socialCard.readUInt32BE(20), 630);
-const dom = new JSDOM(html, { url: "https://opensocial.test/people?q=Rex", pretendToBeVisual: true });
+const dom = new JSDOM(html, { url: `https://opensocial.test${base}people?q=Rex`, pretendToBeVisual: true });
 const person = { account: "1EiR6tc8jtVK6boR5w1chjq17XEXXHiNk4", profileUri: "data:application/x-osp-profile;base64,CAESA1JleA==" };
 const errors = [];
 const requests = [];
@@ -29,8 +31,8 @@ const fetch = async input => {
   const url = new URL(String(input), dom.window.location.href);
   // Vite may split its runtime into a modulepreload asset. Serve the actual
   // built bytes here just as the static host does, without treating it as an API.
-  if (url.origin === dom.window.location.origin && /^\/assets\/[\w.-]+\.js$/.test(url.pathname))
-    return new Response(readFileSync(path.join(dist, url.pathname.slice(1))), { headers: { "content-type": "text/javascript" } });
+  if (url.origin === dom.window.location.origin && /^assets\/[\w.-]+\.js$/.test(url.pathname.slice(base.length)))
+    return new Response(readFileSync(path.join(dist, url.pathname.slice(base.length))), { headers: { "content-type": "text/javascript" } });
   requests.push(url);
   if (url.pathname === "/api/accounts/config") return new Response(JSON.stringify({
     enabled: true, googleClientId: "smoke-test-client", xEnabled: true,
@@ -67,7 +69,7 @@ try {
   vm.runInContext(appearance.textContent, context);
   assert.equal(doc.documentElement.dataset.appearance, "black", "Dark mode must restore before React loads");
   assert.equal(doc.querySelector('meta[name="theme-color"]')?.content, "#111315");
-  const entry = moduleAt(path.join(dist, doc.querySelector('script[type="module"]').getAttribute("src").replace(/^\//, "")));
+  const entry = moduleAt(path.join(dist, doc.querySelector('script[type="module"]').getAttribute("src").slice(base.length)));
   await entry.link((specifier, parent) => moduleAt(path.resolve(path.dirname(parent.identifier), specifier)));
   await entry.evaluate();
   for (let i = 0; i < 35 && !requests.some(url => url.pathname === "/v1/people"); i++) await settle();
@@ -79,15 +81,15 @@ try {
   pending.splice(0).forEach(resolve => resolve());
   for (let i = 0; i < 20 && !doc.querySelector(".person-result"); i++) await settle();
   assert.equal(doc.querySelector(".person-result strong")?.textContent, "Rex", "Shipped app could not decode the person's display name");
-  assert.equal(doc.querySelector(".person-result a.person-copy")?.getAttribute("href"), `/u/${person.account}`, "Name does not link to the selected account");
-  assert.equal(doc.querySelector('.sidebar a[href="/account"]')?.textContent, "Members");
+  assert.equal(doc.querySelector(".person-result a.person-copy")?.getAttribute("href"), appPath(`u/${person.account}`), "Name does not link to the selected account");
+  assert.equal(doc.querySelector(`.sidebar a[href="${base}account"]`)?.textContent, "Members");
   doc.querySelector('button[aria-label="Collapse sidebar"]').click(); await settle();
   assert.ok(doc.querySelector('.app.sidebar-collapsed'), "Desktop navigation must collapse");
   assert.equal(JSON.parse(dom.window.localStorage.getItem("osp.web.settings")).sidebarCollapsed, true);
   doc.querySelector('button[aria-label="Expand sidebar"]').click(); await settle();
   assert.ok(doc.querySelector('.app.sidebar-expanded'), "Desktop navigation must expand again");
   // Inspect the effective sponsor through the real Settings UI, not a replacement resolver.
-  doc.querySelector('.sidebar a[href="/settings"]').click();
+  doc.querySelector(`.sidebar a[href="${base}settings"]`).click();
   for (let i = 0; i < 20 && !doc.body.textContent.includes("Network and endpoints"); i++) await settle();
   const appearanceCategory = [...doc.querySelectorAll('.settings-nav button')].find(button => button.textContent.includes("Appearance"));
   assert.ok(appearanceCategory, "Settings must expose the theme picker");
@@ -121,7 +123,7 @@ try {
   }
   // Exercise the actual built sign-in screen, including the destination of its
   // configuration request. A missing build variable previously hid every provider.
-  dom.window.history.pushState({}, "", "/account-access");
+  dom.window.history.pushState({}, "", appPath("account-access"));
   dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate"));
   for (let i = 0; i < 35 && !doc.querySelector('[aria-label="Sign-in options"]'); i++) await settle();
   const accounts = requests.find(url => url.pathname === "/api/accounts/config");

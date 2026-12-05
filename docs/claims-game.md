@@ -1,58 +1,97 @@
-# Claims — Open Social 0.13.0
+# Predictions — Open Social 0.14.0
 
-Games is available in the desktop sidebar and the mobile More menu. Its first tile opens Claims: a swipe deck, a claim composer, My claims, My calls (including right/wrong/pending/invalid filters), and Head-to-head records. Public visitors can read a claim before creating or unlocking an account. Each claim is a public post with its own existing server-rendered social link preview and X share link.
+Games → Claims is the prediction game. Create a claim using only **Prediction** and **Confirmation date**. Source of truth, source/data, argument and voting-period inputs have been removed from the new claim form. A response to another claim remains an independent prediction and does not cast a vote on the original.
 
-Right means Agree, left means Disagree, and Make a Claim creates an independent, optionally linked prediction with its own dates, source and outcome. A counterclaim never automatically casts a vote on the original. Both competing claims can be false. Head-to-head details distinguish a call on the same claim from a comparison of independent linked claims, and retain the source links for each comparison.
+## New prediction rules (v2)
 
-## On-chain records
+- Voting closes at the earlier of creation + 30 days and confirmation − 7 days.
+- Voting must remain open for at least 24 hours. The earliest confirmation date is therefore 8 days after creation. The date picker includes a small submission margin.
+- The claim owner confirms **I was right** or **I was wrong**, once, from the confirmation date up to (but not including) confirmation + 14 days.
+- At the 14-day deadline an unresolved prediction reads as **Unconfirmed**, without a scheduled job or transaction. It counts as neither a win nor a loss.
+- A result submitted in time remains pending in scores until its block is irreversible. Reaching the expiry date during that wait does not turn it into Unconfirmed.
+- Existing v1 claims preserve their committed dates, votes, resolver and outcomes. Their former automatic Invalid expiry remains unchanged.
 
-The new auxiliary `claims` contract stores immutable post and snapshot commitments, author/resolver, parent reference, three deadlines, account ballots, every answer change, counts and outcomes. Text, source wording and evidence remain content-addressed in the existing R2 namespace. Reading a snapshot verifies its hash and checks its dates and parent against ledger state. A missing body does not erase a record.
+Deadlines use elapsed 24-hour days, not calendar-day boundaries. Contracts enforce the 24-hour minimum, 30-day maximum, seven-day gap and 14-day confirmation window. The automatic cutoff has up to five minutes of clock/queue tolerance inside those hard limits. Result truth is the owner's public attestation; the protocol does not independently verify the prediction. The stored confirmation is generated automatically; no source or evidence URL is requested.
 
-The existing Publications contract receives one new dependency in unused storage space 100. Creating a forecast through `publish` registers it in Claims in the same transaction and records the author's Agree stance. `answer_poll` updates the native ballot and Claims together. A sourced result is an ordinary public outcome post with a callback to Claims. Claims accepts these callbacks only from the pinned Publications contract; the existing identity owner/device authorization runs in Publications. A callback failure rolls the whole publication or ballot back.
+## Storage and server compatibility
 
-These are the existing sponsored `publish` and `answer_poll` entry points, so the sponsor does not need a new externally callable game method. The frontend always uses sponsor-only submission, including when account settings allow self-pay. Unknown submissions retain the original transaction and block a duplicate until its status is checked.
+The existing Claims contract stores immutable commitments, deadlines, ballots, history and results. Text and generated confirmation bodies use existing content-addressed R2 storage. Claims records append protobuf field 21 (`rules_version`); existing field numbers and storage spaces are unchanged. Outcome 4 means Unconfirmed.
 
-Regular polls retain their original 30-day limit. Forecasts allow 7, 30 or 90 days; their cutoff must match that period within five minutes for clock/queue tolerance. Confirmation must be at least seven days after the cutoff. The initial resolver is the claim author and is displayed prominently. True, False or Invalid can be recorded once, at or after confirmation and before expiry. Unresolved claims become Invalid after 30 further days. Resolution is trusted to the named resolver; the contract verifies identity, timing and immutability, not the truth of an external website. No prizes, token transfers or trading are included.
+Publications continues to use `publish` for claims/results and `answer_poll` for votes. Owner/device authorization, atomic callback rollback and sponsor-only frontend submission are preserved. Regular polls retain the five-minute to 30-day range. The new frontend reads game results directly from Claims, including when the indexer is still using an older schema.
 
-Results count in personal records only after their actual last-irreversible-block confirmation. History distinguishes Confirming from Confirmed. There is no elapsed-block approximation. The optional indexer is used for ordinary feed/post delivery, never to decide a game result or a vote count.
+No sponsor/indexer database migration, new API, scheduler, R2 change or service restart is required for these rules. The sponsor still validates the same actor and entry points and retains the exact signed operation bytes even when it does not recognize the additional protobuf field. Existing service availability and sponsor capacity remain prerequisites.
 
-## Deployment
+## Manual blockchain upgrade
 
-The `deploy-claims` workflow runs on the `codex/prediction-game` release branch, builds both contracts, runs release-WASM unit and nested integration checks plus existing Publications tests, then deploys using the existing mainnet deployer and contract-seed secrets in GitHub's `mainnet` environment. It uploads the new Claims contract and upgrades Publications in place, preserving identity, relationships, token, music and resource configuration. It never initializes existing contracts or transfers funds.
+This release has **not** been deployed. The included workflow source is manual-only and defaults to simulation; it has not been pushed to GitHub, so it does not change the currently installed workflow. The local commands below do not require GitHub secrets. Upgrade the two existing accounts in place:
 
-The script keeps exact signed checkpoints under `deployment-progress/claims/`. Preserve the original checkout/checkpoint if confirmation is interrupted. Verified addresses and irreversible upload receipts are saved under `deployments/claims/mainnet.json` and the existing Publications entry is updated in `deployments/mainnet.json`.
+| Contract | Mainnet address |
+| --- | --- |
+| Claims | `1HhrY3YhexZFJuPWiWrTpBnfwjin4tzR3X` |
+| Publications | `1CcbVwFrj4X7zTgKdNLYRgi8Vt7BtcrJJa` |
 
-For an operator-run deployment, use Node 24 with the original deployer WIF and seed already supplied securely in the terminal environment:
+Use the operator ZIP locally or on your server with Node.js 24. It includes source and tested release WASM/ABI files. Do not upload the operator ZIP to public web hosting. Keep the original mainnet deployer WIF and **original mainnet contract seed** on your machine. A new seed derives different contract addresses and cannot upgrade the existing contracts. You do not need to re-add secrets to GitHub.
+
+From the extracted operator directory:
 
 ```bash
+sha256sum -c SHA256SUMS
 npm ci --no-audit --no-fund
 node scripts/build.mjs packages/proto packages/sdk
-node packages/contracts/scripts/build.mjs release claims
-node packages/contracts/scripts/build.mjs release publications
 node --import tsx scripts/test-claims-contract.ts
 node --import tsx scripts/test-claims-integration.ts
-node --import tsx scripts/deploy-claims.ts --network mainnet --action simulate
-node --import tsx scripts/deploy-claims.ts --network mainnet --action deploy
-node --import tsx scripts/deploy-claims.ts --network mainnet --action verify
-VITE_OSP_NETWORK=mainnet node scripts/build.mjs apps/web
 ```
 
-Deploy `apps/web/dist`, including hidden routing files and the existing PHP preview handler. The dedicated test frontend can be hosted separately while reading the same on-chain records; account vaults are scoped to the browser origin, as elsewhere in Open Social.
-
-## Testing
-
-1. Open Games → Claims and make a measurable claim with a public source. A 7-day voting period requires confirmation at least 14 days after publication; the 30/90-day periods require 37/97 days.
-2. From a second account, Agree or Disagree, change the answer, and check the recorded history and original account's head-to-head view.
-3. Use Make a Claim on the first card. Verify the new prediction has its own source/date/votes and that creating it did not answer the original.
-4. Share its post link. Public readers should see the question and preview before joining. A hidden/deleted post stops ordinary voting but the on-chain game record and previous calls remain available.
-5. Early resolution is intentionally rejected on mainnet. Release-WASM tests advance chain time to exercise successful resolution, both-wrong comparisons, expiry, authorization failures and boundary conditions without weakening the production deadlines.
-
-Validation commands:
+Enter the existing credentials privately in Bash (input is hidden):
 
 ```bash
-npx vitest run packages/sdk/src/games.test.ts
+read -rsp 'Original mainnet deployer WIF: ' KOINOS_MAINNET_DEPLOYER_WIF
+printf '\n'
+read -rsp 'Original mainnet contract seed: ' OSP_MAINNET_CONTRACT_SEED
+printf '\n'
+export KOINOS_MAINNET_DEPLOYER_WIF OSP_MAINNET_CONTRACT_SEED
+```
+
+Then run each command after the previous one succeeds:
+
+```bash
+node --import tsx scripts/upgrade-claims-v2.ts --network mainnet --action accounts
+node --import tsx scripts/upgrade-claims-v2.ts --network mainnet --action simulate
+node --import tsx scripts/upgrade-claims-v2.ts --network mainnet --action deploy
+node --import tsx scripts/upgrade-claims-v2.ts --network mainnet --action verify
+unset KOINOS_MAINNET_DEPLOYER_WIF OSP_MAINNET_CONTRACT_SEED
+```
+
+`accounts` prints public addresses and checks that the original seed matches both existing contracts. `simulate` signs simulations with broadcast disabled; it cannot resume/broadcast deployment checkpoints. **`deploy` is the command that submits mainnet contract upgrades.** It measures Mana before each upload, preserves existing configuration, guards against an incompatible newer Publications ABI, waits for irreversible inclusion and records receipts. `verify` is read-only and checks the release hashes, upload receipts, irreversibility and Claims v2 status. A funded deployer needs enough available Mana for both uploads.
+
+Do not run the generic initial deployment script, initialize either contract, create new accounts, reset settings, or change dependencies for this upgrade. If deployment is interrupted, preserve the whole operator directory, especially `deployment-progress/claims-v2/mainnet.json`, and rerun the same `deploy` command with the same release. It reconciles the exact saved transaction. Stop on an address mismatch, incompatible ABI or changed bytecode message. Keep the updated deployment manifests with your records.
+
+Both uploads change shared mainnet contracts for every frontend. Old frontends can still read and vote on existing claims but cannot create v1 claims after the upgrade. Publish the new frontend for game testers after both uploads verify. The DB568 frontend prevents new claims while it sees Claims v1.
+
+## DB568 frontend upload
+
+The separate frontend ZIP is built specifically for:
+
+`https://opensocial.online/dev/temp/DB568/`
+
+Extract its **contents** directly into that hosting folder. `index.html`, `assets/`, `.htaccess`, `sw.js`, `manifest.webmanifest`, `post-preview.php` and the other packaged files must be at the same level. Enable hidden-file upload so `.htaccess` is included. There must not be an extra enclosing `dist` or ZIP-name folder.
+
+The old root-based asset URLs caused the blank screen when hosted in a subfolder. This build uses the DB568 asset base, router base, share links, Apache/LiteSpeed rewrite rules, PHP preview path, and service-worker/cache scope. It preserves the main site's service worker/cache. If you use a CDN, purge only `/dev/temp/DB568/*` after replacement and hard-refresh the test page. Never place the operator bundle or credentials in the public folder.
+
+This is a **mainnet frontend test URL**, not Harbinger or a sandbox ledger. It shares accounts, posts and claims with the main site because it uses the same network and origin. Opening the page and reading records makes no transaction; posting or voting uses the live mainnet contracts.
+
+## Verification
+
+The release was tested locally with real compiled Claims/Publications WASM and mocked chain services. No mainnet transaction was sent during preparation.
+
+```bash
+npm test -w packages/sdk -- src/games.test.ts src/polls.test.ts
 npm test -w apps/web -- src/features/games
+npm test -w apps/sponsor -- src/claimsCompatibility.test.ts
+npm test -w apps/indexer -- src/polls.test.ts
 node packages/contracts/scripts/test.mjs publications
 node --import tsx scripts/test-claims-contract.ts
 node --import tsx scripts/test-claims-integration.ts
 ```
+
+The frontend production build also runs TypeScript checking and the browser entry smoke test. Local desktop and phone tests check subfolder navigation, direct route refresh, assets and service-worker isolation with all external requests intercepted. Live multi-user posting and the mainnet upgrade remain operator-run steps.

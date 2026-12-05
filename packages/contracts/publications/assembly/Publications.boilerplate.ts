@@ -245,6 +245,7 @@ export class Publications {
     const res = new publications.get_claims_contract_result();
     // res.version = ;
     // res.address = ;
+    // res.admin_version = ;
 
     return res;
   }

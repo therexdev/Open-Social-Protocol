@@ -1,3 +1,4 @@
+import { appPath } from "../../util/appPath";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useServices } from "../../api/services";
@@ -45,6 +46,6 @@ export function ProfileUrl({ account, handle, resolvedHandle, editing = false }:
       navigate(path + location.search + location.hash, { replace: true, state: verifiedAt === undefined ? undefined : profileRedirectState(protocol, account, currentHandle, verifiedAt) });
   }, [editing, protocol, account, currentHandle, resolvedHandle, verifiedAt, path, location.pathname, location.search, location.hash, navigate]);
   return currentHandle ? <div className="profile-public-url">
-    <p className="profile-handle"><ProfileCopyText text={`${window.location.origin}${path}`} label={`Copy profile link for @${currentHandle}`} copiedMessage="Profile link copied">@{currentHandle}</ProfileCopyText></p>
+    <p className="profile-handle"><ProfileCopyText text={`${window.location.origin}${appPath(path)}`} label={`Copy profile link for @${currentHandle}`} copiedMessage="Profile link copied">@{currentHandle}</ProfileCopyText></p>
   </div> : null;
 }

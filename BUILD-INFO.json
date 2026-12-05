@@ -1,0 +1,8 @@
+{
+  "version": "0.15.0",
+  "sourceCommit": "51cd05c97c82038d1bcb177cd189856fa069ab52",
+  "network": "mainnet",
+  "basePath": "/dev/temp/DB568/",
+  "preparedOn": "2026-12-05",
+  "deployed": false
+}

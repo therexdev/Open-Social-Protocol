@@ -38,3 +38,21 @@ it("polls a pending transaction until it appears without the initial one-second 
   await vi.advanceTimersByTimeAsync(1000);
   expect(await pending).toEqual({ blockId: "canonical", blockNumber: 41 });
 });
+it("keeps polling through a transient read failure without resubmitting", async () => {
+  vi.useFakeTimers();
+  const provider = fixture();
+  vi.mocked(provider.getTransactionsById).mockRejectedValueOnce(new Error("RPC is cooling down"));
+  const pending = waitForInclusion(provider, "tx", 3000);
+  await vi.advanceTimersByTimeAsync(1000);
+  await expect(pending).resolves.toEqual({ blockId: "canonical", blockNumber: 41 });
+  expect(provider.sent).toHaveLength(0);
+});
+it("bounds repeated read failures by the confirmation timeout", async () => {
+  vi.useFakeTimers();
+  const provider = fixture();
+  vi.mocked(provider.getTransactionsById).mockRejectedValue(new Error("RPC unavailable"));
+  const pending = expect(waitForInclusion(provider, "tx", 2100)).rejects.toThrow("2100 ms: RPC unavailable");
+  await vi.advanceTimersByTimeAsync(2100); await pending;
+  expect(provider.getTransactionsById).toHaveBeenCalledTimes(3);
+  expect(provider.sent).toHaveLength(0);
+});

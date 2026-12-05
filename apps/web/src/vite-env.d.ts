@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
+  readonly VITE_OSP_BASE_PATH?: string;
   readonly VITE_OSP_NETWORK?: string;
   readonly VITE_OSP_RPC_URLS?: string;
   readonly VITE_OSP_INDEXER_URL?: string;

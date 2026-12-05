@@ -110,6 +110,21 @@ export namespace claims {
         writer.uint32(160);
         writer.uint64(message.resolved_block);
       }
+
+      if (message.rules_version != 0) {
+        writer.uint32(168);
+        writer.uint32(message.rules_version);
+      }
+
+      if (message.result_revision != 0) {
+        writer.uint32(176);
+        writer.uint64(message.result_revision);
+      }
+
+      if (message.admin_corrected != false) {
+        writer.uint32(184);
+        writer.bool(message.admin_corrected);
+      }
     }
 
     static decode(reader: Reader, length: i32): claim_record {
@@ -199,6 +214,18 @@ export namespace claims {
             message.resolved_block = reader.uint64();
             break;
 
+          case 21:
+            message.rules_version = reader.uint32();
+            break;
+
+          case 22:
+            message.result_revision = reader.uint64();
+            break;
+
+          case 23:
+            message.admin_corrected = reader.bool();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -228,6 +255,9 @@ export namespace claims {
     resolution_post: Uint8Array | null;
     created_block: u64;
     resolved_block: u64;
+    rules_version: u32;
+    result_revision: u64;
+    admin_corrected: bool;
 
     constructor(
       post_id: Uint8Array | null = null,
@@ -249,7 +279,10 @@ export namespace claims {
       voting_days: u32 = 0,
       resolution_post: Uint8Array | null = null,
       created_block: u64 = 0,
-      resolved_block: u64 = 0
+      resolved_block: u64 = 0,
+      rules_version: u32 = 0,
+      result_revision: u64 = 0,
+      admin_corrected: bool = false
     ) {
       this.post_id = post_id;
       this.author = author;
@@ -271,6 +304,9 @@ export namespace claims {
       this.resolution_post = resolution_post;
       this.created_block = created_block;
       this.resolved_block = resolved_block;
+      this.rules_version = rules_version;
+      this.result_revision = result_revision;
+      this.admin_corrected = admin_corrected;
     }
   }
 
@@ -678,6 +714,17 @@ export namespace claims {
         writer.uint32(18);
         writer.bytes(unique_name_publications);
       }
+
+      if (message.admin_version != 0) {
+        writer.uint32(24);
+        writer.uint32(message.admin_version);
+      }
+
+      const unique_name_result_admin = message.result_admin;
+      if (unique_name_result_admin !== null) {
+        writer.uint32(34);
+        writer.bytes(unique_name_result_admin);
+      }
     }
 
     static decode(reader: Reader, length: i32): get_status_result {
@@ -695,6 +742,14 @@ export namespace claims {
             message.publications = reader.bytes();
             break;
 
+          case 3:
+            message.admin_version = reader.uint32();
+            break;
+
+          case 4:
+            message.result_admin = reader.bytes();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -706,11 +761,79 @@ export namespace claims {
 
     version: u32;
     publications: Uint8Array | null;
+    admin_version: u32;
+    result_admin: Uint8Array | null;
 
-    constructor(version: u32 = 0, publications: Uint8Array | null = null) {
+    constructor(
+      version: u32 = 0,
+      publications: Uint8Array | null = null,
+      admin_version: u32 = 0,
+      result_admin: Uint8Array | null = null
+    ) {
       this.version = version;
       this.publications = publications;
+      this.admin_version = admin_version;
+      this.result_admin = result_admin;
     }
+  }
+
+  export class set_result_admin_arguments {
+    static encode(message: set_result_admin_arguments, writer: Writer): void {
+      const unique_name_address = message.address;
+      if (unique_name_address !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_address);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): set_result_admin_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new set_result_admin_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.address = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    address: Uint8Array | null;
+
+    constructor(address: Uint8Array | null = null) {
+      this.address = address;
+    }
+  }
+
+  @unmanaged
+  export class set_result_admin_result {
+    static encode(message: set_result_admin_result, writer: Writer): void {}
+
+    static decode(reader: Reader, length: i32): set_result_admin_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new set_result_admin_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    constructor() {}
   }
 
   export class register_claim_arguments {
@@ -770,6 +893,11 @@ export namespace claims {
         writer.uint32(80);
         writer.uint32(message.voting_days);
       }
+
+      if (message.rules_version != 0) {
+        writer.uint32(88);
+        writer.uint32(message.rules_version);
+      }
     }
 
     static decode(reader: Reader, length: i32): register_claim_arguments {
@@ -819,6 +947,10 @@ export namespace claims {
             message.voting_days = reader.uint32();
             break;
 
+          case 11:
+            message.rules_version = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -838,6 +970,7 @@ export namespace claims {
     parent_id: Uint8Array | null;
     resolver: Uint8Array | null;
     voting_days: u32;
+    rules_version: u32;
 
     constructor(
       post_id: Uint8Array | null = null,
@@ -849,7 +982,8 @@ export namespace claims {
       expires_at: u64 = 0,
       parent_id: Uint8Array | null = null,
       resolver: Uint8Array | null = null,
-      voting_days: u32 = 0
+      voting_days: u32 = 0,
+      rules_version: u32 = 0
     ) {
       this.post_id = post_id;
       this.author = author;
@@ -861,6 +995,7 @@ export namespace claims {
       this.parent_id = parent_id;
       this.resolver = resolver;
       this.voting_days = voting_days;
+      this.rules_version = rules_version;
     }
   }
 
@@ -1083,6 +1218,563 @@ export namespace claims {
     }
 
     constructor() {}
+  }
+
+  export class correct_result_arguments {
+    static encode(message: correct_result_arguments, writer: Writer): void {
+      const unique_name_post_id = message.post_id;
+      if (unique_name_post_id !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_post_id);
+      }
+
+      const unique_name_actor = message.actor;
+      if (unique_name_actor !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_actor);
+      }
+
+      if (message.outcome != 0) {
+        writer.uint32(24);
+        writer.uint32(message.outcome);
+      }
+
+      const unique_name_evidence_ref = message.evidence_ref;
+      if (unique_name_evidence_ref !== null) {
+        writer.uint32(34);
+        writer.string(unique_name_evidence_ref);
+      }
+
+      const unique_name_resolution_post = message.resolution_post;
+      if (unique_name_resolution_post !== null) {
+        writer.uint32(42);
+        writer.bytes(unique_name_resolution_post);
+      }
+
+      if (message.expected_revision != 0) {
+        writer.uint32(48);
+        writer.uint64(message.expected_revision);
+      }
+
+      if (message.expected_outcome != 0) {
+        writer.uint32(56);
+        writer.uint32(message.expected_outcome);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): correct_result_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new correct_result_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.post_id = reader.bytes();
+            break;
+
+          case 2:
+            message.actor = reader.bytes();
+            break;
+
+          case 3:
+            message.outcome = reader.uint32();
+            break;
+
+          case 4:
+            message.evidence_ref = reader.string();
+            break;
+
+          case 5:
+            message.resolution_post = reader.bytes();
+            break;
+
+          case 6:
+            message.expected_revision = reader.uint64();
+            break;
+
+          case 7:
+            message.expected_outcome = reader.uint32();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    post_id: Uint8Array | null;
+    actor: Uint8Array | null;
+    outcome: u32;
+    evidence_ref: string | null;
+    resolution_post: Uint8Array | null;
+    expected_revision: u64;
+    expected_outcome: u32;
+
+    constructor(
+      post_id: Uint8Array | null = null,
+      actor: Uint8Array | null = null,
+      outcome: u32 = 0,
+      evidence_ref: string | null = null,
+      resolution_post: Uint8Array | null = null,
+      expected_revision: u64 = 0,
+      expected_outcome: u32 = 0
+    ) {
+      this.post_id = post_id;
+      this.actor = actor;
+      this.outcome = outcome;
+      this.evidence_ref = evidence_ref;
+      this.resolution_post = resolution_post;
+      this.expected_revision = expected_revision;
+      this.expected_outcome = expected_outcome;
+    }
+  }
+
+  @unmanaged
+  export class correct_result_result {
+    static encode(message: correct_result_result, writer: Writer): void {}
+
+    static decode(reader: Reader, length: i32): correct_result_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new correct_result_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    constructor() {}
+  }
+
+  export class result_snapshot {
+    static encode(message: result_snapshot, writer: Writer): void {
+      if (message.outcome != 0) {
+        writer.uint32(8);
+        writer.uint32(message.outcome);
+      }
+
+      const unique_name_actor = message.actor;
+      if (unique_name_actor !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_actor);
+      }
+
+      const unique_name_evidence_ref = message.evidence_ref;
+      if (unique_name_evidence_ref !== null) {
+        writer.uint32(26);
+        writer.string(unique_name_evidence_ref);
+      }
+
+      if (message.resolved_at != 0) {
+        writer.uint32(32);
+        writer.uint64(message.resolved_at);
+      }
+
+      if (message.block != 0) {
+        writer.uint32(40);
+        writer.uint64(message.block);
+      }
+
+      const unique_name_resolution_post = message.resolution_post;
+      if (unique_name_resolution_post !== null) {
+        writer.uint32(50);
+        writer.bytes(unique_name_resolution_post);
+      }
+
+      if (message.revision != 0) {
+        writer.uint32(56);
+        writer.uint64(message.revision);
+      }
+
+      if (message.admin_correction != false) {
+        writer.uint32(64);
+        writer.bool(message.admin_correction);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): result_snapshot {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new result_snapshot();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.outcome = reader.uint32();
+            break;
+
+          case 2:
+            message.actor = reader.bytes();
+            break;
+
+          case 3:
+            message.evidence_ref = reader.string();
+            break;
+
+          case 4:
+            message.resolved_at = reader.uint64();
+            break;
+
+          case 5:
+            message.block = reader.uint64();
+            break;
+
+          case 6:
+            message.resolution_post = reader.bytes();
+            break;
+
+          case 7:
+            message.revision = reader.uint64();
+            break;
+
+          case 8:
+            message.admin_correction = reader.bool();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    outcome: u32;
+    actor: Uint8Array | null;
+    evidence_ref: string | null;
+    resolved_at: u64;
+    block: u64;
+    resolution_post: Uint8Array | null;
+    revision: u64;
+    admin_correction: bool;
+
+    constructor(
+      outcome: u32 = 0,
+      actor: Uint8Array | null = null,
+      evidence_ref: string | null = null,
+      resolved_at: u64 = 0,
+      block: u64 = 0,
+      resolution_post: Uint8Array | null = null,
+      revision: u64 = 0,
+      admin_correction: bool = false
+    ) {
+      this.outcome = outcome;
+      this.actor = actor;
+      this.evidence_ref = evidence_ref;
+      this.resolved_at = resolved_at;
+      this.block = block;
+      this.resolution_post = resolution_post;
+      this.revision = revision;
+      this.admin_correction = admin_correction;
+    }
+  }
+
+  export class result_change {
+    static encode(message: result_change, writer: Writer): void {
+      const unique_name_previous = message.previous;
+      if (unique_name_previous !== null) {
+        writer.uint32(10);
+        writer.fork();
+        result_snapshot.encode(unique_name_previous, writer);
+        writer.ldelim();
+      }
+
+      const unique_name_current = message.current;
+      if (unique_name_current !== null) {
+        writer.uint32(18);
+        writer.fork();
+        result_snapshot.encode(unique_name_current, writer);
+        writer.ldelim();
+      }
+    }
+
+    static decode(reader: Reader, length: i32): result_change {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new result_change();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.previous = result_snapshot.decode(reader, reader.uint32());
+            break;
+
+          case 2:
+            message.current = result_snapshot.decode(reader, reader.uint32());
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    previous: result_snapshot | null;
+    current: result_snapshot | null;
+
+    constructor(
+      previous: result_snapshot | null = null,
+      current: result_snapshot | null = null
+    ) {
+      this.previous = previous;
+      this.current = current;
+    }
+  }
+
+  export class get_result_history_arguments {
+    static encode(message: get_result_history_arguments, writer: Writer): void {
+      const unique_name_post_id = message.post_id;
+      if (unique_name_post_id !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_post_id);
+      }
+
+      if (message.cursor != 0) {
+        writer.uint32(16);
+        writer.uint64(message.cursor);
+      }
+
+      if (message.limit != 0) {
+        writer.uint32(24);
+        writer.uint32(message.limit);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): get_result_history_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_result_history_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.post_id = reader.bytes();
+            break;
+
+          case 2:
+            message.cursor = reader.uint64();
+            break;
+
+          case 3:
+            message.limit = reader.uint32();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    post_id: Uint8Array | null;
+    cursor: u64;
+    limit: u32;
+
+    constructor(
+      post_id: Uint8Array | null = null,
+      cursor: u64 = 0,
+      limit: u32 = 0
+    ) {
+      this.post_id = post_id;
+      this.cursor = cursor;
+      this.limit = limit;
+    }
+  }
+
+  export class get_result_history_result {
+    static encode(message: get_result_history_result, writer: Writer): void {
+      const unique_name_values = message.values;
+      for (let i = 0; i < unique_name_values.length; ++i) {
+        writer.uint32(10);
+        writer.fork();
+        result_change.encode(unique_name_values[i], writer);
+        writer.ldelim();
+      }
+
+      if (message.next_cursor != 0) {
+        writer.uint32(16);
+        writer.uint64(message.next_cursor);
+      }
+
+      if (message.now != 0) {
+        writer.uint32(24);
+        writer.uint64(message.now);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): get_result_history_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_result_history_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.values.push(result_change.decode(reader, reader.uint32()));
+            break;
+
+          case 2:
+            message.next_cursor = reader.uint64();
+            break;
+
+          case 3:
+            message.now = reader.uint64();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    values: Array<result_change>;
+    next_cursor: u64;
+    now: u64;
+
+    constructor(
+      values: Array<result_change> = [],
+      next_cursor: u64 = 0,
+      now: u64 = 0
+    ) {
+      this.values = values;
+      this.next_cursor = next_cursor;
+      this.now = now;
+    }
+  }
+
+  export class result_admin_changed_event {
+    static encode(message: result_admin_changed_event, writer: Writer): void {
+      const unique_name_previous = message.previous;
+      if (unique_name_previous !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_previous);
+      }
+
+      const unique_name_current = message.current;
+      if (unique_name_current !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_current);
+      }
+
+      if (message.timestamp != 0) {
+        writer.uint32(24);
+        writer.uint64(message.timestamp);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): result_admin_changed_event {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new result_admin_changed_event();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.previous = reader.bytes();
+            break;
+
+          case 2:
+            message.current = reader.bytes();
+            break;
+
+          case 3:
+            message.timestamp = reader.uint64();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    previous: Uint8Array | null;
+    current: Uint8Array | null;
+    timestamp: u64;
+
+    constructor(
+      previous: Uint8Array | null = null,
+      current: Uint8Array | null = null,
+      timestamp: u64 = 0
+    ) {
+      this.previous = previous;
+      this.current = current;
+      this.timestamp = timestamp;
+    }
+  }
+
+  export class result_corrected_event {
+    static encode(message: result_corrected_event, writer: Writer): void {
+      const unique_name_post_id = message.post_id;
+      if (unique_name_post_id !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_post_id);
+      }
+
+      const unique_name_change = message.change;
+      if (unique_name_change !== null) {
+        writer.uint32(18);
+        writer.fork();
+        result_change.encode(unique_name_change, writer);
+        writer.ldelim();
+      }
+    }
+
+    static decode(reader: Reader, length: i32): result_corrected_event {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new result_corrected_event();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.post_id = reader.bytes();
+            break;
+
+          case 2:
+            message.change = result_change.decode(reader, reader.uint32());
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    post_id: Uint8Array | null;
+    change: result_change | null;
+
+    constructor(
+      post_id: Uint8Array | null = null,
+      change: result_change | null = null
+    ) {
+      this.post_id = post_id;
+      this.change = change;
+    }
   }
 
   export class get_claim_arguments {

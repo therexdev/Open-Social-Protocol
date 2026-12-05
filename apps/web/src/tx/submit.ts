@@ -30,6 +30,8 @@ export interface SubmitOptions {
   beforeSubmit?: () => Promise<void>;
   /** The surrounding UI owns progress; keep routine confirmation out of its way. */
   quietProgress?: boolean;
+  /** The game keeps an inline pending notice and reconciles the saved transaction. */
+  inlinePending?: boolean;
   /** The owning queue retries definite unsent pauses without flashing a failure. */
   deferUnsentRetry?: boolean;
   /** Inline feedback for the action's control, including quiet submissions. */
@@ -218,7 +220,7 @@ export async function submitAction(ctx: SubmitContext, operations: OperationJson
       const message = "The action was submitted, but confirmation is still pending. Refresh its status before retrying; it may already have succeeded.";
       const transactionId = (error as { transaction?: TransactionJson }).transaction?.id;
       progress("pending", message, transactionId);
-      report({ kind: "info", title: `${options.label}: confirmation pending`, message: "Confirmation is taking longer. Do not submit this action again while its status is pending.", sticky: true,
+      if (!options.inlinePending) report({ kind: "info", title: `${options.label}: confirmation pending`, message: "Confirmation is taking longer. Do not submit this action again while its status is pending.", sticky: true,
         transactionId, details: transactionId ? [`Transaction ${transactionId}`] : undefined });
       throw new ActionError(message, error);
     }

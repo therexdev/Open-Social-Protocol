@@ -208,7 +208,7 @@ export function sendReactionAppreciation(ctx: SubmitContext, operations: Operati
       const planned = [...operations];
       try {
         onProgress?.("sending");
-        const result = await submitAction({ ...ctx, payment: "sponsor-only" }, planned, {
+        const result = await submitAction(ctx, planned, {
           label: "Saving your reaction and appreciation", success: "Reaction saved and OSAT appreciation sent", waitForReceipt: true, quietProgress: true, deferUnsentRetry: true,
           beforeSubmit: async () => {
             if (await store.load()) throw new SubmissionDeferredError("Waiting for the previous wallet payment.");
@@ -243,7 +243,7 @@ export function sendReactionAppreciation(ctx: SubmitContext, operations: Operati
             const confirmed = await confirmedWalletPayment(ctx, saved, store);
             if (confirmed) {
               assertNotReverted(saved.transaction, confirmed.receipt);
-              return { transaction: saved.transaction, receipt: confirmed.receipt, events: decodeReceiptEvents(confirmed.receipt, ctx.client.deployment), rcUsed: confirmed.receipt.rc_used ?? "0", sponsored: true, sponsor: saved.transaction.header?.payer, refusals: [], block: confirmed.block };
+              return { transaction: saved.transaction, receipt: confirmed.receipt, events: decodeReceiptEvents(confirmed.receipt, ctx.client.deployment), rcUsed: confirmed.receipt.rc_used ?? "0", sponsored: saved.transaction.header?.payer !== ctx.signer.getAddress(), sponsor: saved.transaction.header?.payer, refusals: [], block: confirmed.block };
             }
             await nextTipCheck();
           }

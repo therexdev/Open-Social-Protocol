@@ -6,7 +6,7 @@ import type { PostVersionView, PostView } from "../../api/indexer";
 import { useServices } from "../../api/services";
 import { useSession } from "../session";
 
-export function usePostContent(post: PostView, revision?: PostVersionView): PostContent | undefined {
+export function usePostContent(post: PostView, revision?: PostVersionView, enabled = true): PostContent | undefined {
   const { resolved, indexer, protocol } = useServices();
   const session = useSession();
 
@@ -16,12 +16,13 @@ export function usePostContent(post: PostView, revision?: PostVersionView): Post
   // Scope rendered plaintext to the exact session, network, and version. A lock or
   // route change drops the previous render immediately, before effects run.
   const scope = useMemo(() => ({}), [
-    session, protocol, indexer, chainId, post.postId, post.author, post.versionNumber, post.contentHash, post.state,
+    enabled, session, protocol, indexer, chainId, post.postId, post.author, post.versionNumber, post.contentHash, post.state,
     post.quotePostId, post.quoteVersion, post.audience, post.audienceId, post.epoch, post.collectionId, post.envelope,
     revision?.versionNumber, revision?.contentHash, revision?.txId, revision?.blockHeight,
   ]);
   const [opened, setOpened] = useState<{ scope: object; content: PostContent }>();
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     let timer: number | undefined;
     const me = session ? { account: session.identity.account, seed: session.identity.seed, encryption: session.identity.encryption } : undefined;
@@ -52,5 +53,5 @@ export function usePostContent(post: PostView, revision?: PostVersionView): Post
       window.clearTimeout(timer);
     };
   }, [scope, verify]);
-  return opened?.scope === scope ? opened.content : undefined;
+  return enabled && opened?.scope === scope ? opened.content : undefined;
 }

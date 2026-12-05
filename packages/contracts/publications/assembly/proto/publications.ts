@@ -2894,6 +2894,11 @@ export namespace publications {
         writer.uint32(40);
         writer.uint32(message.voting_days);
       }
+
+      if (message.rules_version != 0) {
+        writer.uint32(48);
+        writer.uint32(message.rules_version);
+      }
     }
 
     static decode(reader: Reader, length: i32): forecast_definition {
@@ -2923,6 +2928,10 @@ export namespace publications {
             message.voting_days = reader.uint32();
             break;
 
+          case 6:
+            message.rules_version = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -2937,19 +2946,22 @@ export namespace publications {
     parent_id: Uint8Array | null;
     resolver: Uint8Array | null;
     voting_days: u32;
+    rules_version: u32;
 
     constructor(
       confirms_at: u64 = 0,
       expires_at: u64 = 0,
       parent_id: Uint8Array | null = null,
       resolver: Uint8Array | null = null,
-      voting_days: u32 = 0
+      voting_days: u32 = 0,
+      rules_version: u32 = 0
     ) {
       this.confirms_at = confirms_at;
       this.expires_at = expires_at;
       this.parent_id = parent_id;
       this.resolver = resolver;
       this.voting_days = voting_days;
+      this.rules_version = rules_version;
     }
   }
 
@@ -2970,6 +2982,21 @@ export namespace publications {
       if (unique_name_evidence_ref !== null) {
         writer.uint32(26);
         writer.string(unique_name_evidence_ref);
+      }
+
+      if (message.admin_correction != false) {
+        writer.uint32(32);
+        writer.bool(message.admin_correction);
+      }
+
+      if (message.expected_revision != 0) {
+        writer.uint32(40);
+        writer.uint64(message.expected_revision);
+      }
+
+      if (message.expected_outcome != 0) {
+        writer.uint32(48);
+        writer.uint32(message.expected_outcome);
       }
     }
 
@@ -2992,6 +3019,18 @@ export namespace publications {
             message.evidence_ref = reader.string();
             break;
 
+          case 4:
+            message.admin_correction = reader.bool();
+            break;
+
+          case 5:
+            message.expected_revision = reader.uint64();
+            break;
+
+          case 6:
+            message.expected_outcome = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -3004,15 +3043,24 @@ export namespace publications {
     post_id: Uint8Array | null;
     outcome: u32;
     evidence_ref: string | null;
+    admin_correction: bool;
+    expected_revision: u64;
+    expected_outcome: u32;
 
     constructor(
       post_id: Uint8Array | null = null,
       outcome: u32 = 0,
-      evidence_ref: string | null = null
+      evidence_ref: string | null = null,
+      admin_correction: bool = false,
+      expected_revision: u64 = 0,
+      expected_outcome: u32 = 0
     ) {
       this.post_id = post_id;
       this.outcome = outcome;
       this.evidence_ref = evidence_ref;
+      this.admin_correction = admin_correction;
+      this.expected_revision = expected_revision;
+      this.expected_outcome = expected_outcome;
     }
   }
 
@@ -3116,6 +3164,11 @@ export namespace publications {
         writer.uint32(18);
         writer.bytes(unique_name_address);
       }
+
+      if (message.admin_version != 0) {
+        writer.uint32(24);
+        writer.uint32(message.admin_version);
+      }
     }
 
     static decode(reader: Reader, length: i32): get_claims_contract_result {
@@ -3133,6 +3186,10 @@ export namespace publications {
             message.address = reader.bytes();
             break;
 
+          case 3:
+            message.admin_version = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -3144,10 +3201,16 @@ export namespace publications {
 
     version: u32;
     address: Uint8Array | null;
+    admin_version: u32;
 
-    constructor(version: u32 = 0, address: Uint8Array | null = null) {
+    constructor(
+      version: u32 = 0,
+      address: Uint8Array | null = null,
+      admin_version: u32 = 0
+    ) {
       this.version = version;
       this.address = address;
+      this.admin_version = admin_version;
     }
   }
 

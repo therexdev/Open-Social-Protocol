@@ -33,7 +33,7 @@ export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo",
   const sourceKey = JSON.stringify(source);
   useEffect(() => {
     if (!host.current || typeof IntersectionObserver === "undefined") { setVisible(true); setInViewport(true); return; }
-    const observer = new IntersectionObserver(entries => setVisible(entries.some(e => e.isIntersecting)), { rootMargin: "300px" });
+    const observer = new IntersectionObserver(entries => setVisible(entries.some(e => e.isIntersecting)), { rootMargin: "1000px" });
     const viewportObserver = new IntersectionObserver(entries => setInViewport(entries.some(e => e.isIntersecting)), { rootMargin: "0px" });
     observer.observe(host.current); viewportObserver.observe(host.current);
     return () => { observer.disconnect(); viewportObserver.disconnect(); };
@@ -98,7 +98,7 @@ export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo",
     if (!hasThumbnail || decorative || !inViewport || loaded?.id !== id || !loaded.url ||
       encryption && loaded.session !== session || full?.id === id && full.url && (!encryption || full.session === session)) return;
     const controller = new AbortController();
-    void read({ location,hash,mime,size,encryption }, controller.signal, () => 4).then(async url => {
+    void read({ location,hash,mime,size,encryption }, controller.signal, () => -1).then(async url => {
       try {
         // Decode before replacing the preview so large photos cannot flash blank.
         const image = new Image(); image.src = url;

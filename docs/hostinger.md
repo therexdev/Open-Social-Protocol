@@ -37,3 +37,25 @@ metadata before JavaScript runs. PHP 8.1+ is required for that handler; see
 [link-preview setup and verification](social-link-previews.md). All other routes
 continue to use `index.html` directly. A static-only Node/CDN deployment must
 provide an equivalent server/edge route for crawler previews.
+
+## Testing inside a folder
+
+Build for the exact destination folder instead of moving the root-hosted build:
+
+```bash
+VITE_OSP_NETWORK=mainnet \
+VITE_OSP_BASE_PATH=/dev/temp/DB568/ \
+VITE_OSP_PUBLIC_SITE_URL=https://opensocial.online/dev/temp/DB568 \
+npm run build -w apps/web
+```
+
+Upload the contents of `apps/web/dist/`, including the hidden `.htaccess`, directly
+inside `public_html/dev/temp/DB568/`. Do not add another `dist` directory. Visit
+`https://opensocial.online/dev/temp/DB568/games` for the games page. The build
+prefixes assets, navigation, refresh fallbacks, public links and install metadata.
+Its service worker and caches use the preview folder. Root-hosted builds still
+use `/` by default.
+
+This is a frontend preview on mainnet, using the existing mainnet accounts and
+contracts. A folder on the same hostname shares the browser account vault with
+the main app. It is not an isolated testnet or separate account store.

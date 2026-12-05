@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { schedulePwaRegistration } from "./schedule";
+import { appBase, appPath } from "../util/appPath";
 interface InstallPrompt extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
@@ -32,7 +33,7 @@ export function startPwa() {
     if (requestedUpdate) window.location.reload();
   });
   schedulePwaRegistration(() => {
-    void navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(registration => {
+    void navigator.serviceWorker.register(appPath("sw.js"), { scope: appBase, updateViaCache: "none" }).then(registration => {
       usePwa.setState({ registration, updateAvailable: Boolean(registration.waiting && navigator.serviceWorker.controller) });
       registration.addEventListener("updatefound", () => {
         const worker = registration.installing;

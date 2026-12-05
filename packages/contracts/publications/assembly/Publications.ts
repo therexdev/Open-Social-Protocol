@@ -146,7 +146,7 @@ export class Publications {
     System.require(old == null || Arrays.equal(old!.address!, address), "claims dependency is immutable");
     this.claimsConfig.put(new publications.get_claims_contract_result(1, address)); return new publications.set_claims_contract_result();
   }
-  get_claims_contract(args: publications.get_claims_contract_arguments): publications.get_claims_contract_result { const c = this.claimsConfig.get(); return c == null ? new publications.get_claims_contract_result() : c!; }
+  get_claims_contract(args: publications.get_claims_contract_arguments): publications.get_claims_contract_result { const c = this.claimsConfig.get(); if (c != null) c!.admin_version = 1; return c == null ? new publications.get_claims_contract_result() : c!; }
   claimsCall(entry: u32, bytes: Uint8Array): void {
     const c = this.claimsConfig.get(); System.require(c != null && c!.version == 1, "claims game is not enabled");
     const result = System.call(c!.address!, entry, bytes); System.require(result.code == 0, "claims ledger rejected the operation");
@@ -161,7 +161,16 @@ export class Publications {
       for (let j = 0; j < i; j++) System.require(p.options[i].trim().toLowerCase() != p.options[j].trim().toLowerCase(), "duplicate poll option");
     }
     const now = Util.now();
-    System.require(p.closes_at >= now + 300000 && p.closes_at <= now + (p.forecast == null ? 2592000000 : <u64>7776300000), p.forecast == null ? "poll must close in 5 minutes to 30 days" : "invalid claim deadline");
+    if (p.forecast == null) System.require(p.closes_at >= now + 300000 && p.closes_at <= now + 2592000000, "poll must close in 5 minutes to 30 days");
+    else {
+      const f = p.forecast!, day: u64 = 86400000;
+      System.require(f.rules_version == 2 && f.voting_days == 0, "use the updated prediction rules");
+      System.require(f.confirms_at >= now + 8 * day && f.confirms_at <= now + 3660 * day, "confirmation needs 24 hours voting plus seven days");
+      const latest = f.confirms_at - 7 * day, cap = now + 30 * day;
+      const expected = latest < cap ? latest : cap;
+      System.require(p.closes_at >= now + day && p.closes_at <= latest && p.closes_at <= cap && p.closes_at >= expected - 300000 && p.closes_at <= expected + 300000, "invalid automatic voting deadline");
+      System.require(f.expires_at == f.confirms_at + 14 * day, "confirmation window must be fourteen days");
+    }
     if (p.forecast != null) System.require(hosted && p.options.length == 2 && p.options[0] == "0" && p.options[1] == "1", "claims require hosted Agree/Disagree wording");
   }
 
@@ -650,7 +659,7 @@ export class Publications {
       const poll = new publications.poll_record(args.poll, counts);
       if (args.poll!.forecast != null) {
         const f = args.poll!.forecast!;
-        this.claimsCall(0xb4b82a05, Protobuf.encode(new claims.register_claim_arguments(postId, author, contentHash, args.poll!.question, args.poll!.closes_at, f.confirms_at, f.expires_at, f.parent_id, f.resolver, f.voting_days), claims.register_claim_arguments.encode));
+        this.claimsCall(0xb4b82a05, Protobuf.encode(new claims.register_claim_arguments(postId, author, contentHash, args.poll!.question, args.poll!.closes_at, f.confirms_at, f.expires_at, f.parent_id, f.resolver, f.voting_days, f.rules_version), claims.register_claim_arguments.encode));
         poll.counts[0] = 1; poll.participants = 1;
         this.pollBallots.put(Util.concat([postId, author]), new publications.poll_ballot(0));
       }
@@ -660,7 +669,8 @@ export class Publications {
     if (args.forecast_resolution != null) {
       System.require(isFirstVersion && args.audience == publications.audience_kind.everyone && requestedReplyTo == null && args.poll == null, "claim results require a new public post");
       const r = args.forecast_resolution!;
-      this.claimsCall(0xd8260d11, Protobuf.encode(new claims.record_result_arguments(r.post_id, author, r.outcome, r.evidence_ref, postId), claims.record_result_arguments.encode));
+      if (r.admin_correction) this.claimsCall(0x2a59bdce, Protobuf.encode(new claims.correct_result_arguments(r.post_id, author, r.outcome, r.evidence_ref, postId, r.expected_revision, r.expected_outcome), claims.correct_result_arguments.encode));
+      else this.claimsCall(0xd8260d11, Protobuf.encode(new claims.record_result_arguments(r.post_id, author, r.outcome, r.evidence_ref, postId), claims.record_result_arguments.encode));
     }
     return new publications.publish_result();
   }

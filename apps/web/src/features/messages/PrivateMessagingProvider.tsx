@@ -1,3 +1,4 @@
+import { appRoute } from "../../util/appPath";
 import {
   createContext,
   useContext,
@@ -95,7 +96,7 @@ export function PrivateMessagingProvider({
     // Hidden is not locked. Pausing an open background browser deadlocks the
     // two-party handshake. The service still checks the vault before signing.
     const timer = window.setInterval(() => {
-      const route = window.location.protocol === "chrome-extension:" ? window.location.hash.slice(1).split("?")[0] : window.location.pathname;
+      const route = window.location.protocol === "chrome-extension:" ? window.location.hash.slice(1).split("?")[0] : appRoute(window.location.pathname);
       const readingMessages = document.visibilityState !== "hidden" && route === "/chats";
       if (Date.now() - lastPoll >= (workPending || readingMessages ? 2000 : 8000)) sync();
     }, 2000);
