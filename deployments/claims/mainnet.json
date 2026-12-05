@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "network": "mainnet",
+  "chainId": "EiBZK_GGVP0H_fXVAM3j6EAuz3-B-l3ejxRSewi7qIBfSA==",
+  "claims": "1HhrY3YhexZFJuPWiWrTpBnfwjin4tzR3X",
+  "publications": "1CcbVwFrj4X7zTgKdNLYRgi8Vt7BtcrJJa",
+  "deployedAt": "2026-12-05T02:35:25.295Z",
+  "uploads": {
+    "claims": {
+      "address": "1HhrY3YhexZFJuPWiWrTpBnfwjin4tzR3X",
+      "txId": "0x12207db7e8ae96297904d719111640af03cffaa307e8babe89ff767ef9c0270f38b3",
+      "block": "41644380",
+      "wasmSha256": "ffa14738c05e8a4c46c93896b4234def39a339454da3f083d967f716563470fc",
+      "abiSha256": "1a00f529eb21d82154fffd5cc2e1736dfd6819560db208f85ed315cc260508ca",
+      "rcUsed": "4597967114"
+    },
+    "publications": {
+      "address": "1CcbVwFrj4X7zTgKdNLYRgi8Vt7BtcrJJa",
+      "txId": "0x122029ccafc86122e5ce347efba607319602313231f304335b2a608ed4f3c01de455",
+      "block": "41644444",
+      "wasmSha256": "e0d4a2c835eea641aa968f194fe39bc7d1fd6ed706d93b2e26bea952a84a9422",
+      "abiSha256": "e26f64d25820d281c3765a1881562413d7f6004c8db7886a07bf2a696b5fafb4",
+      "rcUsed": "2830691606"
+    }
+  }
+}
