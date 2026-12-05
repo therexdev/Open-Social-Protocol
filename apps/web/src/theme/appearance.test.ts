@@ -6,25 +6,81 @@ import {APPEARANCE_PALETTES,appearanceColor} from './palettes';
 import {appearanceBootstrap} from '../../appearance-build';
 
 afterEach(()=>{applyAppearance('green');localStorage.clear();});
-it('keeps existing installs green, persists a choice and applies changes from another tab',()=>{
- const storage=memoryStringStorage(),store=createSettingsStore({storage});expect(store.getState().appearanceColor).toBe('green');
+
+it('keeps existing color choices and cross-tab sync while applying Liquid Glass to defaults and resets',()=>{
+ const storage=memoryStringStorage(),store=createSettingsStore({storage});
+ expect(store.getState().appearanceColor).toBe('green');
  const stop=startAppearance(store),stopSync=startSettingsSync(store);
- try{store.getState().update({appearanceColor:'black'});expect(document.documentElement.dataset.appearance).toBe('black');expect(document.documentElement.style.colorScheme).toBe('dark');expect(createSettingsStore({storage}).getState().appearanceColor).toBe('black');
- storage.setItem(SETTINGS_KEY,JSON.stringify({appearanceColor:'rose'}));window.dispatchEvent(new StorageEvent('storage',{key:SETTINGS_KEY}));expect(store.getState().appearanceColor).toBe('rose');expect(document.documentElement.style.colorScheme).toBe('light');expect(document.documentElement.style.getPropertyValue('--bg')).not.toBe('#111315');
- store.getState().reset();expect(document.documentElement.dataset.appearance).toBe('green');expect(document.documentElement.style.getPropertyValue('--palette-ink')).toBe('');
+ try{
+  expect(document.documentElement.dataset.glass).toBe('liquid');
+  store.getState().update({appearanceColor:'black'});
+  expect(document.documentElement.style.colorScheme).toBe('dark');
+  expect(createSettingsStore({storage}).getState().appearanceColor).toBe('black');
+  storage.setItem(SETTINGS_KEY,JSON.stringify({appearanceColor:'rose'}));
+  window.dispatchEvent(new StorageEvent('storage',{key:SETTINGS_KEY}));
+  expect(store.getState().appearanceColor).toBe('rose');
+  expect(document.documentElement.dataset.glass).toBe('liquid');
+  expect(document.documentElement.style.colorScheme).toBe('light');
+  store.getState().reset();
+  expect(document.documentElement.dataset.appearance).toBe('green');
+  expect(document.documentElement.dataset.glass).toBe('liquid');
+  expect(document.documentElement.style.getPropertyValue('--glass-panel-mid')).not.toBe('');
  }finally{stop();stopSync();}
 });
-it('restores dark mode before React and ignores invalid or broken saved preferences',()=>{
- document.head.innerHTML='<meta name="theme-color" content="#eef4f4"><meta name="color-scheme" content="light">';
- localStorage.setItem(SETTINGS_KEY,JSON.stringify({appearanceColor:'black'}));new Function(appearanceBootstrap())();expect(document.documentElement.dataset.appearance).toBe('black');expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#111315');
- applyAppearance('green');localStorage.setItem(SETTINGS_KEY,'{broken');new Function(appearanceBootstrap())();expect(document.documentElement.dataset.appearance).toBe('green');expect(appearanceColor('<script>')).toBe('green');
+
+it('restores all eleven color/material combinations before paint and persists their original IDs',()=>{
+ const storage=memoryStringStorage(),store=createSettingsStore({storage}),stop=startAppearance(store);
+ try{
+  expect(APPEARANCE_PALETTES.map(p=>p.id)).toEqual(['green','blue','indigo','purple','rose','coral','amber','olive','slate','white','black']);
+  for(const p of APPEARANCE_PALETTES){
+   store.getState().update({appearanceColor:p.id});
+   expect(createSettingsStore({storage}).getState().appearanceColor).toBe(p.id);
+   localStorage.setItem(SETTINGS_KEY,storage.getItem(SETTINGS_KEY)!);
+   applyAppearance('green');new Function(appearanceBootstrap())();
+   expect(document.documentElement.dataset.appearance).toBe(p.id);
+   expect(document.documentElement.dataset.glass).toBe('liquid');
+   expect(document.documentElement.style.colorScheme).toBe(p.id==='black'?'dark':'light');
+   expect(document.documentElement.style.getPropertyValue('--glass-far-end')).not.toBe('');
+  }
+ }finally{stop();}
 });
+
+it('maps retired glass choices to green without losing network preferences and tolerates broken storage',()=>{
+ for(const id of ['prism-glass','liquid-glass']){
+  const storage=memoryStringStorage();
+  storage.setItem(SETTINGS_KEY,JSON.stringify({appearanceColor:id,network:'mainnet',autoLockMinutes:7}));
+  const store=createSettingsStore({storage});
+  expect(store.getState().appearanceColor).toBe('green');
+  expect(store.getState().network).toBe('mainnet');
+  expect(store.getState().autoLockMinutes).toBe(7);
+  localStorage.setItem(SETTINGS_KEY,storage.getItem(SETTINGS_KEY)!);
+  new Function(appearanceBootstrap())();
+  expect(document.documentElement.dataset.appearance).toBe('green');
+  expect(document.documentElement.dataset.glass).toBe('liquid');
+ }
+ localStorage.setItem(SETTINGS_KEY,'{broken');new Function(appearanceBootstrap())();
+ expect(document.documentElement.dataset.appearance).toBe('green');
+ expect(appearanceColor('<script>')).toBe('green');
+});
+
 const luminance=(hex:string)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i]!,0);
 const contrast=(a:string,b:string)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
-it('keeps every added palette readable on its surfaces and primary buttons',()=>{
- expect(APPEARANCE_PALETTES).toHaveLength(11);
- for(const p of APPEARANCE_PALETTES.filter(p=>p.id!=='green')){const v=p.variables;
-  for(const surface of ['--surface','--surface-2','--accent-soft']){expect(contrast(v['--text']!,v[surface]!),`${p.id} text on ${surface}`).toBeGreaterThanOrEqual(4.5);expect(contrast(v['--muted']!,v[surface]!),`${p.id} secondary text on ${surface}`).toBeGreaterThanOrEqual(4.5);}
-  for(const fill of ['--accent','--palette-accent-start','--palette-accent-end'])expect(contrast(v['--accent-text']!,v[fill]!),`${p.id} button`).toBeGreaterThanOrEqual(4.5);
+const composite=(front:string,back:string,alpha=front.length===9?parseInt(front.slice(7,9),16)/255:1)=>'#'+[1,3,5].map(i=>Math.round(parseInt(front.slice(i,i+2),16)*alpha+parseInt(back.slice(i,i+2),16)*(1-alpha)).toString(16).padStart(2,'0')).join('');
+
+it('keeps text readable through tinted glass, including neutral White and smoked Black',()=>{
+ for(const p of APPEARANCE_PALETTES){
+  const v=p.variables,back=composite(v['--glass-wave-shade']!,v['--glass-far-end']!,.24);
+  for(const surface of ['--surface','--surface-2','--accent-soft','--glass-panel-start','--glass-panel-mid','--glass-panel-end','--glass-control']){
+   const fill=composite(v[surface]!,back);
+   for(const ink of ['--text','--muted'])expect(contrast(v[ink]!,fill),p.id+' '+ink+' on '+surface).toBeGreaterThanOrEqual(4.5);
+  }
+  for(const fill of ['--accent','--palette-accent-start','--palette-accent-end'])expect(contrast(v['--accent-text']!,v[fill]!),p.id+' button').toBeGreaterThanOrEqual(4.5);
+ }
+ for(const id of ['white','black']){
+  const v=APPEARANCE_PALETTES.find(p=>p.id===id)!.variables;
+  for(const key of ['--glass-far-start','--glass-far-middle','--glass-far-end','--glass-wave-light']){
+   const hex=v[key]!,channels=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+   expect(Math.max(...channels)-Math.min(...channels),id+' neutral backdrop').toBeLessThan(35);
+  }
  }
 });

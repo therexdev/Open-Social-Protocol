@@ -1,6 +1,6 @@
 /* Preserve layout geometry and media; apply the selected interface palette. */
 :root[data-appearance] :is(button,input,textarea,select){color-scheme:inherit}
-:root[data-appearance]:not([data-appearance="green"]) select:not([multiple]):not([size]){background-image:var(--appearance-arrow)}
+:root[data-appearance] select:not([multiple]):not([size]){background-image:var(--appearance-arrow)}
 :root[data-appearance="black"] .chat-error{color:var(--error-text);background:var(--error-bg)}
 :root[data-appearance="black"] :is(.chat-warning,.chat-connection){color:var(--warning-text);background:var(--warning-bg);border-color:#665738}
 :root[data-appearance="black"] .chat-connection button{color:var(--warning-text)}
@@ -11,20 +11,26 @@
 :root[data-appearance="black"] .chat-send-status{color:var(--warning-text)}
 :root[data-appearance="black"] .chat-tag{background:#f0f5f1}
 @supports not (backdrop-filter:blur(1px)){
-  :root[data-appearance]:not([data-appearance="green"]){--glass:var(--surface)!important;--glass-strong:var(--surface)!important}
+  :root[data-appearance]{--glass:var(--surface)!important;--glass-strong:var(--surface)!important}
 }
 @media(prefers-reduced-transparency:reduce){
-  :root[data-appearance]:not([data-appearance="green"]){--glass:var(--surface)!important;--glass-strong:var(--surface)!important}
+  :root[data-appearance]{--glass:var(--surface)!important;--glass-strong:var(--surface)!important}
 }
 .appearance-description{color:var(--muted);margin-top:0}
-.appearance-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;border:0;margin:18px 0 0;padding:0;min-width:0}
+.appearance-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));gap:10px;border:0;margin:18px 0 0;padding:0;min-width:0}
 .appearance-options .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .appearance-choice{display:flex;position:relative;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:104px;padding:12px 8px;border:1px solid var(--border);border-radius:18px;background:var(--surface);cursor:pointer;color:var(--text);transition:background .15s,border-color .15s,box-shadow .15s}
 .appearance-choice:hover{background:var(--surface-2)}
 .appearance-choice[data-selected="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--accent-soft)}
 .appearance-choice:has(input:focus-visible){outline:3px solid var(--accent);outline-offset:3px}
-.appearance-swatch{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--choice-background);box-shadow:inset 0 0 0 1px #00000012}
-.appearance-swatch>span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--choice-accent);color:var(--choice-ink)}
 .appearance-choice-name{font-size:.875rem;font-weight:650;line-height:1.2}
 .appearance-choice small{font-size:.6875rem;color:var(--muted);line-height:1.2}
+.appearance-choice{min-height:132px;gap:7px;padding:10px}
+.appearance-theme-preview{position:relative;display:block;width:100%;height:66px;overflow:hidden;border-radius:10px;background:radial-gradient(ellipse at 85% 95%,var(--choice-wave) 0,transparent 65%),linear-gradient(145deg,var(--choice-background),var(--choice-wave));isolation:isolate}
+.appearance-preview-toolbar,.appearance-preview-panel{position:absolute;display:block;background:var(--choice-panel);border:1px solid var(--choice-rim);box-shadow:0 5px 10px color-mix(in srgb,var(--choice-shadow) 24%,transparent),inset 0 1px 2px var(--choice-rim);border-radius:8px}
+.appearance-preview-toolbar{inset:10px 10px auto;height:13px}
+.appearance-preview-panel{inset:31px 34% 12px 10px}
+.appearance-preview-panel.is-small{inset:31px 10px 12px 70%}
+.appearance-preview-check{position:absolute;right:14px;bottom:14px;display:grid;place-items:center;min-width:22px;min-height:22px;color:var(--choice-ink);border-radius:50%;background:var(--choice-accent)}
+.appearance-preview-check:empty{display:none}
 @media(prefers-reduced-motion:reduce){.appearance-choice{transition:none}}

@@ -90,13 +90,24 @@ try {
   doc.querySelector('.sidebar a[href="/settings"]').click();
   for (let i = 0; i < 20 && !doc.body.textContent.includes("Network and endpoints"); i++) await settle();
   const appearanceCategory = [...doc.querySelectorAll('.settings-nav button')].find(button => button.textContent.includes("Appearance"));
-  assert.ok(appearanceCategory, "Settings must expose the color picker");
+  assert.ok(appearanceCategory, "Settings must expose the theme picker");
   appearanceCategory.click(); await settle();
-  assert.equal(doc.querySelectorAll('input[name="appearance-color"]').length, 11);
-  assert.equal(doc.querySelector('input[name="appearance-color"]:checked')?.value, "black");
-  doc.querySelector('input[name="appearance-color"][value="green"]').click(); await settle();
+  assert.equal(doc.querySelectorAll('input[name="appearance-theme"]').length, 11);
+  assert.equal(doc.querySelector('input[name="appearance-theme"]:checked')?.value, "black");
+  assert.ok(!doc.body.textContent.includes("Prism Glass"));
+  for (const theme of ["green", "blue", "indigo", "purple", "rose", "coral", "amber", "olive", "slate", "white", "black"]) {
+    doc.querySelector(`input[name="appearance-theme"][value="${theme}"]`).click(); await settle();
+    assert.equal(doc.documentElement.dataset.appearance, theme);
+    assert.equal(doc.documentElement.dataset.glass, "liquid");
+    assert.equal(doc.documentElement.style.colorScheme, theme === "black" ? "dark" : "light");
+    assert.ok(doc.querySelector('.glass-backdrop'), "Glass themes must mount their background");
+    assert.equal(JSON.parse(dom.window.localStorage.getItem("osp.web.settings")).appearanceColor, theme);
+  }
+  doc.querySelector('input[name="appearance-theme"][value="green"]').click(); await settle();
   assert.equal(doc.documentElement.dataset.appearance, "green");
-  assert.equal(doc.documentElement.style.getPropertyValue('--palette-surface'), "", "Switching to Green must restore the existing default colors");
+  assert.equal(doc.documentElement.dataset.glass, "liquid");
+  assert.ok(doc.querySelector('.glass-backdrop'), "Green keeps the same Liquid Glass background");
+  assert.ok(doc.documentElement.style.getPropertyValue('--palette-surface'), "The default color must also initialize its glass palette");
   const networkCategory = [...doc.querySelectorAll('.settings-nav button')].find(button => button.textContent.includes("Network & endpoints"));
   assert.ok(networkCategory, "Settings navigation has no network category");
   networkCategory.click();

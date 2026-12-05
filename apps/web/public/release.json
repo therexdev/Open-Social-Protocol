@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "2026-12-05-install-alerts-compact-chats-0.11.1",
+  "release": "unclipped-post-corners-0.12.2",
   "mainnetAccountsDefault": 1,
   "accountsConfigSmoke": 1,
   "imageGenerationVersion": 1,
@@ -196,5 +196,12 @@
   "chatPreferredNickname": 1,
   "clickableNotificationCards": 1,
   "notificationDirectTargets": 1,
-  "activityHeaderRemoved": 1
+  "activityHeaderRemoved": 1,
+  "appearanceThemesVersion": 2,
+  "appearanceThemeCount": 11,
+  "refractiveGlassThemes": 1,
+  "glassBackgroundParallax": 1,
+  "liquidGlassBase": 1,
+  "smoothGlassCorners": 2,
+  "unclippedFeedGlass": 1
 }
