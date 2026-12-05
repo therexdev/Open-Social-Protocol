@@ -12,6 +12,7 @@ import "./styles.css";
 import "./glass.css";
 import "./features/media/videos.css";
 import "./theme/refractive.css";
+import "./theme/glassReflections.css";
 
 startAutoLock(useVault);
 startSettingsSync(useSettings);

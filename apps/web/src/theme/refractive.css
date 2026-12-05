@@ -10,26 +10,47 @@
   --font: "OpenSocial Inter", Inter, Arial, sans-serif;
   --glass-radius: 26px;
   --glass-panel:
+    radial-gradient(ellipse 60% 34px at 18% -10px, color-mix(in srgb, var(--glass-highlight) 60%, transparent), transparent 78%),
     radial-gradient(ellipse 46px 3px at 22% 0%, var(--glass-highlight), transparent),
+    radial-gradient(ellipse 48% 28px at 82% calc(100% + 12px), color-mix(in srgb, var(--glass-highlight) 65%, transparent), transparent 80%),
     radial-gradient(ellipse 72px 3px at 76% 100%, var(--glass-highlight), transparent),
     linear-gradient(135deg, var(--glass-panel-start), var(--glass-panel-mid) 48%, var(--glass-panel-end));
-  /* All reflections use the element's own rounded silhouette. No corner masks. */
+  /* A thin light-catching face sits over a wider, darker refracting edge. */
   --glass-rim:
-    inset 0 0 0 1px color-mix(in srgb, var(--glass-highlight) 45%, transparent),
-    inset 0 0 0 3px color-mix(in srgb, var(--glass-rim-low) 15%, transparent),
-    inset 0 0 0 4px color-mix(in srgb, var(--glass-highlight) 18%, transparent),
-    inset 0 6px 6px -5px var(--glass-highlight),
-    inset 0 -7px 7px -6px var(--glass-highlight),
-    inset 5px 0 7px -6px var(--glass-highlight),
-    inset -5px 0 7px -6px var(--glass-highlight);
+    inset 0 1px 1px color-mix(in srgb, var(--glass-highlight) 82%, transparent),
+    inset 1px 0 1px color-mix(in srgb, var(--glass-highlight) 48%, transparent),
+    inset 0 -1px 1px color-mix(in srgb, var(--glass-highlight) 75%, transparent),
+    inset 0 4px 5px -2px color-mix(in srgb, var(--glass-highlight) 48%, transparent),
+    inset 0 -5px 5px -3px color-mix(in srgb, var(--glass-highlight) 72%, transparent),
+    inset 4px 0 6px -3px color-mix(in srgb, var(--glass-rim-low) 60%, transparent),
+    inset -4px 0 5px -3px color-mix(in srgb, var(--glass-shade) 42%, transparent),
+    inset 0 0 0 5px color-mix(in srgb, var(--glass-highlight) 13%, transparent),
+    inset 0 0 0 6px color-mix(in srgb, var(--glass-shade) 10%, transparent);
   --glass-elevation:
     0 20px 26px -14px color-mix(in srgb, var(--glass-shade) 56%, transparent),
-    0 5px 10px -5px color-mix(in srgb, var(--glass-shade) 24%, transparent),
-    0 0 1px 1px color-mix(in srgb, var(--glass-highlight) 35%, transparent), var(--glass-rim);
+    0 5px 10px -5px color-mix(in srgb, var(--glass-shade) 24%, transparent), var(--glass-rim);
   --glass-control-shadow:
-    0 4px 8px -4px color-mix(in srgb, var(--glass-shade) 28%, transparent),
-    inset 0 1px 1px color-mix(in srgb, var(--glass-highlight) 90%, transparent),
-    inset 0 -1px 1px color-mix(in srgb, var(--glass-highlight) 35%, transparent);
+    0 5px 9px -4px color-mix(in srgb, var(--glass-shade) 40%, transparent),
+    inset 0 2px 3px -1px var(--glass-highlight),
+    inset 1px 0 2px color-mix(in srgb, var(--glass-highlight) 55%, transparent),
+    inset -1px -2px 3px color-mix(in srgb, var(--glass-shade) 16%, transparent),
+    inset 0 -3px 3px -2px color-mix(in srgb, var(--glass-highlight) 90%, transparent);
+  --glass-clear-control:
+    radial-gradient(ellipse 75% 90% at 12% -38%, color-mix(in srgb, var(--glass-highlight) 85%, transparent), transparent 78%),
+    radial-gradient(ellipse 70% 75% at 85% 135%, color-mix(in srgb, var(--glass-highlight) 65%, transparent), transparent 80%),
+    linear-gradient(165deg, color-mix(in srgb, var(--glass-highlight) 18%, transparent), transparent 44%, color-mix(in srgb, var(--glass-shade) 10%, transparent) 53%, transparent 68%),
+    var(--glass-control);
+  --glass-accent-control:
+    radial-gradient(ellipse 80% 80% at 16% -30%, color-mix(in srgb, var(--glass-highlight) 78%, transparent), transparent 78%),
+    radial-gradient(ellipse 85% 75% at 80% 130%, color-mix(in srgb, var(--glass-wave-light) 68%, transparent), transparent 80%),
+    linear-gradient(175deg, transparent 30%, color-mix(in srgb, var(--glass-shade) 28%, transparent) 65%, transparent),
+    linear-gradient(145deg, var(--palette-accent-start), var(--palette-accent-end));
+  --glass-accent-shadow:
+    0 7px 13px -5px color-mix(in srgb, var(--glass-shade) 62%, transparent),
+    inset 0 2px 3px -1px color-mix(in srgb, var(--glass-highlight) 95%, transparent),
+    inset 2px 0 4px -2px color-mix(in srgb, var(--glass-highlight) 80%, transparent),
+    inset -2px -2px 4px -1px color-mix(in srgb, var(--glass-shade) 40%, transparent),
+    inset 0 -4px 4px -3px color-mix(in srgb, var(--glass-wave-light) 90%, transparent);
 }
 :root[data-glass] body { background: var(--bg); }
 :root[data-glass] .app { isolation: isolate; }
@@ -62,7 +83,7 @@
 }
 :root[data-glass] :is(.card,.post,.rail-card,.quick-composer,.profile-hero,.plugin-promo,.topbar,.sidebar,.mobile-nav,.dialog,.conversation-sheet,.membership-plan,.kai-compose,.chat-workspace,.settings-layout) {
   background: var(--glass-panel);
-  border: 1px solid var(--glass-panel-border);
+  border: 1px solid color-mix(in srgb, var(--glass-panel-border) 55%, transparent);
   border-radius: var(--glass-radius);
   box-shadow: var(--glass-elevation);
   -webkit-backdrop-filter: blur(20px) saturate(110%);
@@ -76,16 +97,14 @@
     inset -4px 0 0 color-mix(in srgb, var(--glass-highlight) 22%, transparent);
 }
 :root[data-glass] :is(.sidebar .nav-item.active,.btn-primary,.chat-send,.feed-switch-position) {
-  background: linear-gradient(155deg, var(--palette-accent-start), var(--palette-accent-end));
-  border-color: color-mix(in srgb, var(--glass-highlight) 60%, var(--accent));
-  box-shadow: 0 6px 12px -5px color-mix(in srgb, var(--glass-shade) 65%, transparent),
-    inset 0 2px 3px -1px color-mix(in srgb, var(--glass-highlight) 80%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--glass-highlight) 24%, transparent),
-    inset 0 -2px 3px -1px color-mix(in srgb, var(--glass-wave-light) 35%, transparent);
+  background: var(--glass-accent-control);
+  border-color: color-mix(in srgb, var(--glass-highlight) 45%, var(--accent));
+  box-shadow: var(--glass-accent-shadow);
   color: var(--accent-text);
 }
-:root[data-glass] :is(.feed-view-control,.feed-switch,.icon-button,.header-search,.sidebar-toggle,.compose-entry) {
-  background: var(--glass-control); border: 1px solid var(--glass-panel-border);
+:root[data-glass] :is(.btn-default,.feed-view-control,.feed-switch,.icon-button,.header-search,.sidebar-toggle,.compose-entry) {
+  background: var(--glass-clear-control);
+  border: 1px solid color-mix(in srgb, var(--glass-panel-border) 55%, transparent);
   box-shadow: var(--glass-control-shadow);
 }
 :root[data-glass] .sidebar-toggle { border-radius: 50%; }
@@ -101,13 +120,13 @@
 :root[data-glass] .post-text { letter-spacing: -.018em; }
 :root[data-glass] .post-header { margin-bottom: 10px; }
 :root[data-glass] .avatar { box-shadow: 0 0 0 2px color-mix(in srgb, var(--glass-highlight) 72%, transparent); }
-:root[data-glass] :is(.chip-public,.topic-chip) {
-  color: var(--accent); background: var(--glass-control); border: 1px solid var(--glass-panel-border);
+:root[data-glass] :is(.chip-public,.rail-topics > a) {
+  color: var(--accent); background: var(--glass-clear-control); border: 1px solid var(--glass-panel-border);
   box-shadow: var(--glass-control-shadow);
 }
-:root[data-glass] :is(.rail-link,.rail-heading a,.osat-earned > span,.chip-public,.topic-chip,.post-meta a) { color: var(--glass-link); }
+:root[data-glass] :is(.rail-link,.rail-heading a,.osat-earned > span,.chip-public,.rail-topics > a,.post-meta a) { color: var(--glass-link); }
 :root[data-glass] .feed-view-control button[aria-pressed="true"] {
-  color: var(--text); background: color-mix(in srgb, var(--glass-wave-light) 65%, transparent);
+  color: var(--text); background: var(--glass-clear-control);
   box-shadow: var(--glass-control-shadow);
 }
 /* The input and upload share the reference's compact rectangular glass well. */
@@ -157,8 +176,8 @@
   :root[data-glass] .mobile-nav .nav-item.active { color: var(--accent); background: transparent; }
   :root[data-glass] .mobile-nav .nav-item[href$="/kai"] {
     flex: 0 0 54px; margin-inline: auto; border-radius: 18px; color: var(--accent-text);
-    background: linear-gradient(155deg, var(--palette-accent-start), var(--palette-accent-end));
-    box-shadow: var(--glass-control-shadow); border: 1px solid var(--glass-panel-border);
+    background: var(--glass-accent-control);
+    box-shadow: var(--glass-accent-shadow); border: 1px solid var(--glass-panel-border);
   }
   :root[data-glass] .mobile-compose { bottom: calc(94px + env(safe-area-inset-bottom)); }
   :root[data-glass] .app:not(.app-chat):not(.app-claims) { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
