@@ -98,3 +98,11 @@ it('shows generic push content for the opted-in account only and clears it on ac
  w.handlers.message!(event({type:'PUSH_CURRENT_ACCOUNT',account:'bob'}));await done;
  w.handlers.push!(event({json:()=>({account:'alice',body:'You have a new chat message.',url:'/chats'})}));await done;expect(w.self.registration.showNotification).toHaveBeenCalledTimes(1);
 });
+it('wakes the matching account tab counter when push arrives and ignores another account',async()=>{
+ const w=worker(),postMessage=vi.fn();w.self.clients.matchAll.mockResolvedValue([{postMessage}]);
+ let done:Promise<unknown>|undefined;const event=(data:any)=>({data,waitUntil:(p:Promise<unknown>)=>{done=p;}});
+ w.handlers.message!(event({type:'PUSH_ACCOUNT',account:'alice'}));await done;
+ w.handlers.push!(event({json:()=>({account:'bob'})}));await done;expect(postMessage).not.toHaveBeenCalled();
+ w.handlers.push!(event({json:()=>({account:'alice'})}));await done;
+ expect(postMessage).toHaveBeenCalledExactlyOnceWith({type:'PUSH_ACTIVITY',account:'alice'});
+});

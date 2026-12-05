@@ -160,3 +160,6 @@
 @media(hover:none){.image-post-caption{opacity:1;transform:none}}
 @media(max-width:600px){.images-page>.masonry-feed{grid-template-columns:minmax(0,1fr)}.images-page .image-post .engagement-icon{min-width:44px}.images-page .post.image-post{border-radius:18px}.images-page .image-post-visual{border-radius:17px 17px 0 0}}
 @media(prefers-reduced-motion:reduce){.image-post-caption{transition:none}}
+
+/* Installation suggestions stay readable above the mobile navigation. */
+.mobile-install-copy>p,.mobile-install-copy .install-button{font-size:.875rem}.install-steps{padding-left:1.4rem;margin:1rem 0}.install-steps li{padding:.35rem 0;line-height:1.6}.install-steps .icon{vertical-align:middle}

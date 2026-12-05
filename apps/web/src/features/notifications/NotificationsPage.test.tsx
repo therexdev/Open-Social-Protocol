@@ -112,13 +112,25 @@ it("keeps request, post, track and comment destinations while making appreciatio
     { ...common, id: "2", kind: "reaction", postId: track, data: {} },
     { ...common, id: "3", kind: "appreciation", postId: toBase64url(Uint8Array.of(1, ...key)), data: { value: "25000000" } },
     { ...common, id: "4", kind: "reply", postId: toBase64url(Uint8Array.of(2, ...key, ...key)), data: {} },
+    { ...common, id: "5", kind: "reply", postId: track, data: {replyId:"actual-comment"} },
+    { ...common, id: "6", kind: "friend_accepted", data: {} },
   ], nextCursor: null });
   await render();
   const links = [...container.querySelectorAll<HTMLAnchorElement>("a")];
-  expect(links.find(link => link.textContent === "View request")?.getAttribute("href")).toBe("/friends");
-  expect(links.find(link => link.textContent === "View post")?.getAttribute("href")).toBe(`/post/${track}`);
-  expect(links.find(link => link.textContent === "Open track")?.getAttribute("href")).toBe(`/music/${track}`);
-  expect(links.find(link => link.textContent === "View comments")?.getAttribute("href")).toBe(`/music/${track}#track-comments`);
+  expect(links.map(link => link.getAttribute("href"))).toEqual([
+    "/u/friend", "/post/actual-comment", `/music/${track}#track-comments`, `/music/${track}`, `/post/${encodeURIComponent(track)}`, "/friends?tab=requests#friend-request-friend",
+  ]);
+  expect(container.querySelector(".activity-header")).toBeNull();expect(container.querySelector(".activity-list-heading")).toBeNull();
+  expect(container.querySelectorAll(".activity-card")).toHaveLength(6);expect(links.every(link => link.classList.contains("activity-card"))).toBe(true);
+  expect(container.textContent).not.toContain("View post");
   expect(container.querySelector("strong.activity-amount")?.textContent).toBe("0.25 OSAT");
   expect(container.textContent).toContain("for your track");
+});
+it("updates unread notifications while the tab is hidden without marking them seen or showing an in-page toast", async () => {
+  vi.useFakeTimers(); test.indexer.notifications.mockResolvedValue(page("1")); await render(false);
+  const visibility = vi.spyOn(document,"visibilityState","get").mockReturnValue("hidden");
+  test.indexer.notifications.mockResolvedValue(page("1","2"));
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(container.querySelector("output")?.textContent).toBe("2");expect(getSeenCursor("alice")).toBeUndefined();
+  expect(useToasts.getState().toasts).toEqual([]);visibility.mockRestore();
 });

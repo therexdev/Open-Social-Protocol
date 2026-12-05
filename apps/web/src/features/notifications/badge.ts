@@ -47,7 +47,7 @@ export function useNotificationsBadge(pollMs?: number): number {
       setUnread(latest.filter(n => isNewerCursor(n.id, seen) && (seen !== undefined || Number(n.timestamp) > Date.now() - 7 * 86_400_000)).length);
     };
     const refresh = async () => {
-      if (busy || !visible()) return;
+      if (busy || navigator.onLine === false) return;
       busy = true;
       try {
         const since = getSeenCursor(account);
@@ -67,20 +67,24 @@ export function useNotificationsBadge(pollMs?: number): number {
       } finally { busy = false; }
     };
     void refresh();
-    const timer = pollMs ? window.setInterval(refresh, pollMs) : undefined;
+    // Other views sleep in hidden tabs; the unread tab counter still needs updates.
+    const timer = window.setInterval(() => { if (pollMs || !visible()) void refresh(); }, pollMs ?? 30_000);
     const stop = subscribeLiveUpdates(indexer, () => { void refresh(); });
     const onSeen = (event: Event) => {
       if ((event as CustomEvent<{ account: string }>).detail?.account === account) recount();
     };
     const onStorage = (event: StorageEvent) => { if (event.key === seenKey(account)) recount(); };
+    const onPush = (event: MessageEvent) => { if (event.data?.type === "PUSH_ACTIVITY" && event.data.account === account) void refresh(); };
     window.addEventListener("storage", onStorage);
     window.addEventListener("osp:seen", onSeen);
+    navigator.serviceWorker?.addEventListener?.("message", onPush);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
       stop();
       window.removeEventListener("osp:seen", onSeen);
       window.removeEventListener("storage", onStorage);
+      navigator.serviceWorker?.removeEventListener?.("message", onPush);
     };
   }, [account, status, indexer, pollMs]);
   return unread;

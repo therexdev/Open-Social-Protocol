@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "2026-12-04-activity-post-privacy-0.11.0",
+  "release": "2026-12-05-install-alerts-compact-chats-0.11.1",
   "mainnetAccountsDefault": 1,
   "accountsConfigSmoke": 1,
   "imageGenerationVersion": 1,
@@ -188,5 +188,13 @@
   "videoScrollViewport": 2,
   "activityNotificationCards": 1,
   "singleActionPublishing": 1,
-  "postVisibilityEditingVersion": 1
+  "postVisibilityEditingVersion": 1,
+  "mobileInstallPromptVersion": 2,
+  "desktopPushInvitation": 1,
+  "browserTabUnreadCounter": 1,
+  "compactChatSelection": 2,
+  "chatPreferredNickname": 1,
+  "clickableNotificationCards": 1,
+  "notificationDirectTargets": 1,
+  "activityHeaderRemoved": 1
 }

@@ -80,6 +80,8 @@ self.addEventListener('push', event => {
     const saved=await (await caches.open(PUSH_PREFS)).match('/push-account');
     const account=saved?(await saved.json()).account:null;
     if(!account||value?.account!==account)return;
+    const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    for(const tab of tabs)tab.postMessage?.({type:'PUSH_ACTIVITY',account});
     const candidate=new URL(value.url || '/notifications',self.location.origin);
     const url=candidate.origin===self.location.origin&&/^\/(chats|notifications)(?:[/?]|$)/.test(candidate.pathname)?candidate.href:new URL('/notifications',self.location.origin).href;
     await self.registration.showNotification('OpenSocial', {body:value.body==='You have a new chat message.'?value.body:'You have new activity on OpenSocial.',icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:'opensocial-activity',data:{url}});

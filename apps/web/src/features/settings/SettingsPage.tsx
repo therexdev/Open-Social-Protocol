@@ -302,12 +302,14 @@ export function SettingsPage() {
   const status = useVault((s) => s.status);
   const { resolved } = useServices();
   const location = useLocation();
-  const [section, setSection] = useState(new URLSearchParams(location.search).has("tipping") ? "tipping" : "account");
-  useEffect(() => { if (new URLSearchParams(location.search).has("tipping")) setSection("tipping"); }, [location.search]);
+  const requestedSection = new URLSearchParams(location.search).get("section");
+  const allowedSections = ["account", "appearance", "mobile", "tipping", "connections", "devices", "network", "about"];
+  const [section, setSection] = useState(requestedSection && allowedSections.includes(requestedSection) ? requestedSection : new URLSearchParams(location.search).has("tipping") ? "tipping" : "account");
+  useEffect(() => { if (requestedSection && allowedSections.includes(requestedSection)) setSection(requestedSection); else if (new URLSearchParams(location.search).has("tipping")) setSection("tipping"); }, [location.search]);
   const sections: { value: string; label: string; icon: IconName; detail: string }[] = [
     { value: "account", label: "Account & security", icon: "profile", detail: "Your identity, backups, and account protection." },
     { value: "appearance", label: "Appearance & gestures", icon: "spark", detail: "Make the controls comfortable for the way you use Open Social." },
-    { value: "mobile", label: "Mobile", icon: "bell", detail: "Touch feedback and phone notifications on this device." },
+    { value: "mobile", label: "Notifications & mobile", icon: "bell", detail: "Chat and activity alerts on this device, plus touch feedback." },
     { value: "tipping", label: "Tipping", icon: "heart", detail: "Show your appreciation for others’ content with OSAT." },
     { value: "connections", label: "Privacy & connections", icon: "lock", detail: "Manage your friends, private conversations, and blocked accounts." },
     { value: "devices", label: "Devices & recovery", icon: "shield", detail: "Connected devices and people you trust." },

@@ -13,6 +13,7 @@ const toggle=()=>host.querySelector<HTMLButtonElement>('[role=switch]')!;
 const retry=()=>Array.from(host.querySelectorAll('button')).find(button=>button.textContent==='Check again')!;
 const render=()=>act(async()=>root.render(<MobileSettings/>));
 beforeEach(()=>{
+ vi.spyOn(navigator,'userAgent','get').mockReturnValue('Mozilla/5.0 Android');
  original=Object.getOwnPropertyDescriptor(navigator,'serviceWorker');
  permission=vi.fn().mockResolvedValue('granted');postMessage=vi.fn();unsubscribe=vi.fn().mockResolvedValue(true);
  subscription={toJSON:()=>({endpoint:'fixture',keys:{}}),unsubscribe};pushManager={getSubscription:vi.fn().mockResolvedValue(null),subscribe:vi.fn().mockResolvedValue(subscription)};
@@ -26,7 +27,7 @@ beforeEach(()=>{
 afterEach(async()=>{
  await act(async()=>root.unmount());host.remove();
  if(original)Object.defineProperty(navigator,'serviceWorker',original);else delete (navigator as any).serviceWorker;
- vi.unstubAllGlobals();
+ vi.unstubAllGlobals();vi.restoreAllMocks();
 });
 it('requests permission only on a click, registers the active account, and unsubscribes when switched off',async()=>{
  await render();expect(permission).not.toHaveBeenCalled();expect(toggle().disabled).toBe(false);

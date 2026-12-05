@@ -1,0 +1,6 @@
+.desktop-notification-prompt{display:flex;align-items:center;gap:1rem;margin:.75rem 1.5rem;padding:1rem 1.25rem;border:1px solid color-mix(in srgb,var(--accent) 25%,var(--border));border-radius:20px;background:color-mix(in srgb,var(--accent) 6%,var(--surface));color:var(--text)}
+.desktop-notification-icon{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:15px;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+.desktop-notification-prompt>div{min-width:0}.desktop-notification-prompt strong{font-size:1rem}.desktop-notification-prompt p{margin:.25rem 0 0;font-size:.875rem;line-height:1.5;color:var(--muted)}
+.desktop-notification-actions{display:flex;gap:.5rem;margin-left:auto;flex-shrink:0}.desktop-notification-actions .btn{font-size:.875rem;min-height:44px}
+@media(max-width:1100px){.desktop-notification-prompt{flex-wrap:wrap}.desktop-notification-prompt>div:not(.desktop-notification-actions){flex:1}.desktop-notification-actions{padding-left:62px;margin-left:0}}
+@media(max-width:760px){.desktop-notification-prompt{display:none}}

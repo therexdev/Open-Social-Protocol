@@ -5,6 +5,9 @@ import {channelCan,chatCan,type ChatAttachment,type ChatChannel,type ChatGroup,t
 import {Avatar,Icon,type IconName} from "../../components/Icon";
 import {useMe} from "../session";
 import {useMessagePeople} from "../messages/useMessagePeople";
+import {useServices} from "../../api/services";
+import {resolveProfileHandle} from "../profile/profileHandle";
+import {shortAddress} from "../../util/format";
 import {useChat} from "./ChatProvider";
 import {DiscoverGroups,GroupAdmissions} from "./Discovery";
 import {ChatModal,GroupEditor,ChannelEditor,PickPerson,type People} from "./ChatSettings";
@@ -21,6 +24,27 @@ function ChatIcon({name,label,onClick,disabled=false}:{name:IconName;label:strin
 export function GroupAvatar({group,me,name}:{group:ChatGroup;me:string;name:(a:string)=>string}){
   if(group.kind==="direct"){const peer=group.members.find(m=>m.account!==me)?.account??me;return <Avatar account={peer} name={name(peer)} preview={false}/>;}
   return <span className="chat-group-avatar">{group.picture?<img src={group.picture} alt=""/>:group.name.trim().split(/\s+/).slice(0,2).map(v=>v[0]).join("").toUpperCase()||<Icon name="people"/>}</span>;
+}
+export function ChatRoomHeader({group,channel,me,people,typing=[],onBack,onInfo,onSearch}:{group:ChatGroup;channel:ChatChannel;me:string;people:Pick<People,"name">;typing?:string[];onBack:()=>void;onInfo:()=>void;onSearch:()=>void}){
+  const {protocol}=useServices(),peer=group.kind==="direct"?group.members.find(m=>m.account!==me)?.account:undefined;
+  const [verified,setVerified]=useState<{account:string;handle:string}>(),menu=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{let active=true;setVerified(undefined);if(peer&&protocol)void resolveProfileHandle(protocol,peer).then(handle=>{if(active&&handle)setVerified({account:peer,handle});}).catch(()=>{});return()=>{active=false;};},[peer,protocol]);
+  useEffect(()=>{const close=(event:PointerEvent)=>{if(menu.current&&!menu.current.contains(event.target as Node))menu.current.open=false;};document.addEventListener("pointerdown",close);return()=>document.removeEventListener("pointerdown",close);},[]);
+  const handle=verified&&verified.account===peer?verified.handle:undefined,topics=group.kind==="group"&&group.channels.length>1;
+  const title=peer?people.name(peer):topics?channel.name:group.name;
+  const secondary=typing.length?`${typing.map(people.name).join(", ")} typing…`:peer?handle?`@${handle}`:shortAddress(peer):`${topics?`${group.name} · `:""}${group.members.length} members`;
+  const closeMenu=()=>{if(menu.current)menu.current.open=false;};
+  return <header className="chat-room-header">
+    <ChatIcon name="back" label="Back to conversations" onClick={onBack}/>
+    {peer?<Avatar account={peer} name={title} preview={false}/>:<span className="chat-channel-icon">#</span>}
+    <button className="chat-heading-button" onClick={onInfo}><strong>{peer&&handle&&title===shortAddress(peer)?`@${handle}`:title}</strong><small title={peer}>{secondary}</small></button>
+    <div className="chat-room-actions"><ChatIcon name="search" label="Search loaded messages" onClick={onSearch}/>
+      <details ref={menu} className="chat-conversation-menu" onKeyDown={event=>{if(event.key==="Escape"){closeMenu();menu.current?.querySelector("summary")?.focus();}}}>
+        <summary className="chat-icon" aria-label="Conversation options" title="Conversation options"><Icon name="more"/></summary>
+        <div className="chat-conversation-options"><button onClick={()=>{closeMenu();onInfo();}}><Icon name={peer?"info":"people"} size={18}/>{peer?"Conversation info":"Group info & members"}</button>{peer&&<Link onClick={closeMenu} to={`/u/${peer}`}><Icon name="profile" size={18}/>View profile</Link>}</div>
+      </details>
+    </div>
+  </header>;
 }
 function Attachment({attachment,service}:{attachment:ChatAttachment;service:ChatService}){
   const ref=useRef<HTMLDivElement>(null),[url,setUrl]=useState(""),[error,setError]=useState(""),[retry,setRetry]=useState(0),[open,setOpen]=useState(false);
@@ -128,7 +152,7 @@ export function ChatPage(){
     {!groups.length&&<div className="chat-empty-small"><Icon name="message" size={32}/><h3>{query?"No matching chats":"Good conversations start here"}</h3><p>{query?"Try another name.":"Message someone or bring your people into a group."}</p><button className="btn btn-primary" disabled={!snapshot.ready} onClick={()=>setModal("new")}>Start a chat</button></div>}</div></aside>
     {group&&topics&&<aside className="chat-topics"><header><ChatIcon name="back" label="All conversations" onClick={()=>setParams({})}/><GroupAvatar group={group} me={me.account} name={people.name}/><button className="chat-heading-button" onClick={()=>setInfo(!info)}><strong>{title(group)}</strong><small>{group.members.length} members</small></button></header><div className="chat-topic-label"><span>CHANNELS</span>{canCreate&&<ChatIcon name="plus" label="Add a channel" onClick={()=>{setChannelEdit(undefined);setModal("channel");}}/>}</div>{group.channels.map(c=>{const r=snapshot.rooms[roomKey(group.id,c.id)],m=r?.messages.at(-1);return <button key={c.id} className={`chat-topic-row ${c.id===channel?.id?"active":""}`} onClick={()=>open(group,c)}><span className="chat-hash">{c.permissions.view.everyone?"#":<Icon name="lock" size={18}/>}</span><span><strong>{c.name}</strong><small>{m?`${people.name(m.sender)}: ${m.text||"Attachment"}`:"Ready for a conversation"}</small></span>{!!group.counts?.[c.id]?.unread&&<b className="chat-unread">{group.counts[c.id]!.unread}</b>}</button>;})}<button className="chat-topic-info" onClick={()=>setInfo(!info)}><Icon name="people" size={18}/>Members & group info</button></aside>}
     <section className="chat-conversation" aria-label="Conversation">{group&&channel&&service?<>
-      <header className="chat-room-header"><ChatIcon name="back" label="Back to conversations" onClick={back}/>{group.kind==="direct"?<GroupAvatar group={group} me={me.account} name={people.name}/>:<span className="chat-channel-icon">#</span>}<button className="chat-heading-button" onClick={()=>setInfo(!info)}><strong>{topics?channel.name:title(group)}</strong><small>{room?.typing?.length?`${room.typing.map(people.name).join(", ")} typing…`:group.kind==="direct"?"Private conversation":`${topics?`${title(group)} · `:""}${group.members.length} members`}</small></button><ChatIcon name="search" label="Search loaded messages" onClick={()=>setSearch(!search)}/><ChatIcon name="more" label="Conversation information" onClick={()=>setInfo(!info)}/></header>
+      <ChatRoomHeader group={group} channel={channel} me={me.account} people={people} typing={room?.typing} onBack={back} onInfo={()=>setInfo(true)} onSearch={()=>setSearch(!search)}/>
       {search&&<label className="chat-search chat-message-search"><Icon name="search" size={18}/><input autoFocus value={messageQuery} placeholder="Search loaded messages" aria-label="Search loaded messages" onChange={e=>setMessageQuery(e.target.value)}/><button className="chat-icon" aria-label="Close search" onClick={()=>{setSearch(false);setMessageQuery("");}}><Icon name="close" size={18}/></button></label>}
       {room?.pin&&<button className="chat-pinned" onClick={()=>document.getElementById(`chat-message-${room.pin}`)?.scrollIntoView({behavior:"smooth",block:"center"})}><Icon name="layers" size={18}/><span><strong>Pinned message</strong><span>{room.messages.find(m=>m.id===room.pin)?.text||"Open the pinned message in history"}</span></span></button>}
       {group.pending&&<div className="chat-warning" role="status">{group.failure?"This group needs attention.":"Setting up your new group…"}{group.failure&&<><span> {group.failure}</span>{group.owner===me.account&&<button className="btn btn-ghost" onClick={()=>void run(()=>service.retryGroup(group.id))}>Retry group update</button>}</>}</div>}

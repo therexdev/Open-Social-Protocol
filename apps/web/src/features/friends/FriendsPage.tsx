@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { PeopleSearch } from "../people/PeopleSearch";
 import { Avatar, Icon } from "../../components/Icon";
 import { AccountLink, Button, Card, Empty, Notice, Spinner, Tabs } from "../../components/ui";
@@ -10,10 +10,10 @@ import { RelationshipActions } from "./RelationshipActions";
 import { useMessagePeople } from "../messages/useMessagePeople";
 import { ignoreRequest, ignoredRequests, unignoreRequest } from "./actions";
 
-function Person({ account, children }: { account: string; children?: React.ReactNode }) {
+function Person({ account, children, id }: { account: string; children?: React.ReactNode; id?: string }) {
   const name = useProfileName(account);
   return (
-    <li className="list-item">
+    <li className="list-item" id={id}>
       <span className="person-identity"><Avatar account={account} name={name} /><span><AccountLink account={account} name={name} /><small className="muted person-address">{account.slice(0, 7)}…{account.slice(-5)}</small></span></span>
       {children}
     </li>
@@ -21,15 +21,22 @@ function Person({ account, children }: { account: string; children?: React.React
 }
 
 export function FriendsPage() {
+  const [params] = useSearchParams();
+  const location = useLocation();
   const me = useVault((s) => s.account);
   const { graph, error, loading, refresh, name } = useMessagePeople(me, []);
-  const [tab, setTab] = useState<"friends" | "requests" | "sent">("friends");
+  const [tab, setTab] = useState<"friends" | "requests" | "sent">(params.get("tab") === "requests" ? "requests" : "friends");
   const [search, setSearch] = useState("");
   const [finding, setFinding] = useState(false);
   const [ignored, setIgnored] = useState<string[]>(() => (me ? ignoredRequests(me) : []));
 
   const incoming = (graph?.pendingIncoming ?? []).filter((r) => !ignored.includes(r.account));
   const hidden = (graph?.pendingIncoming ?? []).filter((r) => ignored.includes(r.account));
+  useEffect(() => { if (params.get("tab") === "requests") setTab("requests"); }, [params]);
+  useEffect(() => {
+    if (tab !== "requests" || !location.hash.startsWith("#friend-request-")) return;
+    try { document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView?.({ block: "center" }); } catch { /* Ignore malformed incoming fragment links. */ }
+  }, [tab, location.hash, graph]);
 
   return (
     <div className="page friends-page">
@@ -44,7 +51,7 @@ export function FriendsPage() {
         ) : (
           <ul className="list">
             {incoming.map((r) => (
-              <Person key={r.account} account={r.account}>
+              <Person key={r.account} account={r.account} id={`friend-request-${r.account}`}>
                 <span className="muted">{timeAgo(r.requestedAt)}</span>
                 <div className="row">
                   <RelationshipActions target={r.account} graph={graph} onChanged={() => void refresh()} compact />

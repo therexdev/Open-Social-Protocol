@@ -3,17 +3,23 @@ import { Button, ConfirmDialog } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { dismissInstallPrompt } from "./MobileInstallPrompt";
 import { applyUpdate, usePwa } from "./state";
-export function InstallButton() {
+import { installPlatform } from "./platform";
+export function InstallButton({label}:{label?:string} = {}) {
   const { prompt, installed } = usePwa();
   const [help, setHelp] = useState(false);
   const [busy, setBusy] = useState(false);
+  const platform = installPlatform();
   if (installed) return <span className="installed-label"><Icon name="check" /> App installed</span>;
   return <><Button variant="ghost" className="install-button" busy={busy} onClick={async () => {
     if (!prompt) { setHelp(true); return; }
     setBusy(true);
-    try { await prompt.prompt(); const choice = await prompt.userChoice; if (choice.outcome === "dismissed") dismissInstallPrompt(); } catch { setHelp(true); }
+    try { await prompt.prompt(); const choice = await prompt.userChoice; if (choice.outcome === "dismissed") dismissInstallPrompt(); else usePwa.setState({installed:true}); } catch { setHelp(true); }
     finally { usePwa.setState({ prompt: undefined }); setBusy(false); }
-  }}><Icon name="download" /> Install app</Button><ConfirmDialog open={help} title="Open Social, one tap away" confirmLabel="Got it" cancelLabel="Close" onConfirm={() => setHelp(false)} onCancel={() => setHelp(false)}><p>Install Open Social to open it from your home screen in its own window.</p><p><strong>iPhone or iPad:</strong> open this site in Safari, tap Share, then Add to Home Screen.</p><p><strong>Android or desktop:</strong> look for Install app or Add to Home Screen in your browser’s menu or address bar.</p><p className="muted">If your browser doesn’t offer installation, you can still use the website normally.</p></ConfirmDialog></>;
+  }}><Icon name={platform === "ios" ? "plus" : "download"} /> {label ?? (platform === "ios" ? "Add to Home Screen" : "Install app")}</Button>
+  <ConfirmDialog open={help} title={platform === "ios" ? "Add OpenSocial to your Home Screen" : "Install OpenSocial"} confirmLabel="Got it" cancelLabel="Close" onConfirm={() => setHelp(false)} onCancel={() => setHelp(false)}>
+    {platform === "ios" ? <><p>Open <strong>opensocial.online</strong> in Safari, then:</p><ol className="install-steps"><li>Open the <strong>Share</strong> menu <Icon name="upload" size={18}/>.</li><li>Choose <strong>Add to Home Screen</strong>. It may be under More.</li><li>If shown, turn on <strong>Open as Web App</strong>, then tap <strong>Add</strong>.</li><li>Open <strong>OpenSocial</strong> from your Home Screen.</li></ol></> : <><p>Keep OpenSocial one tap away in its own app window.</p><ol className="install-steps"><li>Open your browser’s <strong>menu</strong>.</li><li>Choose <strong>Install app</strong> or <strong>Add to Home Screen</strong>.</li><li>Confirm installation, then open <strong>OpenSocial</strong>.</li></ol></>}
+    <p className="muted">You can also keep using OpenSocial in your browser.</p>
+  </ConfirmDialog></>;
 }
 export function PwaStatus() {
   const { offline, updateAvailable } = usePwa();

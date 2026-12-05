@@ -6,6 +6,8 @@ import { useServices } from "../api/services";
 import { useAccount } from "../stores/account";
 import { useVault } from "../vault/context";
 import { useNotificationsBadge } from "../features/notifications/badge";
+import { useTabNotificationCounter } from "../features/notifications/tabCounter";
+import { DesktopNotificationPrompt } from "../features/notifications/DesktopNotificationPrompt";
 import { FriendKeySync } from "../features/friends/FriendKeySync";
 import { Avatar, BrandMark, Icon, type IconName } from "./Icon";
 import { HeaderOsat } from "./HeaderOsat";
@@ -131,6 +133,7 @@ export function Layout({ children }: { children: ReactNode }) {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [location.pathname]);
   useSocialMetadata(location.pathname, indexer);
+  useTabNotificationCounter(status === "unlocked" ? unread + chatUnread : 0);
   const navItem = (item: { to: string; label: string; icon: IconName }, mobile = false) => {
     const profile = item.to === "/me";
     return <NavLink key={item.to} to={profile ? ownProfile : item.to} end={item.to === "/"} aria-label={item.to==="/chats"&&chatUnread?`Chats, ${chatUnread} unread messages`:item.to==="/notifications"&&unread?`Activity, ${unread} new notifications`:item.label} title={item.label} className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}><span className="nav-icon"><Icon name={item.icon} size={22} />{item.to === "/notifications" && unread > 0 && <span className="badge" aria-label={`${unread} new`}>{unread > 99 ? "99+" : unread}</span>}{item.to==="/chats"&&chatUnread>0&&<span className="badge" aria-label={`${chatUnread} unread messages`}>{chatUnread>99?"99+":chatUnread}</span>}</span><span className="nav-label">{mobile && profile ? "Profile" : item.label}</span></NavLink>;
@@ -153,11 +156,11 @@ export function Layout({ children }: { children: ReactNode }) {
         <form className="header-search" role="search" onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); navigate(`/people?q=${encodeURIComponent(String(data.get("q") ?? ""))}`); }}><Icon name="search"/><input name="q" aria-label="Find people by nickname" placeholder="Find your people…" maxLength={64}/><button type="submit" aria-label="Search people"><Icon name="arrow" size={18}/></button></form>
         <div className="topbar-actions">{status === "empty" && <Link className="btn btn-primary guest-join" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}>Join Open Social</Link>}{status === "locked" && <Link className="btn btn-ghost header-unlock" to="/welcome" state={{ from: `${location.pathname}${location.search}${location.hash}` }}>Unlock</Link>}<HeaderOsat/>{["/", "/videos", "/images"].includes(location.pathname) && <FeedSwitch/>}<Link className="icon-button notification-link" to="/notifications" aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}><Icon name="bell"/>{unread > 0 && <span className="notification-count" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}</Link>{account && <Link className="header-avatar" to={ownProfile} aria-label="View your profile" title="Your profile"><Avatar account={account} name={name} preview={false}/></Link>}<button type="button" className="icon-button mobile-more" aria-label="More menu" onClick={() => setMenuOpen(true)} aria-haspopup="dialog" aria-expanded={menuOpen}><Icon name="more"/></button></div>
       </header>
-      <div className="app-banners"><DeploymentBanner/><IndexerBanner/><RegistrationBanner/><PwaStatus/></div>
+      <div className="app-banners"><DeploymentBanner/><IndexerBanner/><RegistrationBanner/><PwaStatus/><DesktopNotificationPrompt/></div>
       <div className="content-grid">
         <main id="main" className="main" tabIndex={-1} {...swipe}>
           <FriendKeySync/>
-          {!["/kai","/account","/chats","/videos"].includes(location.pathname) && <AnnouncementCarousel/>}
+          {!["/kai","/account","/chats","/videos","/notifications"].includes(location.pathname) && <AnnouncementCarousel/>}
           <div key={location.pathname} className="route-content">{children}</div>
         </main>
         {wide && !fullWidth && <SocialRail promotePlugin={false}/>}
