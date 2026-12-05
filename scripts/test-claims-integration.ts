@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url), { MockVM } = require("@koinos/mo
 const vm = new MockVM(true); require("../packages/contracts/scripts/mock-vm-storage.cjs").fixMockStorageOrdering(vm);
 const pubOwner = Signer.fromSeed("game-integration-publications"), gameOwner = Signer.fromSeed("game-integration-claims"), alice = Signer.fromSeed("game-integration-alice"), bob = Signer.fromSeed("game-integration-bob"), identity = Signer.fromSeed("game-integration-identity").getAddress(), relationships = Signer.fromSeed("game-integration-relationships").getAddress();
 const pub = new Contract({ id: pubOwner.getAddress(), abi: ABIS.publications as never }), game = new Contract({ id: gameOwner.getAddress(), abi: claimsAbi as never });
-const modules = new Map([[pub.getId(), new WebAssembly.Module(readFileSync("packages/contracts/build/release/publications.wasm"))], [game.getId(), new WebAssembly.Module(readFileSync("packages/contracts/build/release/claims.wasm"))]]);
+const modules = new Map([[pub.getId(), new WebAssembly.Module(readFileSync(process.env.PUBLICATIONS_WASM_PATH || "packages/contracts/build/release/publications.wasm"))], [game.getId(), new WebAssembly.Module(readFileSync(process.env.CLAIMS_WASM_PATH || "packages/contracts/build/release/claims.wasm"))]]);
 const chain = toBase64url(new Uint8Array(34).fill(5)), t0 = 1800000000000, day = GAME_DAY;
 let now = t0, actor = alice.getAddress(), nested = 0;
 const put = (key: Uint8Array, value: Uint8Array) => vm.db.putObject(meta.METADATA_SPACE, key, value);

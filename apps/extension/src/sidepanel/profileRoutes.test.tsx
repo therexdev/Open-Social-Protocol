@@ -7,7 +7,7 @@ import { resolveHandleProfile } from "../../../web/src/features/profile/profileH
 
 const protocol = vi.hoisted(() => ({}));
 vi.mock("../../../web/src/api/services", () => ({ useServices: () => ({ protocol }) }));
-vi.mock("../../../web/src/features/profile/profileHandle", () => ({ resolveHandleProfile: vi.fn() }));
+vi.mock("../../../web/src/features/profile/profileHandle", () => ({ resolveHandleProfile: vi.fn(), readProfileRedirect: vi.fn(), consumeProfileRedirect: vi.fn() }));
 vi.mock("../../../web/src/features/profile/ProfilePage", () => ({
   ProfilePage: ({ resolvedAccount }: { resolvedAccount?: string }) => {
     const { account } = useParams();

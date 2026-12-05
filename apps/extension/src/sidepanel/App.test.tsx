@@ -23,6 +23,7 @@ it("runs the unified composer, groups and messages in one panel, with account ga
   };
   try {
     await act(async()=>{root.render(<MemoryRouter initialEntries={["/compose"]}><App vault={vault} services={resolved=>({resolved:{...resolved,deployed:false,indexerUrl:"",sponsorUrls:[]},indexer:new IndexerClient({baseUrl:""})})}/></MemoryRouter>);});
+    await act(async()=>{await vi.dynamicImportSettled();});
     expect(box.querySelector("iframe")).toBeNull();
     expect(Array.from(box.querySelectorAll(".client-nav a")).map(a=>a.textContent)).toEqual(["Feed","Friends","KAI","Messages","Profile"]);
     expect(box.textContent).not.toContain("Open in tab");

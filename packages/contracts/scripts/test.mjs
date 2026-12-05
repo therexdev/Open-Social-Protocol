@@ -80,8 +80,28 @@ function writeAsconfig(dir) {
 
 const only = process.argv[2];
 let failed = false;
+// These contracts exercise complete compiled invocations, including signatures
+// and transaction rollback, rather than an empty as-pect fixture directory.
+const wasmChecks = {
+  chat_groups: ["scripts/test-chat-contract.ts"],
+  claims: ["scripts/test-claims-contract.ts", "scripts/test-claims-integration.ts"],
+};
 for (const name of only ? [only] : CONTRACTS) {
   const dir = join(pkgRoot, name);
+  if (wasmChecks[name]) {
+    console.log(`\n[contracts] testing ${name} compiled WASM`);
+    for (const script of wasmChecks[name]) {
+      const res = spawnSync(process.execPath, ["--import", "tsx", join(repoRoot, script)], {
+        cwd: repoRoot, stdio: "inherit", env: { ...process.env,
+          CHAT_GROUPS_WASM_PATH: join(pkgRoot, "build/debug/chat_groups.wasm"),
+          CLAIMS_WASM_PATH: join(pkgRoot, "build/debug/claims.wasm"),
+          PUBLICATIONS_WASM_PATH: join(pkgRoot, "build/debug/publications.wasm"),
+        },
+      });
+      if (res.status !== 0) failed = true;
+    }
+    continue;
+  }
   if (!existsSync(join(dir, "as-pect.config.js"))) continue;
   if (!existsSync(join(dir, "assembly", "index.ts"))) {
     console.error(`[contracts] ${name}: run scripts/build.mjs first (assembly/index.ts missing)`);
@@ -102,4 +122,5 @@ for (const name of only ? [only] : CONTRACTS) {
   // as-pect 8 can exit zero even when assertions fail. Require its actual summary.
   if (!contractTestsPassed(res.status, res.stdout ?? "")) failed = true;
 }
-process.exit(failed ? 1 : 0);
+// Allow buffered CI output to finish so failures and summaries remain visible.
+process.exitCode = failed ? 1 : 0;

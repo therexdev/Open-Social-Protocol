@@ -7,7 +7,7 @@ import {CHAT_GROUPS_ABI,newChatGroup,newChatChannel,chatId,chatRule,encodeChatCo
 const require=createRequire(import.meta.url),{MockVM}=require("@koinos/mock-vm"),{KoinosError}=require("@koinos/mock-vm/src/errors.js"),meta=require("@koinos/mock-vm/src/constants.js"),{koinos}=require("@koinos/proto-js");
 const vm=new MockVM(true);require("../packages/contracts/scripts/mock-vm-storage.cjs").fixMockStorageOrdering(vm);
 const a=Signer.fromSeed("chat-wasm-alice"),b=Signer.fromSeed("chat-wasm-bob"),c=Signer.fromSeed("chat-wasm-carol"),owner=Signer.fromSeed("chat-wasm-contract"),identity=Signer.fromSeed("chat-wasm-identity").getAddress();
-const chain=toBase64url(new Uint8Array(34).fill(7)),now=1800000000000,contract=new Contract({id:owner.getAddress(),abi:CHAT_GROUPS_ABI as never}),module=new WebAssembly.Module(readFileSync("packages/contracts/build/release/chat_groups.wasm"));
+const chain=toBase64url(new Uint8Array(34).fill(7)),now=1800000000000,contract=new Contract({id:owner.getAddress(),abi:CHAT_GROUPS_ABI as never}),module=new WebAssembly.Module(readFileSync(process.env.CHAT_GROUPS_WASM_PATH || "packages/contracts/build/release/chat_groups.wasm"));
 const put=(key:any,value:any)=>vm.db.putObject(meta.METADATA_SPACE,key,value);let checks=0;
 async function call(method:string,args:any={},actor=a.getAddress(),authorized=[owner.getAddress()]):Promise<any>{
   const op=(await contract.encodeOperation({name:method,args})).call_contract!;
