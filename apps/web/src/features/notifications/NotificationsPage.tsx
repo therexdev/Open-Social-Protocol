@@ -21,7 +21,7 @@ const categories: Record<string, { title: string; icon: IconName }> = {
   reaction: { title: "A little appreciation", icon: "heart" },
   reply: { title: "New reply", icon: "message" },
   keys: { title: "Private sharing", icon: "lock" },
-  role: { title: "Group update", icon: "people" },
+  role: { title: "Space update", icon: "spaces" },
   label: { title: "Post update", icon: "info" },
   recovery: { title: "Account recovery", icon: "shield" },
   device: { title: "Account security", icon: "shield" },
@@ -42,7 +42,7 @@ function wording(n: NotificationView, subject: string): ReactNode {
     case "keys":
       return "shared access to private posts with you";
     case "role":
-      return "updated your role in a group";
+      return "updated your role in a space";
     case "label":
       return "added a label to your post";
     case "recovery":

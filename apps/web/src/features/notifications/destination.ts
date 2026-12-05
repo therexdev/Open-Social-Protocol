@@ -16,6 +16,6 @@ export function notificationDestination(n: NotificationView): string {
     const reply = n.kind === "reply" && typeof n.data?.replyId === "string" ? n.data.replyId : undefined;
     return `/post/${encodeURIComponent(reply || n.postId)}${n.kind === "reply" && !reply ? "#post-comments" : ""}`;
   }
-  if (n.kind === "role") return "/groups";
+  if (n.kind === "role") return "/spaces";
   return profile;
 }

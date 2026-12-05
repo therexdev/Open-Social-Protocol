@@ -140,7 +140,7 @@ export async function publishDraft(deps: PublishDeps, request: PublishRequest, p
       const record = (await protocol.reads.publications.get_post({ post_id: bytesOf(draft.edit.postId) }))?.value;
       if (!record || record.author !== draft.account || toBase64url(record.latest_version) !== draft.edit.previousVersion || record.version_count + 1 !== draft.edit.versionNumber)
         throw new PublishError("This post changed after the editor opened. Your draft is saved. Open the latest version before editing again.");
-      if (record.collection_id?.length && draft.audience !== AUDIENCE.CUSTOM) throw new PublishError("Group posts must keep their group's private audience.");
+      if (record.collection_id?.length && draft.audience !== AUDIENCE.CUSTOM) throw new PublishError("Space posts must keep their space's private audience.");
       audienceChanged = record.audience !== undefined && record.audience !== draft.audience;
       if (audienceChanged) {
         const support = await protocol.reads.publications.get_library_version({});

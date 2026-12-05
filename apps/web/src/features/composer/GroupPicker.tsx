@@ -40,12 +40,12 @@ export function GroupPicker({ value, onChange, disabled }: { value: string; onCh
     return () => { active = false; };
   }, [services, session]);
   return <div>
-    <Field label="Group">{id => <select id={id} value={value} required disabled={disabled || loading} onChange={e => onChange(e.target.value)}>
-      <option value="">Choose a group</option>
+    <Field label="Space">{id => <select id={id} value={value} required disabled={disabled || loading} onChange={e => onChange(e.target.value)}>
+      <option value="">Choose a space</option>
       {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
     </select>}</Field>
-    {loading && <Spinner label="Loading groups"/>}
+    {loading && <Spinner label="Loading spaces"/>}
     {error && <Notice kind="error">{error}</Notice>}
-    {!loading && !groups.length && <p className="hint">Open <Link to="/groups">your groups</Link> to create a group or check your memberships.</p>}
+    {!loading && !groups.length && <p className="hint">Open <Link to="/spaces">your spaces</Link> to create a space or check your memberships.</p>}
   </div>;
 }

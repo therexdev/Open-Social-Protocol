@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "four-column-images-0.15.9",
+  "release": "spaces-navigation-0.15.10",
   "claimsFeedLoading": 3,
   "reactionManaPreference": 1,
   "claimsShareMenu": 1,
@@ -227,5 +227,7 @@
   "fullWorkspaceImages": 1,
   "profileSectionUrls": 1,
   "stableProfileTabs": 1,
-  "wideImageGalleryColumns": 4
+  "wideImageGalleryColumns": 4,
+  "spacesNavigation": 1,
+  "legacyGroupsRedirect": 301
 }

@@ -9,7 +9,7 @@ const deployment=JSON.parse(await readFile('deployments/mainnet.json','utf8'));
 const account='1EiR6tc8jtVK6boR5w1chjq17XEXXHiNk4', postId=toBase64url(new Uint8Array(32).fill(25));
 const sealed=encryptContent({content:{version:1,text:'Background profile post has finished loading.',media:[]}});
 const post:any={postId,author:account,versionNumber:1,contentHash:toBase64url(sealed.contentHash),envelope:toBase64url(sealed.bytes),state:0,audience:0,media:[],replyTo:'',labels:[],reactions:{total:0,byType:{}},replyCount:0,createdAt:String(Date.now()),updatedAt:String(Date.now())};
-const out=path.resolve('validation/profile-tabs-0158');await mkdir(out,{recursive:true});
+const out=path.resolve(process.env.OSP_VALIDATION_OUTPUT||'validation/profile-tabs-0158');await mkdir(out,{recursive:true});
 const server=createServer(async(req,res)=>{try{const pathname=new URL(req.url!,'http://localhost').pathname;const file=pathname.includes('.')?pathname:'/index.html';const bytes=await readFile(path.join(path.resolve('apps/web/dist'),file));res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.json')?'application/json':file.endsWith('.svg')?'image/svg+xml':'text/html');res.end(bytes);}catch{res.writeHead(404);res.end();}});
 await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));const origin=`http://127.0.0.1:${(server.address() as any).port}`;
 const browser=await pw.launch({...(chromium&&{executablePath:await chromium.executablePath(),args:chromium.args}),headless:true});
@@ -39,7 +39,7 @@ for(const width of [390,1440]){
   release();await page.getByText('Background profile post has finished loading.',{exact:true}).waitFor({state:'attached'});
   if(await page.getByRole('tab',{name:'Music',exact:true}).getAttribute('aria-selected')!=='true')throw Error('Background post reset tab');
   const backgroundNode=await page.getByText('Background profile post has finished loading.',{exact:true}).elementHandle();
-  for(const [title,tab] of [['Photos','photos'],['Videos','videos'],['Groups','groups'],['About','about'],['Music','music']]){
+  for(const [title,tab] of [['Photos','photos'],['Videos','videos'],['Spaces','spaces'],['About','about'],['Music','music']]){
    await page.getByRole('tab',{name:title,exact:true}).click();if(new URL(page.url()).searchParams.get('tab')!==tab)throw Error(`Incorrect URL for ${title}`);
   }
   if(!await backgroundNode!.evaluate(node=>node.isConnected))throw Error('Switching sections unmounted background posts');
@@ -48,6 +48,11 @@ for(const width of [390,1440]){
   const copiedMusic=page.url();await page.reload();await page.getByRole('tab',{name:'Music',exact:true}).waitFor();if(await page.getByRole('tab',{name:'Music',exact:true}).getAttribute('aria-selected')!=='true')throw Error('Reload lost Music');
   await page.goto(`${origin}/u/${account}?tab=photos`);await page.getByRole('tab',{name:'Photos',exact:true}).waitFor();if(await page.getByRole('tab',{name:'Photos',exact:true}).getAttribute('aria-selected')!=='true')throw Error('Direct link lost Photos');
   await page.screenshot({path:path.join(out,`photos-${width}.png`)});
+  await page.goto(`${origin}/u/${account}?tab=groups`);await page.getByRole('tab',{name:'Spaces',exact:true}).waitFor();
+  if(await page.getByRole('tab',{name:'Spaces',exact:true}).getAttribute('aria-selected')!=='true')throw Error('Legacy Groups profile link lost Spaces');
+  if(await page.getByRole('tab',{name:'Spaces',exact:true}).locator('svg path').getAttribute('d')===await page.getByRole('tab',{name:'About',exact:true}).locator('svg path').getAttribute('d'))throw Error('Spaces icon missing');
+  if(width>700&&await page.locator('#desktop-nav a[href="/spaces"]').count()!==1)throw Error('Spaces navigation missing');
+  await page.screenshot({path:path.join(out,`spaces-${width}.png`)});
   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Profile horizontal overflow');
   results.push({width,backgroundKeptMusic:true,sectionUrls:true,backgroundPostRetained:true,historyRestoresTab:true,reloadRestoresTab:true,directPhotos:true,musicUrl:new URL(copiedMusic).pathname+new URL(copiedMusic).search,errors});
  }catch(error){release();results.push({width,error:String(error),errors});await page.screenshot({path:path.join(out,`error-${width}.png`)});}

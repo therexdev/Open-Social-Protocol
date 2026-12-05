@@ -164,7 +164,7 @@ export async function readCollection(
     throw new Error("Invalid collection name.");
   const bannerIndex = "banner" in data ? data.banner : undefined;
   if (bannerIndex !== undefined && (record.kind !== 2 || bannerIndex !== 0 || content.media.length !== 1))
-    throw new Error("Invalid group banner metadata.");
+    throw new Error("Invalid space banner metadata.");
   const banner = bannerIndex === 0 ? attachmentFromContent(content, 0) : undefined;
   if (banner) validateBanner(ctx, banner);
   return { ...collection, name: data.name, ...(banner && { banner }) };
@@ -177,7 +177,7 @@ function validateBanner(ctx: LibraryContext, banner: MediaAttachment) {
   if (banner.mime !== "image/jpeg" || banner.contentHash.length !== 32 ||
       !banner.encryption || fromBase64url(banner.encryption.key).length !== 32 ||
       fromBase64url(banner.encryption.nonce).length !== 24)
-    throw new Error("Group banners must be encrypted photos stored on this network.");
+    throw new Error("Space banners must be encrypted photos stored on this network.");
 }
 async function recipientKeys(
   ctx: LibraryContext,
@@ -250,7 +250,7 @@ export async function saveCollection(
   const banner = input.banner === undefined ? previous?.banner : input.banner ?? undefined;
   if (banner) {
     if (input.kind !== 2 || input.audience !== AUDIENCE.CUSTOM)
-      throw new Error("Banners are supported for private groups.");
+      throw new Error("Banners are supported for private spaces.");
     validateBanner(ctx, banner);
   }
   const checkCurrent = async () => {

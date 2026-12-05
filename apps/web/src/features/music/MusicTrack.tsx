@@ -11,7 +11,7 @@ import { MusicCover } from "./MusicCover";
 import { musicDuration, publicMusicStream } from "./musicService";
 import { playableMusic } from "./musicAccessService";
 export const musicAudienceLabel = (record: MusicRecord) =>
-  record.audience === 2 ? "Group" : record.audience === 1 ? "Friends" : "Public";
+  record.audience === 2 ? "Space" : record.audience === 1 ? "Friends" : "Public";
 export function MusicTrack({
   id,
   record,

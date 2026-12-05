@@ -361,7 +361,7 @@ function TrackPage({ id }: { id: string }) {
                 <>
                   {!eligible && (
                     <Notice>
-                      This track is restricted to the uploader’s current friends or group members,
+                      This track is restricted to the uploader’s current friends or space members,
                       or access is blocked.
                     </Notice>
                   )}

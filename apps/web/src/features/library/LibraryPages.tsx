@@ -131,7 +131,7 @@ export function CollectionEditor({
   return (
     <Card
       title={`${previous ? "Manage" : "Create"} ${
-        kind === 2 ? "group" : "album"
+        kind === 2 ? "space" : "album"
       }`}
     >
       <form
@@ -153,7 +153,7 @@ export function CollectionEditor({
           )}
         </Field>
         {kind === 2 && <GroupBannerPicker current={original?.banner} value={banner} onChange={setBanner} disabled={busy || restoring} onBusyChange={setPreparing}/>}
-        {resumed && <Notice>Your unfinished group edit was restored. Saving resumes the same banner upload.</Notice>}
+        {resumed && <Notice>Your unfinished space edit was restored. Saving resumes the same banner upload.</Notice>}
         {kind === 1 && (
           <Field label="Who can see this album">
             {(id) => (
@@ -180,7 +180,7 @@ export function CollectionEditor({
         )}
         <p className="hint">
           {kind === 2
-            ? "Members can post in this group. New members receive future group posts."
+            ? "Members can post in this space. New members receive future posts."
             : "You can add and remove photos without uploading them again. Added members receive the existing album too."}{" "}
           Removing someone stops future sharing and removes the collection from
           their current view. Earlier content and keys may remain in their
@@ -198,7 +198,7 @@ export function CollectionEditor({
             busy={busy}
             disabled={!ctx.submit || preparing || restoring}
           >
-            Save {kind === 2 ? "group" : "album"}
+            Save {kind === 2 ? "space" : "album"}
           </Button>
           <Button disabled={busy} onClick={onCancel}>
             Cancel
@@ -268,7 +268,7 @@ export function CollectionList({
           onClick={() => setCreating(true)}
           disabled={!ctx.submit}
         >
-          Create {kind === 2 ? "group" : "album"}
+          Create {kind === 2 ? "space" : "album"}
         </Button>
       )}
       {creating && (
@@ -290,7 +290,7 @@ export function CollectionList({
       {!busy && !items.length && !error && (
         <Empty>
           {kind === 2
-            ? "No groups yet. Groups shared with you appear here."
+            ? "No spaces yet. Spaces shared with you appear here."
             : "No albums yet."}
         </Empty>
       )}
@@ -309,7 +309,7 @@ export function CollectionList({
                 <Button onClick={() => choose(item)}>Add to this album</Button>
               ) : (
                 <Link className="btn" to={`/collections/${item.id}`}>
-                  Open {kind === 2 ? "group" : "album"}
+                  Open {kind === 2 ? "space" : "album"}
                 </Link>
               )}
             </Card>
@@ -519,14 +519,14 @@ export function PhotoGallery({
     </div>
   );
 }
-export function GroupsPage() {
+export function SpacesPage() {
   return (
     <div className="page">
       <div className="page-header">
-        <h1>Your groups</h1>
+        <h1>Your spaces</h1>
       </div>
       <p className="muted">
-        Private spaces shared with you, including groups you created.
+        Private spaces shared with you, including spaces you created.
       </p>
       <CollectionList kind={2} />
     </div>
@@ -595,12 +595,12 @@ function CollectionDetail({ id, ctx }: { id: string; ctx: LibraryContext }) {
       <div className="page-header">
         <div>
           <p className="eyebrow">
-            {collection.record.kind === 2 ? "PRIVATE GROUP" : "PHOTO ALBUM"}
+            {collection.record.kind === 2 ? "PRIVATE SPACE" : "PHOTO ALBUM"}
           </p>
           <h1>{collection.name}</h1>
         </div>
         {mine && (
-          <Button onClick={() => setEditing((v) => !v)}>{editing ? "Close settings" : collection.record.kind === 2 ? "Manage group" : "Manage sharing"}</Button>
+          <Button onClick={() => setEditing((v) => !v)}>{editing ? "Close settings" : collection.record.kind === 2 ? "Manage space" : "Manage sharing"}</Button>
         )}
       </div>
       </div>
@@ -617,7 +617,7 @@ function CollectionDetail({ id, ctx }: { id: string; ctx: LibraryContext }) {
       )}
       {collection.record.kind === 2 ? (
         <>
-          <Tabs value={tab} onChange={setTab} label="Group views" options={[{ value: "posts", label: "Posts" }, { value: "music", label: "Music" }]}/>
+          <Tabs value={tab} onChange={setTab} label="Space views" options={[{ value: "posts", label: "Posts" }, { value: "music", label: "Music" }]}/>
           <section role="tabpanel" aria-label="Posts" hidden={tab !== "posts"} className="stack"><GroupFeed collection={collection}/></section>
           {tab === "music" && <section role="tabpanel" aria-label="Music"><GroupMusic key={`${collection.id}:${collection.record.revision}`} groupId={collection.id}/></section>}
         </>
@@ -667,7 +667,7 @@ function GroupFeed({ collection }: { collection: Collection }) {
         posts={publishing.posts.filter((d) => d.collectionId === collection.id)}
         indexed={posts.items}
       />
-      <Card title="Post in this group">
+      <Card title="Post in this space">
         <ComposerForm
           collectionId={collection.id}
           defaultAudience={AUDIENCE.CUSTOM}

@@ -128,7 +128,7 @@ describe("publishDraft", () => {
     const draft = newDraft(session.identity.account, { text: "edit", audience: AUDIENCE.EVERYONE, mediaUrls: [],
       edit: { postId: toBase64url(postId), previousVersion: toBase64url(hash), versionNumber: 2 } });
     await expect(publishDraft({ session, protocol, indexer, payment: "self-only" }, { draft,
-      media: [{ url: "https://example.test/original.jpg", mime: "image/jpeg", contentHash: hash, size: 5 }] })).rejects.toThrow(kind === "group" ? "Group posts must keep" : "Replies in a private thread must stay private");
+      media: [{ url: "https://example.test/original.jpg", mime: "image/jpeg", contentHash: hash, size: 5 }] })).rejects.toThrow(kind === "group" ? "Space posts must keep" : "Replies in a private thread must stay private");
     expect(provider.sent).toHaveLength(0);
   });
   it("persists the attempt before anything is submitted, so a crash cannot lead to a duplicate", async () => {

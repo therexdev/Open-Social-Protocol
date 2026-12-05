@@ -90,6 +90,18 @@ afterEach(async () => {
 });
 
 describe("App", () => {
+  it.each(["/groups", "/groups/"])("opens Spaces from the old %s link without losing query or fragment", async path => {
+    const vault = createVaultStore({ storage: memoryStorage(), kdf, passkey: unsupportedPasskey });
+    await vault.getState().init();
+    await vault.getState().create("correct horse battery");
+    const context = "?from=bookmark#members";
+    const { container } = await render(path + context, vault);
+    expect(container.querySelector('[data-testid="route-location"]')?.textContent).toBe("/spaces" + context);
+    expect(container.querySelector("h1")?.textContent).toBe("Your spaces");
+    expect(container.querySelector('#desktop-nav a[href="/spaces"]')?.textContent).toBe("Spaces");
+    expect(container.querySelector('#desktop-nav a[href="/groups"]')).toBeNull();
+  });
+
   it.each(["/messages", "/messages/legacy", "/messages/legacy/", "/chats/legacy", "/chats/legacy/history"])("opens current Chats from retired URL %s and preserves link context", async path => {
     const vault = createVaultStore({ storage: memoryStorage(), kdf, passkey: unsupportedPasskey });
     await vault.getState().init();

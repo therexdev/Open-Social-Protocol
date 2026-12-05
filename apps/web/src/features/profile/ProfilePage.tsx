@@ -21,7 +21,7 @@ import { RelationshipActions, useGraph } from "../friends/RelationshipActions";
 import { useCanAct } from "../session";
 import { useProfileInfo } from "./useProfileName";
 
-const profileTabs = ["posts", "photos", "music", "videos", "groups", "about"] as const;
+const profileTabs = ["posts", "photos", "music", "videos", "spaces", "about"] as const;
 type ProfileTab = typeof profileTabs[number];
 
 export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccount?: string; resolvedHandle?: string } = {}) {
@@ -30,7 +30,8 @@ export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccou
   const navigate = useNavigate();
   const location = useLocation();
   const [search, setSearch] = useSearchParams();
-  const requestedTab = search.get("tab") === "images" ? "photos" : search.get("tab");
+  const rawTab = search.get("tab");
+  const requestedTab = rawTab === "images" ? "photos" : rawTab === "groups" ? "spaces" : rawTab;
   // Keep navigation in the URL so a late address-to-handle redirect, reload,
   // shared link, or browser Back cannot reset a user's selected section.
   const tab: ProfileTab = profileTabs.includes(requestedTab as ProfileTab) ? requestedTab as ProfileTab : "posts";
@@ -56,8 +57,8 @@ export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccou
     const changed = () => setMobileTabs(query.matches);
     query.addEventListener("change", changed); return () => query.removeEventListener("change", changed);
   }, []);
-  const tabOrder: typeof tab[] = mobileTabs ? ["posts", "groups", "about", "photos", "music", "videos"] : ["posts", "photos", "music", "videos", "groups", "about"];
-  const tabIcons: Record<typeof tab, IconName> = { posts: "list", groups: "people", about: "info", photos: "photo", music: "music", videos: "play" };
+  const tabOrder: typeof tab[] = mobileTabs ? ["posts", "spaces", "about", "photos", "music", "videos"] : ["posts", "photos", "music", "videos", "spaces", "about"];
+  const tabIcons: Record<typeof tab, IconName> = { posts: "list", spaces: "spaces", about: "info", photos: "photo", music: "music", videos: "play" };
   const posts = usePagedPosts((cursor) => indexer.accountPosts(account, { ...(cursor && { cursor }), ...(viewer && { viewer }), limit: 20 }), [indexer, account, viewer], { indexer });
   const mine = me === account;
   const view = info?.view;
@@ -110,7 +111,7 @@ export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccou
       {tab === "videos" && <VideoSection key={`${account}:${viewer ?? "guest"}`} owner={account}/>}
       {tab === "music" && <MusicSection owner={account}/>}
       {tab === "photos" && <PhotoGallery key={`${account}:${viewer ?? "locked"}`} owner={account}/>}
-      {tab === "groups" && <CollectionList key={`${account}:${viewer ?? "locked"}`} kind={2} owner={account}/>}
+      {tab === "spaces" && <CollectionList key={`${account}:${viewer ?? "locked"}`} kind={2} owner={account}/>}
       {tab === "about" && <Card title={`About ${info?.displayName || shortAddress(account)}`}><p className="profile-about-bio">{info?.bio || "No bio added yet."}</p><p className="hint">Account address</p><p className="mono address"><ProfileCopyText text={account} label={`Copy wallet address: ${account}`} copiedMessage="Wallet address copied">{account}</ProfileCopyText></p></Card>}
       <section className="stack" hidden={tab !== "posts"} aria-label={mine ? "Your posts" : "Posts"}>
       {mine && <QuickComposer account={account} name={info?.displayName}/>}

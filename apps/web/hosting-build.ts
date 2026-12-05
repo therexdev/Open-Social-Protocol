@@ -28,6 +28,7 @@ export function hostingBuild(): Plugin {
       writeFileSync(htaccess, readFileSync(htaccess, "utf8")
         .replace("RewriteBase /", `RewriteBase ${base}`)
         .replaceAll(" /chats", ` ${base}chats`)
+        .replaceAll(" /spaces", ` ${base}spaces`)
         .replace("RewriteRule . /index.html", `RewriteRule . ${base}index.html`));
       const privacy = resolve(out, "privacy/index.html");
       writeFileSync(privacy, readFileSync(privacy, "utf8").replace(/href="\/(?!\/)/g, `href="${base}`));

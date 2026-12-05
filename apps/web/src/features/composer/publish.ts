@@ -310,7 +310,7 @@ export async function buildPublishPlan(input: PublishInput): Promise<PublishPlan
     epoch = input.edit?.versionNumber ?? 1;
     if (input.collectionId) {
       const collection = (await input.chain.reads.publications.get_collection?.({ id: bytesOf(input.collectionId) }))?.value;
-      if (!collection || collection.closed || collection.kind !== 2 || (collection.owner !== input.me.account && !collection.members.includes(input.me.account))) throw new PublishError("You no longer have access to this group.");
+      if (!collection || collection.closed || collection.kind !== 2 || (collection.owner !== input.me.account && !collection.members.includes(input.me.account))) throw new PublishError("You no longer have access to this space.");
       selected = [...new Set([collection.owner, ...collection.members])].filter(a => a !== input.me.account);
       epoch = collection.revision;
     }

@@ -22,7 +22,7 @@ vi.mock("../friends/RelationshipActions", () => ({ RelationshipActions: () => nu
 vi.mock("../feed/PostCard", () => ({ PostCard: ({ post }: { post: PostView }) => <article data-post={post.postId}>Loaded background post</article> }));
 vi.mock("../music/MusicSection", () => ({ MusicSection: () => <section data-music><input aria-label="Music search"/></section> }));
 vi.mock("../media/VideoSection", () => ({ VideoSection: () => <section data-videos>Videos</section> }));
-vi.mock("../library/LibraryPages", () => ({ PhotoGallery: () => <section data-photos>Images</section>, CollectionList: () => <section data-groups>Groups</section> }));
+vi.mock("../library/LibraryPages", () => ({ PhotoGallery: () => <section data-photos>Images</section>, CollectionList: () => <section data-spaces>Spaces</section> }));
 let root: Root, box: HTMLDivElement;
 const background: Array<(page: {items: PostView[]; nextCursor: null}) => void> = [];
 beforeEach(() => {
@@ -84,9 +84,9 @@ it("keeps the profile mounted and its background request running across tabs, hi
   await act(async () => background[0]!({ items: [{postId:"done",contentHash:"hash"} as PostView], nextCursor:null }));
   expect(box.querySelector('[data-post="done"]')).toBeTruthy();
 });
-it.each(["posts", "photos", "music", "videos", "groups", "about", "images", "invalid"])("opens a copied profile URL directly in %s", async tab => {
+it.each(["posts", "photos", "music", "videos", "spaces", "groups", "about", "images", "invalid"])("opens a copied profile URL directly in %s", async tab => {
   await mount(`/@ogrex?tab=${tab}`);
-  const expected = tab === "images" ? "Photos" : tab === "invalid" ? "Posts" : tab[0]!.toUpperCase()+tab.slice(1);
+  const expected = tab === "groups" ? "Spaces" : tab === "images" ? "Photos" : tab === "invalid" ? "Posts" : tab[0]!.toUpperCase()+tab.slice(1);
   expect(selected()).toBe(expected);
 });
 it("verifies a different profile instead of carrying the previous account across navigation", async () => {

@@ -441,12 +441,12 @@ function MusicPanel({ owner }: { owner: string }) {
               >
                 <option value={0}>Public</option>
                 <option value={1}>Friends only</option>
-                <option value={2}>Group</option>
+                <option value={2}>Space</option>
               </select>
             )}
           </Field>
           {audience === 2 && (
-            <Field label="Group">
+            <Field label="Space">
               {(id) => (
                 <select
                   id={id}
@@ -454,7 +454,7 @@ function MusicPanel({ owner }: { owner: string }) {
                   disabled={busy || !!draft}
                   onChange={(e) => setGroupId(e.target.value)}
                 >
-                  <option value="">Choose a group</option>
+                  <option value="">Choose a space</option>
                   {groups.map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.name}
@@ -466,7 +466,7 @@ function MusicPanel({ owner }: { owner: string }) {
           )}
           {audience === 2 && !groups.length && (
             <Notice>
-              Join or <Link to="/groups">create a group</Link> before choosing group access.
+              Join or <Link to="/spaces">create a space</Link> before choosing space access.
             </Notice>
           )}
           <Field
@@ -489,7 +489,7 @@ function MusicPanel({ owner }: { owner: string }) {
           {Number(unlockPrice) > 0 && (
             <Notice>
               Keep Open Social open and unlocked to deliver purchases automatically. Buyers can
-              refund undelivered access after 24 hours. Friends and group restrictions still apply
+              refund undelivered access after 24 hours. Friends and space restrictions still apply
               to paid tracks.
             </Notice>
           )}

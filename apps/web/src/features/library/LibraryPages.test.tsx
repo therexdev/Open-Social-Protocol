@@ -67,9 +67,9 @@ it("opens on Posts, loads music only in its tab, and preserves a post draft acro
 
 it("only exposes group settings to the owner and hides the content after lock", async () => {
   mocks.session = { identity: { account: "member" } };
-  await show(<CollectionPage/>); expect(box.textContent).not.toContain("Manage group");
+  await show(<CollectionPage/>); expect(box.textContent).not.toContain("Manage space");
   mocks.session = { identity: { account: "owner" } };
-  await show(<CollectionPage/>); await click("Manage group");
+  await show(<CollectionPage/>); await click("Manage space");
   expect(box.querySelector('input[accept="image/*"]')).toBeTruthy();
   mocks.session = undefined; await show(<CollectionPage/>);
   expect(box.querySelector('[role="tablist"]')).toBeNull();
@@ -89,21 +89,21 @@ it("holds the selected mobile file until reading completes and prevents saving d
   Object.defineProperty(input, "value", { configurable: true, get: () => selectedPath, set: value => { selectedPath = value; } });
   vi.mocked(preparePhoto).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   await select(input);
-  expect(selectedPath).toBe("C:/fakepath/banner.jpg"); expect(button("Save group").disabled).toBe(true);
+  expect(selectedPath).toBe("C:/fakepath/banner.jpg"); expect(button("Save space").disabled).toBe(true);
   await save(); expect(saveCollection).not.toHaveBeenCalled();
   await act(async () => finish(Uint8Array.of(255, 216, 255, 217)));
-  expect(selectedPath).toBe(""); expect(box.querySelector('img[alt="Group banner"]')).toBeTruthy();
+  expect(selectedPath).toBe(""); expect(box.querySelector('img[alt="Space banner"]')).toBeTruthy();
   expect(preparePhoto).toHaveBeenCalledWith(expect.any(File), expect.any(AbortSignal), PHOTO_MAX_BYTES - 16);
 });
 
 it("offers the Files picker after an unreadable banner and performs no upload when selecting", async () => {
   await edit(); vi.mocked(preparePhoto).mockRejectedValueOnce(new PhotoReadError("NotReadableError"));
   await select();
-  const files = box.querySelector<HTMLInputElement>('input[aria-label="Choose group banner from files"]')!;
+  const files = box.querySelector<HTMLInputElement>('input[aria-label="Choose space banner from files"]')!;
   expect(files.hasAttribute("accept")).toBe(false);
   const open = vi.spyOn(files, "click"); await click("Choose from files"); expect(open).toHaveBeenCalledOnce();
   await select(files); expect(box.textContent).not.toContain("could not read");
-  expect(box.querySelector('img[alt="Group banner"]')).toBeTruthy(); expect(saveCollection).not.toHaveBeenCalled();
+  expect(box.querySelector('img[alt="Space banner"]')).toBeTruthy(); expect(saveCollection).not.toHaveBeenCalled();
 });
 
 it("persists the encrypted banner before saving and restores the exact upload after an interrupted edit", async () => {
@@ -114,7 +114,7 @@ it("persists the encrypted banner before saving and restores the exact upload af
     throw Error("Connection interrupted");
   });
   await save(); const draft = mocks.saved!;
-  await edit("restored"); expect(box.textContent).toContain("unfinished group edit was restored");
+  await edit("restored"); expect(box.textContent).toContain("unfinished space edit was restored");
   await save();
   const retried = vi.mocked(saveCollection).mock.calls[1]![1].banner!;
   expect(retried.url).toBe(draft.banner!.url); expect(retried.encryption).toEqual(draft.banner!.encryption);
@@ -123,7 +123,7 @@ it("persists the encrypted banner before saving and restores the exact upload af
 
 it("can remove a selected banner and undo that change before submitting", async () => {
   await edit(); await select(); await click("Remove banner");
-  expect(box.querySelector('img[alt="Group banner"]')).toBeNull();
+  expect(box.querySelector('img[alt="Space banner"]')).toBeNull();
   await save(); expect(vi.mocked(saveCollection).mock.calls[0]![1].banner).toBeNull();
   await click("Undo banner change"); await save(); expect(vi.mocked(saveCollection).mock.calls[1]![1].banner).toBeUndefined();
 });

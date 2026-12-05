@@ -78,7 +78,7 @@ const secondary = [
   { to: "/account", label: "Members", icon: "badge" },
   { to: "/videos", label: "Videos", icon: "play" },
   { to: "/images", label: "Images", icon: "photo" },
-  { to: "/groups", label: "Groups", icon: "people" },
+  { to: "/spaces", label: "Spaces", icon: "spaces" },
   { to: "/games", label: "Games", icon: "games" },
   { to: "/notifications", label: "Activity", icon: "bell" },
   { to: "/tokens", label: "Tokens", icon: "token" },
@@ -159,7 +159,7 @@ export function Layout({ children }: { children: ReactNode }) {
     <a className="skip-link" href="#main">Skip to content</a>
     <aside className="sidebar">
       <div className="sidebar-header"><Link to="/" className="brand sidebar-brand" aria-label={`${APP_NAME} home`} title="OpenSocial home"><span className="sidebar-symbol"><BrandMark/></span><span className="sidebar-wordmark">Open<span className="brand-light">Social</span></span></Link><button type="button" className="sidebar-toggle" aria-label={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} title={sidebarCollapsed?"Expand sidebar":"Collapse sidebar"} aria-expanded={!sidebarCollapsed} aria-controls="desktop-nav" onClick={()=>updateSettings({sidebarCollapsed:!sidebarCollapsed})}><Icon name={sidebarCollapsed?"arrow":"back"} size={18}/></button></div>
-      <nav id="desktop-nav" className="desktop-nav" aria-label="Primary">{[primary[0], secondary.find(item=>item.to==="/videos")!, secondary.find(item=>item.to==="/images")!, secondary.find(item=>item.to==="/groups")!, secondary.find(item=>item.to==="/games")!, primary[2], secondary[0], primary[3], primary[4], secondary.find(item=>item.to==="/wallet")!, secondary[1]].map(item => navItem(item))}</nav>
+      <nav id="desktop-nav" className="desktop-nav" aria-label="Primary">{[primary[0], secondary.find(item=>item.to==="/videos")!, secondary.find(item=>item.to==="/images")!, secondary.find(item=>item.to==="/spaces")!, secondary.find(item=>item.to==="/games")!, primary[2], secondary[0], primary[3], primary[4], secondary.find(item=>item.to==="/wallet")!, secondary[1]].map(item => navItem(item))}</nav>
       <div className="sidebar-bottom">{navItem(secondary.find(item=>item.to==="/settings")!)}<button className="nav-item" aria-label="More" title="More" onClick={() => setMenuOpen(true)}><span className="nav-icon"><Icon name="more" size={22}/></span><span className="nav-label">More</span></button><Link className="btn btn-primary create-post" to="/compose" aria-label="Create a post" title="Create a post"><Icon name="plus" size={19}/><span className="nav-label">Create a post</span></Link><PrivacyPolicyLink footer /></div>
     </aside>
     <div className="app-workspace">

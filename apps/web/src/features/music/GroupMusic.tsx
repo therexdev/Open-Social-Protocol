@@ -62,21 +62,21 @@ export function GroupMusic({ groupId }: { groupId: string }) {
   if (!session) return null;
   return (
     <Card title="Music">
-      <p className="hint">Music shared with this group. Open a track to listen, unlock access, or join the comments.</p>
+      <p className="hint">Music shared with this space. Open a track to listen, unlock access, or join the comments.</p>
       <MusicGallery items={items}/>
       {loading ? (
         <Spinner />
       ) : (
         !items.length && (
           <Empty>
-            No group tracks yet. Choose this group when uploading from your profile’s Music tab.
+            No space tracks yet. Choose this space when uploading from your profile’s Music tab.
           </Empty>
         )
       )}
       {error && <Notice kind="error">{error} <Button disabled={loading} onClick={() => void load()}>Retry music</Button></Notice>}
       {after && (
         <Button disabled={loading} onClick={() => void load(after)}>
-          More group tracks
+          More space tracks
         </Button>
       )}
       <div className="group-music-upload"><Link className="btn" to={`/u/${session.identity.account}?tab=music`}>Upload from your Music tab</Link></div>

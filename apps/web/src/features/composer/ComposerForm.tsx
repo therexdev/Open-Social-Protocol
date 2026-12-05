@@ -271,7 +271,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
         setAudience(group ? AUDIENCE.CUSTOM : Number(event.target.value));
       }}>
         <option value={AUDIENCE.EVERYONE}>Public</option><option value={AUDIENCE.FRIENDS}>Private · friends</option><option value={AUDIENCE.CUSTOM}>Private · selected people</option>
-        {(collectionId || (!galleryOnly && !replyTo && !edit && !draft?.edit)) && <option value="group">Group</option>}
+        {(collectionId || (!galleryOnly && !replyTo && !edit && !draft?.edit)) && <option value="group">Space</option>}
       </select>}</Field></div>
       <div className="composer-modes">
         {!galleryOnly && !edit && !draft?.edit && <details ref={recordMenu} className="composer-record-menu" onKeyDown={event => { if (event.key === "Escape" && recordMenu.current) { recordMenu.current.open = false; recordMenu.current.querySelector("summary")?.focus(); } }}>
@@ -285,7 +285,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
       </div></div>
       {groupAudience && !fixedCollectionId && !draft?.collectionId && <GroupPicker value={chosenGroup} onChange={setChosenGroup} disabled={attaching || busy || capturing || media.length > 0}/>}
       {audience === AUDIENCE.CUSTOM && !groupAudience && !audienceLocked && !replyGuard && !draft?.replyGuard && !collectionId && !draft?.collectionId && <AccountPicker value={selected} onChange={setSelected} disabled={busy || !!draft?.publication}/>}
-      {collectionId && <p className="hint">Only current group members receive this post. Membership is checked again before publishing.</p>}
+      {collectionId && <p className="hint">Only current space members receive this post. Membership is checked again before publishing.</p>}
       {galleryOnly && !edit && <label className="gallery-also-post"><input type="checkbox" checked={alsoPost} onChange={e=>setAlsoPost(e.target.checked)}/>Also share as a post</label>}
       {media.length > 0 && !editingPost && <p className="hint">Remove attachments before changing who can see this post.</p>}
       {editingPost && !audienceLocked && !visibilityEditable && <p className="hint">Changing Public or Private needs the post visibility network upgrade.</p>}
@@ -303,7 +303,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
           formattingVisible={formattingVisible} formattingId={formattingId} required={!galleryOnly && !media.length && !quote}/>}
       </Field>
       </div>
-      <details className="composer-privacy"><summary><Icon name={encrypted ? "lock" : "globe"} size={16}/>{encrypted ? collectionId || groupAudience ? "Only group members can read this post." : audience === AUDIENCE.CUSTOM ? "Only selected people can read this post." : "Only your friends can read this post." : "Anyone can read this post."}</summary><p>{audience === AUDIENCE.CUSTOM ? "Encrypted for selected accounts. Removing access creates a new version; earlier copies and keys cannot be taken back." : encrypted ? friendsExplanation : everyoneExplanation}</p></details>
+      <details className="composer-privacy"><summary><Icon name={encrypted ? "lock" : "globe"} size={16}/>{encrypted ? collectionId || groupAudience ? "Only space members can read this post." : audience === AUDIENCE.CUSTOM ? "Only selected people can read this post." : "Only your friends can read this post." : "Anyone can read this post."}</summary><p>{audience === AUDIENCE.CUSTOM ? "Encrypted for selected accounts. Removing access creates a new version; earlier copies and keys cannot be taken back." : encrypted ? friendsExplanation : everyoneExplanation}</p></details>
       <div className="composer-tools">
         <Button disabled={attaching || capturing || busy || needsGroup || !can.ok || media.length >= LIMITS.maxMediaRefs} onClick={() => fileInput.current?.click()}><Icon name="upload" size={18}/>Upload</Button>
         {!galleryOnly && !collectionId && !edit && !draft?.edit && !replyTo && <Button variant={pollEnabled ? "primary" : "default"} disabled={encrypted || busy || attaching || capturing || !!draft?.publication} aria-pressed={pollEnabled} onClick={() => setPollEnabled(v => !v)}><Icon name="poll" size={18}/>Poll</Button>}

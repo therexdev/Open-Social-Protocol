@@ -6,7 +6,7 @@ const ClaimPage = lazy(() => gamePages().then(m => ({ default: m.ClaimPage })));
 const NewClaimPage = lazy(() => gamePages().then(m => ({ default: m.NewClaimPage })));
 import { MusicPage } from "./features/music/MusicPage";
 import { MusicDeliverySync } from "./features/music/MusicDeliverySync";
-import { GroupsPage, CollectionPage } from "./features/library/LibraryPages";
+import { SpacesPage, CollectionPage } from "./features/library/LibraryPages";
 /** Routes and the account gate: empty vault -> onboarding, locked -> unlock screen, unlocked -> app. */
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
@@ -115,6 +115,11 @@ function LegacyChatsRedirect() {
   return <Navigate replace to={`${path}${location.search}${location.hash}`}/>;
 }
 
+function LegacyGroupsRedirect() {
+  const location = useLocation();
+  return <Navigate replace to={`/spaces${location.search}${location.hash}`}/>;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -136,10 +141,10 @@ export function AppRoutes() {
         }
       />
       <Route
-        path="/groups"
+        path="/spaces"
         element={
           <RequireAccount>
-            <GroupsPage />
+            <SpacesPage />
           </RequireAccount>
         }
       />
@@ -232,6 +237,7 @@ export function AppRoutes() {
           </RequireAccount>
         }
       />
+      <Route path="/groups" element={<LegacyGroupsRedirect/>}/>
       <Route path="/messages/*" element={<LegacyChatsRedirect/>}/>
       <Route path="/chats/legacy/*" element={<LegacyChatsRedirect/>}/>
       <Route

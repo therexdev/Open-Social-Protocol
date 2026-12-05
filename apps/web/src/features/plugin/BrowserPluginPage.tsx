@@ -20,7 +20,7 @@ export function BrowserPluginPage() {
       </div>
     </section>
     <section className="plugin-features" aria-label="What the plugin does">
-      <article><Icon name="layers" size={25}/><h2>A home beside any tab</h2><p>The new OpenSocial look, with KAI, Images, Videos, groups, private messages and your familiar post actions in one side panel.</p></article>
+      <article><Icon name="layers" size={25}/><h2>A home beside any tab</h2><p>The new OpenSocial look, with KAI, Images, Videos, spaces, private messages and your familiar post actions in one side panel.</p></article>
       <article><Icon name="globe" size={25}/><h2>Your feed in more places</h2><p>Choose to see Open Social posts inside supported Facebook and X feeds. Connect each site only when you want to.</p></article>
       <article><Icon name="send" size={25}/><h2>Share while you’re there</h2><p>Use the Open Social checkbox in a supported site’s composer to share your text and the published post link with your Open Social audience.</p></article>
     </section>

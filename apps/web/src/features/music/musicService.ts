@@ -182,7 +182,7 @@ export function newMusicDraft(input: {
     ![0, 1, 2].includes(audience) ||
     (audience === 2 && (!input.groupId || fromBase64url(input.groupId).length !== 32))
   )
-    throw new Error("Choose a valid audience and group.");
+    throw new Error("Choose a valid audience and space.");
   const encrypted = audience !== 0 || BigInt(price) > 0n;
   if ((encrypted || artist || description) && input.config.version < 2)
     throw new Error("These music features need the updated contracts.");

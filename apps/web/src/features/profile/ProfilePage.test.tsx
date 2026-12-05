@@ -48,11 +48,11 @@ it("uses the requested mobile order and keeps the existing desktop order", async
   vi.stubGlobal("matchMedia", () => query);
   await mount(peer);
   const labels = () => [...box.querySelectorAll('[role="tab"]')].map(tab => tab.textContent);
-  expect(labels()).toEqual(["Posts", "Groups", "About", "Photos", "Music", "Videos"]);
+  expect(labels()).toEqual(["Posts", "Spaces", "About", "Photos", "Music", "Videos"]);
   expect(box.querySelectorAll('[role="tab"] svg.icon')).toHaveLength(6);
   expect([...box.querySelectorAll('[role="tab"]')].map(tab => tab.getAttribute("title"))).toEqual(labels());
   query.matches = false; await act(async () => changed());
-  expect(labels()).toEqual(["Posts", "Photos", "Music", "Videos", "Groups", "About"]);
+  expect(labels()).toEqual(["Posts", "Photos", "Music", "Videos", "Spaces", "About"]);
 });
 it("copies the visible wallet address in the header and About view without separate copy buttons", async () => {
   await mount(self);
