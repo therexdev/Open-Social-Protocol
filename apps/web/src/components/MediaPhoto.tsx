@@ -10,12 +10,12 @@ import { loadVerifiedMedia } from "../api/verifiedMedia";
 
 interface PhotoSource { location: string; hash: string; mime: string; size?: number; encryption?: { key: string; nonce: string } }
 export interface MediaPhotoProps extends PhotoSource {
-  alt?: string; decorative?: boolean; preview?: boolean;
+  alt?: string; decorative?: boolean; preview?: boolean; eager?: boolean;
   /** A bounded preview authenticated by the same post envelope as the original. */
   thumbnail?: { url: string; contentHash: string; mime: string; size?: number; encryption?: PhotoSource["encryption"] };
 }
 /** Only verified raster bytes become a blob URL. Private URLs are revoked on lock/unmount. */
-export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo", encryption, decorative = false, preview = true, thumbnail }: MediaPhotoProps) {
+export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo", encryption, decorative = false, preview = true, eager = false, thumbnail }: MediaPhotoProps) {
   const services = useOptionalServices();
   const gateways = useSettings(s => s.ipfsGateways);
   const session = useVault(s => s.session);
@@ -31,6 +31,7 @@ export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo",
   const hasThumbnail = !!thumbnail && !!thumbnail.encryption === !!encryption && failedThumbnail !== id;
   const source: PhotoSource = hasThumbnail ? { location: thumbnail!.url, hash: thumbnail!.contentHash, mime: thumbnail!.mime, size: thumbnail!.size, encryption: thumbnail!.encryption } : { location, hash, mime, size, encryption };
   const sourceKey = JSON.stringify(source);
+  const shouldLoad = visible || eager;
   useEffect(() => {
     if (!host.current || typeof IntersectionObserver === "undefined") { setVisible(true); setInViewport(true); return; }
     const observer = new IntersectionObserver(entries => setVisible(entries.some(e => e.isIntersecting)), { rootMargin: "1000px" });
@@ -43,7 +44,9 @@ export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo",
   useEffect(() => () => { if (loaded?.url) URL.revokeObjectURL(loaded.url); }, [loaded?.url]);
   useEffect(() => () => { if (original?.url) URL.revokeObjectURL(original.url); }, [original?.url]);
   const read = useCallback(async (photo: PhotoSource, signal: AbortSignal, priority: () => number) => {
-    if (!(IMAGE_MIMES as readonly string[]).includes(photo.mime)) throw new Error("Unsupported photo format");
+    // Federated posts (including Aura) may contain GIFs. Display their verified
+    // original bytes directly so the animation is preserved; uploads are unchanged.
+    if (photo.mime !== "image/gif" && !(IMAGE_MIMES as readonly string[]).includes(photo.mime)) throw new Error("Unsupported photo format");
     const bytes = await loadVerifiedMedia(photo.location, photo.hash, signal, async sharedSignal => {
       if (photo.location.startsWith("osp-photo://")) {
         if (!services?.protocol) throw new Error("Connect to the photo archive to load this photo.");
@@ -82,7 +85,7 @@ export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo",
   useEffect(() => {
     if (encryption && !session) { setLoaded(undefined); return; }
     if (current.current?.id !== id || encryption && current.current?.session !== session) setLoaded(undefined);
-    if (!visible || current.current?.id === id && current.current.url && (!encryption || current.current.session === session)) return;
+    if (!shouldLoad || current.current?.id === id && current.current.url && (!encryption || current.current.session === session)) return;
     const controller = new AbortController();
     const priority = () => {
       const box = host.current?.getBoundingClientRect();
@@ -98,7 +101,7 @@ export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo",
       else setLoaded({ id,error: error instanceof Error ? error.message : "Photo unavailable",session });
     });
     return () => controller.abort();
-  },[id,sourceKey,visible,retry,read,encryption ? session : undefined]);
+  },[id,sourceKey,shouldLoad,retry,read,encryption ? session : undefined]);
   // The small preview is only a fast placeholder. Upgrade photos that are on
   // screen through the same bounded, authenticated queue; do not download full
   // originals for every post ahead of the reader or for decorative thumbnails.

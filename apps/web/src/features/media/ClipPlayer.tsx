@@ -9,16 +9,16 @@ import type { MediaAttachment } from "../composer/publish";
 import { clipStreamUrl, loadClip, loadClipBlob } from "./clipArchive";
 import { queueVideoPreview } from "./videoPoster";
 
-type ClipPlayerProps = { media: MediaAttachment; verifyAccess?: () => Promise<void>; playbackActive?: boolean };
+type ClipPlayerProps = { media: MediaAttachment; verifyAccess?: () => Promise<void>; playbackActive?: boolean; preloadNearby?: boolean };
 
-export function ClipPlayer({ media, verifyAccess, playbackActive }: ClipPlayerProps) {
+export function ClipPlayer({ media, verifyAccess, playbackActive, preloadNearby }: ClipPlayerProps) {
   const session = useVault(s => s.session);
   const { protocol } = useServices();
   const scope = [protocol?.chainId, session?.identity.account, media.url, toBase64url(media.contentHash), media.encryption?.nonce, media.videoPoster?.contentHash].join("/");
-  return <VerifiedClipPlayer key={scope} media={media} verifyAccess={verifyAccess} playbackActive={playbackActive}/>;
+  return <VerifiedClipPlayer key={scope} media={media} verifyAccess={verifyAccess} playbackActive={playbackActive} preloadNearby={preloadNearby}/>;
 }
 
-function VerifiedClipPlayer({ media, verifyAccess, playbackActive }: ClipPlayerProps) {
+function VerifiedClipPlayer({ media, verifyAccess, playbackActive, preloadNearby }: ClipPlayerProps) {
   const { protocol } = useServices(), session = useVault(s => s.session);
   const [url, setUrl] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [visible, setVisible] = useState(false);
@@ -89,7 +89,9 @@ function VerifiedClipPlayer({ media, verifyAccess, playbackActive }: ClipPlayerP
   useEffect(() => {
     // Public hosted clips can request a small metadata range. Private or legacy
     // clips without a stream wait for Play instead of downloading a whole video.
-    if (playbackActive !== undefined || !isVideo || !visible || poster || !permitted || url || error) return;
+    const prepareReel = playbackActive === false && preloadNearby;
+    const prepareFeed = playbackActive === undefined && visible && !poster;
+    if (!(prepareReel || prepareFeed) || !isVideo || !permitted || url || error) return;
     let cancelled = false;
     void queueVideoPreview(async () => {
       if (cancelled || !protocol) return;
@@ -106,11 +108,11 @@ function VerifiedClipPlayer({ media, verifyAccess, playbackActive }: ClipPlayerP
       cancelled = true;
       previewController.current?.abort();
     };
-  }, [isVideo, visible, !!poster, permitted, url, error, protocol, playbackActive]);
+  }, [isVideo, visible, !!poster, permitted, url, error, protocol, playbackActive, preloadNearby]);
   const title = media.altText || (isVideo ? "Video" : "Audio recording");
   return <div className={`clip-player${isVideo ? " clip-video" : ""}`} ref={host}>
     {url && permitted ? (
-      isVideo ? <video ref={video} src={url} controls muted={playbackActive !== undefined} loop={playbackActive !== undefined} autoPlay={playRequested.current && playbackActive !== false} playsInline preload="metadata" crossOrigin="anonymous" aria-label={title}
+      isVideo ? <video ref={video} src={url} controls muted={playbackActive !== undefined} loop={playbackActive !== undefined} autoPlay={playRequested.current && playbackActive !== false} playsInline preload={playbackActive ? "auto" : "metadata"} crossOrigin="anonymous" aria-label={title}
         onLoadedData={event => { if (!playRequested.current && event.currentTarget.currentTime === 0) event.currentTarget.currentTime = 0.01; }}/>
         : <audio src={url} controls autoPlay preload="metadata" crossOrigin="anonymous" aria-label={title}/>
     ) : isVideo ? <div className="video-preview">

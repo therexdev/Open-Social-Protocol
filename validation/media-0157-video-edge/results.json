@@ -1,0 +1,122 @@
+[
+  {
+    "label": "after",
+    "scenario": "videos",
+    "firstFrameMs": 3919,
+    "nextFrameMs": 87,
+    "geometry": {
+      "reel": {
+        "x": 280,
+        "y": 88,
+        "width": 1133,
+        "height": 748,
+        "top": 88,
+        "right": 1413,
+        "bottom": 836,
+        "left": 280
+      },
+      "card": {
+        "x": 280,
+        "y": 143.34375,
+        "width": 1133,
+        "height": 637.3125,
+        "top": 143.34375,
+        "right": 1413,
+        "bottom": 780.65625,
+        "left": 280
+      },
+      "video": {
+        "x": 280,
+        "y": 143.34375,
+        "width": 1133,
+        "height": 637.3125,
+        "top": 143.34375,
+        "right": 1413,
+        "bottom": 780.65625,
+        "left": 280
+      },
+      "header": {
+        "x": 280,
+        "y": 601.09375,
+        "width": 1133,
+        "height": 56.09375,
+        "top": 601.09375,
+        "right": 1413,
+        "bottom": 657.1875,
+        "left": 280
+      },
+      "footer": {
+        "x": 280,
+        "y": 682.65625,
+        "width": 1133,
+        "height": 48,
+        "top": 682.65625,
+        "right": 1413,
+        "bottom": 730.65625,
+        "left": 280
+      },
+      "videoWidth": 960,
+      "videoHeight": 540,
+      "pageOverflow": false
+    },
+    "calls": [
+      {
+        "at": 538,
+        "kind": "feed",
+        "offset": 0
+      },
+      {
+        "at": 563,
+        "kind": "rpc",
+        "methods": [
+          "chain.get_chain_id:undefined"
+        ],
+        "size": 1
+      },
+      {
+        "at": 965,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3879282768",
+          "chain.read_contract:3879282768"
+        ],
+        "size": 2
+      },
+      {
+        "at": 3008,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:1996602347"
+        ],
+        "size": 1
+      },
+      {
+        "at": 3410,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3337580452",
+          "chain.read_contract:3337580452"
+        ],
+        "size": 2
+      },
+      {
+        "at": 3692,
+        "kind": "media",
+        "hash": "YbuHm_admn_IDqoVGOApHMtL7ITuYcQljLDjfvLTyhk=",
+        "delay": 120
+      },
+      {
+        "at": 3692,
+        "kind": "media",
+        "hash": "AbqDzfmOqVwOXqTe81EFDQE-i6uTwTHzWxkwlOd120E=",
+        "delay": 120
+      },
+      {
+        "at": 10542,
+        "kind": "feed",
+        "offset": 0
+      }
+    ],
+    "errors": []
+  }
+]

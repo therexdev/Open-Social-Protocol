@@ -2,3 +2,6 @@ loading-evidence/*.png
 images-before-diagnosis/
 images-stability-*/*.png
 images-stability-*/*-image-frames.json
+
+media-0157-*/*.png
+media-0157-*/*-image-frames.json

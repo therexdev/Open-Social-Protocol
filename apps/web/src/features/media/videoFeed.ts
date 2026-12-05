@@ -7,7 +7,7 @@ export const isVideoMedia = (media: { mime: string; locations: string[] }) =>
 /** Filter ledger metadata before opening bodies or fetching media. Older indexers
  * work without a backend update. Private envelopes are checked locally. */
 export async function loadVideoPage(
-  load: (query: FeedQuery) => Promise<Page<PostView>>, query: FeedQuery,
+  load: (query: FeedQuery) => Promise<Page<PostView>>, query: FeedQuery, progress?: (items: PostView[]) => void,
 ): Promise<Page<PostView>> {
   if (query.scope === "friends" && !query.viewer) return { items: [], nextCursor: null };
   let cursor = query.cursor;
@@ -15,13 +15,14 @@ export async function loadVideoPage(
   const items = new Map<string, PostView>();
   for (let pages = 0; pages < 5; pages++) {
     visited.add(cursor);
-    const page = await load({ ...query, cursor, limit: 20, deferContent: true });
+    const page = await load({ ...query, cursor, limit: 60, deferContent: true });
     for (const post of page.items) {
       if (post.state !== LIFECYCLE.ACTIVE || post.replyTo || post.galleryOnly) continue;
       if (post.audience === 0 ? post.media.some(isVideoMedia) : !!query.viewer) items.set(post.postId, post);
     }
     const next = page.nextCursor && !visited.has(page.nextCursor) ? page.nextCursor : null;
-    if (items.size || !next || pages === 4) return { items: [...items.values()], nextCursor: next };
+    if (items.size) progress?.([...items.values()]);
+    if (items.size >= 3 || !next || pages === 4) return { items: [...items.values()], nextCursor: next };
     cursor = next;
   }
   return { items: [], nextCursor: null };

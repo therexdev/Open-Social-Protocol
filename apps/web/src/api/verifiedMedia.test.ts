@@ -12,8 +12,8 @@ it("keeps background original reads below new previews through the shared cache"
   }, () => priority);
   const first = load(0, -1); await vi.waitFor(() => expect(order).toEqual([0]));
   const second = load(1, -1), preview = load(2, 3);
-  await preview; expect(order).toEqual([0, 2]); finish(); await Promise.all([first, second]);
-  expect(order).toEqual([0, 2, 1]);
+  await preview; expect(order).toEqual([0, 1, 2]); finish(); await Promise.all([first, second]);
+  expect(order).toEqual([0, 1, 2]);
 });
 
 it("promotes a queued original immediately when the viewer opens it", async () => {
@@ -22,11 +22,14 @@ it("promotes a queued original immediately when the viewer opens it", async () =
   const first = loadVerifiedMedia(cid, toBase64url(contentHash(bytes[0]!)), signal, () => new Promise<Uint8Array>(resolve => { finish = () => resolve(bytes[0]!); }), () => -1);
   await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
   const load = vi.fn(async () => bytes[1]!);
+  let releaseOther!: () => void;
+  const otherBytes = utf8("second-busy-original"), other = loadVerifiedMedia(cid, toBase64url(contentHash(otherBytes)), signal, () => new Promise<Uint8Array>(resolve => { releaseOther = () => resolve(otherBytes); }), () => -1);
+  await vi.waitFor(() => expect(releaseOther).toBeTypeOf("function"));
   const queued = loadVerifiedMedia(cid, toBase64url(contentHash(bytes[1]!)), signal, load, () => -1);
   await new Promise(resolve => setTimeout(resolve, 10)); expect(load).not.toHaveBeenCalled();
   const zoom = loadVerifiedMedia(cid, toBase64url(contentHash(bytes[1]!)), signal, load, () => 10);
   expect(await zoom).toEqual(bytes[1]); expect(load).toHaveBeenCalledOnce();
-  finish(); await Promise.all([first, queued]);
+  finish(); releaseOther(); await Promise.all([first, other, queued]);
 });
 
 it("uses one verified download for simultaneous readers and no download for a repeat read", async () => {

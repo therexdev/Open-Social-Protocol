@@ -42,7 +42,7 @@ export function audienceLabel(audience: number): string {
   return "Selected people";
 }
 
-function MediaList({ content, reel, imagePost = false }: { content: OpenedContent; reel?: { active: boolean; mediaIndex: number }; imagePost?: boolean }) {
+function MediaList({ content, reel, imagePost = false, eagerMedia = false }: { content: OpenedContent; reel?: { active: boolean; nearby?: boolean; mediaIndex: number }; imagePost?: boolean; eagerMedia?: boolean }) {
   const [shown, setShown] = useState<Record<number, boolean>>({});
   if (!content.media || content.media.length === 0) return null;
   return (
@@ -54,9 +54,9 @@ function MediaList({ content, reel, imagePost = false }: { content: OpenedConten
           url, mime: item.mime, size: Number(item.size), contentHash: item.content_hash, altText: item.alt_text,
           videoPoster: posterReference(item),
           ...(item.mediaKey && { encryption: { key: toBase64url(item.mediaKey), nonce: toBase64url(item.nonce) } }),
-        }} playbackActive={reel?.active}/></li>;
+        }} playbackActive={reel?.active} preloadNearby={reel?.nearby}/></li>;
         const isImage = (item.mime ?? "").startsWith("image/");
-        if ((url?.startsWith("ipfs://") || url?.startsWith("osp-photo://")) && isImage) return <li key={url} className="media-item post-visual-media"><MediaPhoto preview={!imagePost} location={url} hash={toBase64url(item.content_hash)} mime={item.mime} size={Number(item.size) || undefined} thumbnail={posterReference(item)} alt={item.alt_text} encryption={item.mediaKey ? { key: toBase64url(item.mediaKey), nonce: toBase64url(item.nonce) } : undefined}/></li>;
+        if ((url?.startsWith("ipfs://") || url?.startsWith("osp-photo://")) && isImage) return <li key={url} className="media-item post-visual-media"><MediaPhoto eager={eagerMedia} preview={!imagePost} location={url} hash={toBase64url(item.content_hash)} mime={item.mime} size={Number(item.size) || undefined} thumbnail={posterReference(item)} alt={item.alt_text} encryption={item.mediaKey ? { key: toBase64url(item.mediaKey), nonce: toBase64url(item.nonce) } : undefined}/></li>;
         return (
           <li key={index} className={`media-item${isImage ? " post-visual-media" : ""}`}>
             {url ? (
@@ -83,15 +83,15 @@ function MediaList({ content, reel, imagePost = false }: { content: OpenedConten
   );
 }
 
-export function PostBody({ content, expanded = false, reel }: { content: PostContent | undefined; expanded?: boolean; reel?: { active: boolean; mediaIndex: number } }) {
+export function PostBody({ content, expanded = false, reel }: { content: PostContent | undefined; expanded?: boolean; reel?: { active: boolean; nearby?: boolean; mediaIndex: number } }) {
   if (!content) return <div className="post-opening" role="status" aria-label="Opening post"><span className="skeleton skeleton-line"/><span className="skeleton skeleton-line short"/></div>;
   switch (content.status) {
     case "plain":
     case "decrypted":
       return (
         <div className="post-body">
-          <PostText text={content.content.text} expanded={expanded}/>
-          <StoredLinkPreview raw={content.content.link_preview} text={content.content.text} hasMedia={!!content.content.media?.length}/>
+          {reel ? <div className="reel-caption"><PostText text={content.content.text} expanded={expanded}/></div> : <PostText text={content.content.text} expanded={expanded}/>}
+          {!reel && <StoredLinkPreview raw={content.content.link_preview} text={content.content.text} hasMedia={!!content.content.media?.length}/>}
           <MediaList content={content.content} reel={reel}/>
         </div>
       );
@@ -119,11 +119,11 @@ export function PostBody({ content, expanded = false, reel }: { content: PostCon
 }
 
 /** The Images feed opens the complete post; the image itself is not a lightbox control. */
-function ImagePostBody({ content }: { content: OpenedContent }) {
+function ImagePostBody({ content, eagerMedia }: { content: OpenedContent; eagerMedia?: boolean }) {
   const images = content.media.filter(item => item.mime.startsWith("image/") && item.locations.length);
   const caption = imageCaption(content.text);
   return <figure className="image-post-visual">
-    <MediaList content={{ ...content, media: images.slice(0, 1) }} imagePost/>
+    <MediaList content={{ ...content, media: images.slice(0, 1) }} imagePost eagerMedia={eagerMedia}/>
     {images.length > 1 && <span className="image-post-count"><Icon name="layers" size={14}/>{images.length} photos</span>}
     {caption && <figcaption className="image-post-caption"><span>{caption}</span></figcaption>}
   </figure>;
@@ -135,8 +135,9 @@ export interface PostCardProps {
   onChanged?: () => void;
   /** On the post page the body is not a link. */
   expanded?: boolean;
-  reel?: { active: boolean; mediaIndex: number };
+  reel?: { active: boolean; nearby?: boolean; mediaIndex: number };
   presentation?: "image";
+  eagerMedia?: boolean;
 }
 
 const standaloneClaim = ({ post, expanded, reel, presentation }: PostCardProps) => !expanded && !reel && presentation !== "image" && post.state === LIFECYCLE.ACTIVE && post.audience === AUDIENCE.EVERYONE && !post.collectionId && !!post.poll?.definition.forecast;
@@ -146,7 +147,7 @@ export function PostCard(props: PostCardProps) {
 }
 
 /** Reuse verified, locally opened content when a tag result has already read it. */
-export function OpenedPostCard({ post: original, onChanged, expanded = false, content, reel, presentation }: PostCardProps & { content: PostContent | undefined }) {
+export function OpenedPostCard({ post: original, onChanged, expanded = false, content, reel, presentation, eagerMedia }: PostCardProps & { content: PostContent | undefined }) {
   const navigate = useNavigate(), article = useRef<HTMLElement>(null);
   const post = useLivePostStats(original, article, !standaloneClaim({ post: original, expanded, reel, presentation }));
   const name = useProfileName(post.author);
@@ -237,7 +238,7 @@ export function OpenedPostCard({ post: original, onChanged, expanded = false, co
           Reply to <Link to={`/post/${post.replyTo}`}>a post</Link>
         </p>
       )}
-      {presentation === "image" && readable ? <ImagePostBody content={content.content}/> : post.poll && post.state === LIFECYCLE.ACTIVE && !reel ? <>{((content?.status === "plain" || content?.status === "decrypted") && content.content.external_ref === CLAIM_MARKER || post.poll.definition.forecast) ? <Suspense fallback={<p role="status">Opening claim…</p>}><InlineClaim postId={post.postId}/></Suspense> : <PollCard post={post} onChanged={onChanged}/>}{(content?.status === "plain" || content?.status === "decrypted") && <MediaList content={content.content}/>}</> : <PostBody content={content} expanded={expanded} reel={reel && { ...reel, active: reel.active && !kaiOpen && !experience?.conversationOpen }}/>}
+      {presentation === "image" && readable ? <ImagePostBody content={content.content} eagerMedia={eagerMedia}/> : post.poll && post.state === LIFECYCLE.ACTIVE && !reel ? <>{((content?.status === "plain" || content?.status === "decrypted") && content.content.external_ref === CLAIM_MARKER || post.poll.definition.forecast) ? <Suspense fallback={<p role="status">Opening claim…</p>}><InlineClaim postId={post.postId}/></Suspense> : <PollCard post={post} onChanged={onChanged}/>}{(content?.status === "plain" || content?.status === "decrypted") && <MediaList content={content.content}/>}</> : <PostBody content={content} expanded={expanded} reel={reel && { ...reel, active: reel.active && !kaiOpen && !experience?.conversationOpen }}/>}
       {post.quotePostId && post.quoteVersion && (content?.status === "plain" || content?.status === "decrypted") && <QuotePreview quote={{ postId: post.quotePostId, version: post.quoteVersion }}/>}
       {post.promoted && <p className="promotion-label"><Icon name="spark" size={14}/> Promoted · paid for by the author</p>}
       </div>

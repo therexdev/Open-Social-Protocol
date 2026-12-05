@@ -28,7 +28,7 @@ export function protocolReadPriority(deployment: Deployment): RpcReadPriority {
   ]);
   const priorities = new Map<string, number>();
   for (const [contract, methods, priority] of [
-    ["publications", ["get_post", "get_photo", "get_collection", "get_claims_contract"], 1],
+    ["publications", ["get_post", "get_photo", "get_music", "get_collection", "get_claims_contract"], 1],
     ["token", ["get_membership", "get_promotions"], -1],
   ] as const) {
     const definitions = ABIS[contract].methods as Record<string, { entry_point: number; read_only: boolean } | undefined>;

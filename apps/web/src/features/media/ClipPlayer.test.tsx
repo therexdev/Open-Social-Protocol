@@ -103,3 +103,26 @@ it("keeps private and legacy reels on tap-to-play instead of auto-downloading th
   expect(clipStreamUrl).toHaveBeenCalled();
   expect(loadClip).not.toHaveBeenCalled(); expect(box.querySelector("video")).toBeNull();
 });
+
+it("prepares a nearby reel without playing it, then reuses its stream when active", async () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  vi.mocked(clipStreamUrl).mockResolvedValue("https://media.example/next-reel");
+  try {
+    await act(async () => root.render(<ClipPlayer media={media} playbackActive={false} preloadNearby/>));
+    expect(box.querySelector("video")?.preload).toBe("metadata"); expect(play).not.toHaveBeenCalled();
+    await act(async () => root.render(<ClipPlayer media={media} playbackActive preloadNearby/>));
+    expect(box.querySelector("video")?.preload).toBe("auto"); expect(play).toHaveBeenCalled();
+    expect(clipStreamUrl).toHaveBeenCalledOnce(); expect(loadClip).not.toHaveBeenCalled();
+  } finally { await act(async () => root.render(null)); play.mockRestore(); pause.mockRestore(); }
+});
+it("cancels a nearby reel lookup without downloading a private or legacy original", async () => {
+  let complete!: (url: string) => void;
+  vi.mocked(clipStreamUrl).mockImplementation(() => new Promise(resolve => { complete = resolve; }));
+  await act(async () => root.render(<ClipPlayer media={media} playbackActive={false} preloadNearby/>));
+  const signal = vi.mocked(clipStreamUrl).mock.calls[0]![2]!;
+  await act(async () => root.render(<ClipPlayer media={media} playbackActive={false} preloadNearby={false}/>));
+  expect(signal.aborted).toBe(true);
+  await act(async () => complete("https://media.example/stale"));
+  expect(box.querySelector("video")).toBeNull(); expect(loadClip).not.toHaveBeenCalled();
+});

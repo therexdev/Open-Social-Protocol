@@ -3,12 +3,13 @@ type Waiting = { start: () => void; priority: () => number };
 const pending: Waiting[] = [];
 let active = 0;
 let upgrading = 0;
-const MAX_LOADS = 4;
+const MAX_LOADS = 6;
 function drain() {
   while (active < MAX_LOADS && pending.length) {
     // Re-evaluate the viewport when a slot opens, including after a fast scroll.
     pending.sort((a, b) => b.priority() - a.priority());
-    const next = pending.findIndex(item => item.priority() >= 0 || upgrading < 1);
+    // Two originals may upgrade together, leaving four lanes for small previews.
+    const next = pending.findIndex(item => item.priority() >= 0 || upgrading < 2);
     if (next < 0) return;
     pending.splice(next, 1)[0]!.start();
   }

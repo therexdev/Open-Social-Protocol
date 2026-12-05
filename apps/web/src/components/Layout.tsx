@@ -154,7 +154,7 @@ export function Layout({ children }: { children: ReactNode }) {
     </main>
     <Toasts/>
   </div>;
-  return <div className={`app ${sidebarCollapsed?"sidebar-collapsed":"sidebar-expanded"}${pageTitle ? " app-titled-page" : ""}${location.pathname === "/videos" ? " app-videos" : ""}${fullWidth ? " app-wide" : ""}${location.pathname === "/compose" ? " app-composing" : ""}${location.pathname === "/kai" ? " app-kai" : ""}${location.pathname==="/chats"?" app-chat":""}${location.pathname==="/chats"&&new URLSearchParams(location.search).has("group")?" chat-room-open":""}${chromeHidden ? " mobile-chrome-hidden" : ""}`}>
+  return <div className={`app ${sidebarCollapsed?"sidebar-collapsed":"sidebar-expanded"}${pageTitle ? " app-titled-page" : ""}${location.pathname === "/videos" ? " app-videos" : ""}${location.pathname === "/images" ? " app-images" : ""}${fullWidth ? " app-wide" : ""}${location.pathname === "/compose" ? " app-composing" : ""}${location.pathname === "/kai" ? " app-kai" : ""}${location.pathname==="/chats"?" app-chat":""}${location.pathname==="/chats"&&new URLSearchParams(location.search).has("group")?" chat-room-open":""}${chromeHidden ? " mobile-chrome-hidden" : ""}`}>
     <GlassBackdrop/>
     <a className="skip-link" href="#main">Skip to content</a>
     <aside className="sidebar">
@@ -175,7 +175,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <div className="content-grid">
         <main id="main" className="main" tabIndex={-1} {...swipe}>
           <FriendKeySync/>
-          {!location.pathname.startsWith("/games") && !["/kai","/account","/chats","/videos","/notifications"].includes(location.pathname) && <AnnouncementCarousel/>}
+          {!location.pathname.startsWith("/games") && !["/kai","/account","/chats","/videos","/images","/notifications"].includes(location.pathname) && <AnnouncementCarousel/>}
           <div key={location.pathname} className="route-content">{children}</div>
         </main>
         {wide && !fullWidth && <SocialRail promotePlugin={false}/>}
@@ -189,7 +189,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <div className="menu-footer"><InstallButton/>{lockControl}<PrivacyPolicyLink footer /></div>
       </div>
     </dialog>
-    <MobileInstallPrompt blocked={chromeHidden || menuOpen}/>
+    <MobileInstallPrompt blocked={chromeHidden || menuOpen || location.pathname === "/videos"}/>
     <Toasts/>
   </div>;
 }

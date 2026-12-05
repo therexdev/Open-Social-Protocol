@@ -1,0 +1,670 @@
+[
+  {
+    "label": "before",
+    "scenario": "images",
+    "firstMs": 3316,
+    "loaded": 8,
+    "overlapFrames": 1,
+    "placeholderFrames": 0,
+    "undecodedFrames": 0,
+    "calls": [
+      {
+        "at": 576,
+        "kind": "feed",
+        "offset": 0
+      },
+      {
+        "at": 622,
+        "kind": "rpc",
+        "methods": [
+          "chain.get_chain_id:undefined"
+        ],
+        "size": 1
+      },
+      {
+        "at": 737,
+        "kind": "feed",
+        "offset": 1
+      },
+      {
+        "at": 898,
+        "kind": "feed",
+        "offset": 2
+      },
+      {
+        "at": 1026,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3879282768",
+          "chain.read_contract:3879282768"
+        ],
+        "size": 2
+      },
+      {
+        "at": 1060,
+        "kind": "feed",
+        "offset": 3
+      },
+      {
+        "at": 2998,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3879282768"
+        ],
+        "size": 1
+      },
+      {
+        "at": 3056,
+        "kind": "media",
+        "hash": "y47tdlPE3WO1RoG340rtsmOAuinMh3oc2eU728h14Ow=",
+        "delay": 250
+      },
+      {
+        "at": 3056,
+        "kind": "media",
+        "hash": "CUN7QpWeoDJ9SPX-dVLZ4r4SHOKqgkjo2_yyzi2Y93k=",
+        "delay": 250
+      },
+      {
+        "at": 3150,
+        "kind": "feed",
+        "offset": 4
+      },
+      {
+        "at": 3284,
+        "kind": "media",
+        "hash": "th9NMWCCn-iEpS_wFgJSDxTd9kMbvpmSvCp2onuU4_0=",
+        "delay": 250
+      },
+      {
+        "at": 3325,
+        "kind": "feed",
+        "offset": 5
+      },
+      {
+        "at": 3327,
+        "kind": "media",
+        "hash": "ro7dilX6xrYrZiPpYIhhLMZ711leapCtKalpBFUuOUQ=",
+        "delay": 1500
+      },
+      {
+        "at": 3402,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3879282768",
+          "chain.read_contract:1996602347"
+        ],
+        "size": 2
+      },
+      {
+        "at": 3483,
+        "kind": "feed",
+        "offset": 6
+      },
+      {
+        "at": 3640,
+        "kind": "feed",
+        "offset": 7
+      },
+      {
+        "at": 3681,
+        "kind": "media",
+        "hash": "ZjT6-Oj7Yt5Kz2BozY5tmwvc50HT48gJ5HiOWDgwQGY=",
+        "delay": 250
+      },
+      {
+        "at": 3798,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3879282768"
+        ],
+        "size": 1
+      },
+      {
+        "at": 4081,
+        "kind": "media",
+        "hash": "rA02t8NcJ0lKy-pOtq8opCu3xjyozMVOU4kOOxzg3bU=",
+        "delay": 250
+      },
+      {
+        "at": 4198,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3879282768",
+          "chain.read_contract:3879282768"
+        ],
+        "size": 2
+      },
+      {
+        "at": 4477,
+        "kind": "media",
+        "hash": "DObkC9EZB21pZx4SnRswEw8AVWwKFqIg9Npww7eeN10=",
+        "delay": 250
+      },
+      {
+        "at": 4479,
+        "kind": "media",
+        "hash": "DAcj-gLAFkARiPeOsHLn6Vr_fz-IKHydKiKezTEBp0c=",
+        "delay": 250
+      },
+      {
+        "at": 4598,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3879282768"
+        ],
+        "size": 1
+      },
+      {
+        "at": 4834,
+        "kind": "media",
+        "hash": "_MbvUY-89BotOzhIh9tp8uuOmEikRQBmcYOCIjkXtpE=",
+        "delay": 1500
+      },
+      {
+        "at": 4884,
+        "kind": "media",
+        "hash": "10sH0Ywm3onNvrUzbCG6sqHDEDMkY1W3FYRZmOq7Yzc=",
+        "delay": 250
+      },
+      {
+        "at": 5001,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:864405704"
+        ],
+        "size": 1
+      },
+      {
+        "at": 5402,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:864405704"
+        ],
+        "size": 1
+      },
+      {
+        "at": 6342,
+        "kind": "media",
+        "hash": "J18Q3Qpt6pD09zWL3fvqE718jHh9BOF2Ipgml3foTHU=",
+        "delay": 1500
+      },
+      {
+        "at": 6690,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:864405704"
+        ],
+        "size": 1
+      }
+    ],
+    "errors": []
+  },
+  {
+    "label": "before",
+    "scenario": "videos",
+    "firstFrameMs": 8623,
+    "nextFrameMs": 602,
+    "geometry": {
+      "reel": {
+        "x": 280,
+        "y": 140,
+        "width": 1125,
+        "height": 688,
+        "top": 140,
+        "right": 1405,
+        "bottom": 828,
+        "left": 280
+      },
+      "card": {
+        "x": 552.5,
+        "y": 140,
+        "width": 580,
+        "height": 676,
+        "top": 140,
+        "right": 1132.5,
+        "bottom": 816,
+        "left": 552.5
+      },
+      "video": {
+        "x": 552.5,
+        "y": 146,
+        "width": 580,
+        "height": 568.53125,
+        "top": 146,
+        "right": 1132.5,
+        "bottom": 714.53125,
+        "left": 552.5
+      },
+      "header": {
+        "x": 552.5,
+        "y": 140,
+        "width": 580,
+        "height": 104.09375,
+        "top": 140,
+        "right": 1132.5,
+        "bottom": 244.09375,
+        "left": 552.5
+      },
+      "footer": {
+        "x": 552.5,
+        "y": 754,
+        "width": 580,
+        "height": 62,
+        "top": 754,
+        "right": 1132.5,
+        "bottom": 816,
+        "left": 552.5
+      },
+      "videoWidth": 960,
+      "videoHeight": 540,
+      "pageOverflow": false
+    },
+    "calls": [
+      {
+        "at": 340,
+        "kind": "feed",
+        "offset": 0
+      },
+      {
+        "at": 365,
+        "kind": "rpc",
+        "methods": [
+          "chain.get_chain_id:undefined"
+        ],
+        "size": 1
+      },
+      {
+        "at": 769,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3879282768",
+          "chain.read_contract:3879282768"
+        ],
+        "size": 2
+      },
+      {
+        "at": 7670,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:1996602347"
+        ],
+        "size": 1
+      },
+      {
+        "at": 8070,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3337580452"
+        ],
+        "size": 1
+      },
+      {
+        "at": 8337,
+        "kind": "media",
+        "hash": "YbuHm_admn_IDqoVGOApHMtL7ITuYcQljLDjfvLTyhk=",
+        "delay": 120
+      },
+      {
+        "at": 10355,
+        "kind": "feed",
+        "offset": 0
+      },
+      {
+        "at": 19966,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3337580452"
+        ],
+        "size": 1
+      },
+      {
+        "at": 20231,
+        "kind": "media",
+        "hash": "AbqDzfmOqVwOXqTe81EFDQE-i6uTwTHzWxkwlOd120E=",
+        "delay": 120
+      },
+      {
+        "at": 20342,
+        "kind": "feed",
+        "offset": 0
+      }
+    ],
+    "errors": []
+  },
+  {
+    "label": "before",
+    "scenario": "gif",
+    "unsupported": true,
+    "errors": []
+  },
+  {
+    "label": "after",
+    "scenario": "images",
+    "firstMs": 1516,
+    "loaded": 8,
+    "overlapFrames": 0,
+    "placeholderFrames": 0,
+    "undecodedFrames": 0,
+    "calls": [
+      {
+        "at": 519,
+        "kind": "feed",
+        "offset": 0
+      },
+      {
+        "at": 546,
+        "kind": "rpc",
+        "methods": [
+          "chain.get_chain_id:undefined"
+        ],
+        "size": 1
+      },
+      {
+        "at": 672,
+        "kind": "feed",
+        "offset": 3
+      },
+      {
+        "at": 836,
+        "kind": "feed",
+        "offset": 6
+      },
+      {
+        "at": 943,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3879282768",
+          "chain.read_contract:3879282768",
+          "chain.read_contract:3879282768"
+        ],
+        "size": 3
+      },
+      {
+        "at": 1245,
+        "kind": "media",
+        "hash": "y47tdlPE3WO1RoG340rtsmOAuinMh3oc2eU728h14Ow=",
+        "delay": 250
+      },
+      {
+        "at": 1245,
+        "kind": "media",
+        "hash": "CUN7QpWeoDJ9SPX-dVLZ4r4SHOKqgkjo2_yyzi2Y93k=",
+        "delay": 250
+      },
+      {
+        "at": 1245,
+        "kind": "media",
+        "hash": "th9NMWCCn-iEpS_wFgJSDxTd9kMbvpmSvCp2onuU4_0=",
+        "delay": 250
+      },
+      {
+        "at": 1343,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3879282768",
+          "chain.read_contract:3879282768",
+          "chain.read_contract:3879282768"
+        ],
+        "size": 3
+      },
+      {
+        "at": 1512,
+        "kind": "media",
+        "hash": "ro7dilX6xrYrZiPpYIhhLMZ711leapCtKalpBFUuOUQ=",
+        "delay": 1500
+      },
+      {
+        "at": 1512,
+        "kind": "media",
+        "hash": "_MbvUY-89BotOzhIh9tp8uuOmEikRQBmcYOCIjkXtpE=",
+        "delay": 1500
+      },
+      {
+        "at": 1626,
+        "kind": "media",
+        "hash": "ZjT6-Oj7Yt5Kz2BozY5tmwvc50HT48gJ5HiOWDgwQGY=",
+        "delay": 250
+      },
+      {
+        "at": 1638,
+        "kind": "media",
+        "hash": "rA02t8NcJ0lKy-pOtq8opCu3xjyozMVOU4kOOxzg3bU=",
+        "delay": 250
+      },
+      {
+        "at": 1646,
+        "kind": "media",
+        "hash": "ZjT6-Oj7Yt5Kz2BozY5tmwvc50HT48gJ5HiOWDgwQGY=",
+        "delay": 250
+      },
+      {
+        "at": 1646,
+        "kind": "media",
+        "hash": "rA02t8NcJ0lKy-pOtq8opCu3xjyozMVOU4kOOxzg3bU=",
+        "delay": 250
+      },
+      {
+        "at": 1647,
+        "kind": "media",
+        "hash": "DObkC9EZB21pZx4SnRswEw8AVWwKFqIg9Npww7eeN10=",
+        "delay": 250
+      },
+      {
+        "at": 1744,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3879282768",
+          "chain.read_contract:3879282768",
+          "chain.read_contract:1996602347"
+        ],
+        "size": 3
+      },
+      {
+        "at": 2026,
+        "kind": "media",
+        "hash": "DAcj-gLAFkARiPeOsHLn6Vr_fz-IKHydKiKezTEBp0c=",
+        "delay": 250
+      },
+      {
+        "at": 2026,
+        "kind": "media",
+        "hash": "10sH0Ywm3onNvrUzbCG6sqHDEDMkY1W3FYRZmOq7Yzc=",
+        "delay": 250
+      },
+      {
+        "at": 2144,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:864405704",
+          "chain.read_contract:864405704"
+        ],
+        "size": 2
+      },
+      {
+        "at": 3019,
+        "kind": "media",
+        "hash": "J18Q3Qpt6pD09zWL3fvqE718jHh9BOF2Ipgml3foTHU=",
+        "delay": 1500
+      },
+      {
+        "at": 3021,
+        "kind": "media",
+        "hash": "XN7DBXhwiTHKviLm8cR3nAi5TJlhk1Jqu9MMDDuNIy8=",
+        "delay": 1500
+      },
+      {
+        "at": 3368,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:864405704"
+        ],
+        "size": 1
+      },
+      {
+        "at": 3769,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:864405704"
+        ],
+        "size": 1
+      },
+      {
+        "at": 4547,
+        "kind": "media",
+        "hash": "_-EKzDSYDVrg1JatI9ICuVedSQfAGy_2z7P3ZEHibNA=",
+        "delay": 1500
+      },
+      {
+        "at": 4549,
+        "kind": "media",
+        "hash": "klr_j-RN0RJTBxceKFp8nRB7JUzneWYpZVf-g5-Vmas=",
+        "delay": 1500
+      },
+      {
+        "at": 4897,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:864405704"
+        ],
+        "size": 1
+      },
+      {
+        "at": 5455,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:864405704"
+        ],
+        "size": 1
+      }
+    ],
+    "errors": []
+  },
+  {
+    "label": "after",
+    "scenario": "videos",
+    "firstFrameMs": 2942,
+    "nextFrameMs": 217,
+    "geometry": {
+      "reel": {
+        "x": 280,
+        "y": 88,
+        "width": 1133,
+        "height": 748,
+        "top": 88,
+        "right": 1413,
+        "bottom": 836,
+        "left": 280
+      },
+      "card": {
+        "x": 280,
+        "y": 143.34375,
+        "width": 1133,
+        "height": 637.3125,
+        "top": 143.34375,
+        "right": 1413,
+        "bottom": 780.65625,
+        "left": 280
+      },
+      "video": {
+        "x": 280,
+        "y": 149.34375,
+        "width": 1133,
+        "height": 631.3125,
+        "top": 149.34375,
+        "right": 1413,
+        "bottom": 780.65625,
+        "left": 280
+      },
+      "header": {
+        "x": 280,
+        "y": 601.09375,
+        "width": 1133,
+        "height": 56.09375,
+        "top": 601.09375,
+        "right": 1413,
+        "bottom": 657.1875,
+        "left": 280
+      },
+      "footer": {
+        "x": 280,
+        "y": 682.65625,
+        "width": 1133,
+        "height": 48,
+        "top": 682.65625,
+        "right": 1413,
+        "bottom": 730.65625,
+        "left": 280
+      },
+      "videoWidth": 960,
+      "videoHeight": 540,
+      "pageOverflow": false
+    },
+    "calls": [
+      {
+        "at": 317,
+        "kind": "feed",
+        "offset": 0
+      },
+      {
+        "at": 345,
+        "kind": "rpc",
+        "methods": [
+          "chain.get_chain_id:undefined"
+        ],
+        "size": 1
+      },
+      {
+        "at": 744,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3879282768",
+          "chain.read_contract:3879282768"
+        ],
+        "size": 2
+      },
+      {
+        "at": 2033,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:1996602347"
+        ],
+        "size": 1
+      },
+      {
+        "at": 2434,
+        "kind": "rpc",
+        "methods": [
+          "chain.read_contract:3337580452",
+          "chain.read_contract:3337580452"
+        ],
+        "size": 2
+      },
+      {
+        "at": 2718,
+        "kind": "media",
+        "hash": "YbuHm_admn_IDqoVGOApHMtL7ITuYcQljLDjfvLTyhk=",
+        "delay": 120
+      },
+      {
+        "at": 2718,
+        "kind": "media",
+        "hash": "AbqDzfmOqVwOXqTe81EFDQE-i6uTwTHzWxkwlOd120E=",
+        "delay": 120
+      },
+      {
+        "at": 10321,
+        "kind": "feed",
+        "offset": 0
+      }
+    ],
+    "errors": []
+  },
+  {
+    "label": "after",
+    "scenario": "gif",
+    "firstMs": 2141,
+    "animated": true,
+    "errors": []
+  }
+]

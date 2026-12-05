@@ -46,8 +46,6 @@
 @keyframes heart-scatter { 0% { opacity: 0; transform: scale(.1); } 12% { opacity: 1; } 75% { opacity: .9; } 100% { opacity: 0; transform: translate(var(--heart-x),var(--heart-y)) rotate(var(--heart-turn)) scale(.45); } }
 @keyframes appreciation-copy { 0%,27% { opacity: 0; transform: translateY(12px) scale(.95); } 37%,83% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(-6px); } }
 .images-page { width: 100%; }
-.images-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.images-toolbar h1 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 1.25rem; }
 .images-page > .masonry-feed { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); grid-auto-rows: 1px; gap: 0 14px; align-items: start; }
 .images-page .feed-item:empty { display: none; }
 .images-page .image-load-slot { height: 274px; visibility: hidden; }
@@ -166,3 +164,8 @@
 
 /* Installation suggestions stay readable above the mobile navigation. */
 .mobile-install-copy>p,.mobile-install-copy .install-button{font-size:.875rem}.install-steps{padding-left:1.4rem;margin:1rem 0}.install-steps li{padding:.35rem 0;line-height:1.6}.install-steps .icon{vertical-align:middle}
+
+/* Media galleries use the full workspace beside the navigation. */
+.app-images .content-grid { grid-template-columns: minmax(0,1fr); max-width: none; width: 100%; padding: 0 12px 28px 0; }
+.app-images .main, .app-images .route-content, .app-images .images-page { max-width: none; width: 100%; margin: 0; }
+@media (max-width:760px) { .app-images .content-grid { padding: 0 4px 24px; } }

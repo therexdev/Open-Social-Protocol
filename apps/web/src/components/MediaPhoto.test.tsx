@@ -274,3 +274,29 @@ it('uses the image load event when the browser has no decode API', async () => {
   await act(async () => root.render(<MediaPhoto preview={false} location='ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqw4j4k2pm' hash={toBase64url(contentHash(bytes))} mime='image/jpeg'/>));
   expect(container.querySelector('img')?.getAttribute('src')).toBe('blob:load-event-preview');
 });
+
+it("renders verified Aura GIF bytes unchanged and starts an eager gallery preview before intersection", async () => {
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+  const bytes = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAAAAAAALAAAAAABAAEAAAIBRAA7"), c => c.charCodeAt(0));
+  const fetchFn = vi.fn().mockResolvedValue(new Response(bytes)); vi.stubGlobal("fetch", fetchFn);
+  let rendered: Blob | undefined;
+  Object.defineProperty(URL,"createObjectURL",{configurable:true,value:vi.fn((blob: Blob)=>{rendered=blob;return "blob:aura-gif";})});
+  Object.defineProperty(URL,"revokeObjectURL",{configurable:true,value:vi.fn()});
+  state.session = undefined; container = document.createElement("div"); root = createRoot(container);
+  await act(async()=>root.render(<MediaPhoto eager location="ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqw4j4k2pm" hash={toBase64url(contentHash(bytes))} mime="image/gif"/>));
+  expect(fetchFn).toHaveBeenCalledOnce(); expect(rendered?.type).toBe("image/gif"); expect(rendered?.size).toBe(bytes.length);
+  expect(container.querySelector("img")?.src).toBe("blob:aura-gif"); expect(container.textContent).not.toContain("Unsupported");
+});
+
+it("keeps an eager download in progress when its intersection observation arrives", async () => {
+  let observe!: (entries: {isIntersecting: boolean}[]) => void;
+  vi.stubGlobal("IntersectionObserver", class { constructor(callback: typeof observe, options: IntersectionObserverInit) { if(options.rootMargin === "1000px") observe=callback; } observe() {} disconnect() {} });
+  const bytes = utf8('eager-not-restarted'); let finish!: (response: Response) => void;
+  const fetchFn=vi.fn(()=>new Promise<Response>(resolve=>{finish=resolve;})); vi.stubGlobal('fetch',fetchFn);
+  Object.defineProperty(URL,'createObjectURL',{configurable:true,value:vi.fn(()=> 'blob:eager-once')});
+  Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:vi.fn()});
+  state.session=undefined; container=document.createElement('div');root=createRoot(container);
+  await act(async()=>root.render(<MediaPhoto eager location="ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqw4j4k2pm" hash={toBase64url(contentHash(bytes))} mime="image/jpeg"/>));
+  await act(async()=>observe([{isIntersecting:true}])); expect(fetchFn).toHaveBeenCalledOnce();
+  await act(async()=>finish(new Response(new Uint8Array(bytes))));expect(container.querySelector('img')?.src).toBe('blob:eager-once');
+});
