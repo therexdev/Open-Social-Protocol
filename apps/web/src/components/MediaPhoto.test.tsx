@@ -14,6 +14,7 @@ let root: Root, container: HTMLDivElement;
 let visibility: Record<string,(entries:{isIntersecting:boolean}[])=>void>;
 beforeEach(()=>{
   visibility={};
+  vi.stubGlobal("Image", class { src = ""; naturalWidth = 640; naturalHeight = 480; decode = vi.fn().mockResolvedValue(undefined); });
   // Existing on-demand tests model a prefetched image just outside the viewport.
   vi.stubGlobal("IntersectionObserver",class {
     constructor(callback:(entries:{isIntersecting:boolean}[])=>void,private options:IntersectionObserverInit){visibility[options.rootMargin!]=callback;}
@@ -191,7 +192,7 @@ it.each([true,false])("upgrades visible feed photos without a click and keeps th
   const thumb=utf8(`progressive thumb ${preview}`),original=utf8(`progressive full ${preview}`);
   let finish!:(response:Response)=>void;
   let finishDecode!:()=>void;
-  const decode=vi.fn(()=>new Promise<void>(resolve=>{finishDecode=resolve;}));
+  const decode=vi.fn().mockResolvedValueOnce(undefined).mockImplementation(()=>new Promise<void>(resolve=>{finishDecode=resolve;}));
   vi.stubGlobal('Image',class {src='';decode=decode;});
   const fetchFn=vi.fn().mockResolvedValueOnce(new Response(new Uint8Array(thumb))).mockImplementationOnce(()=>new Promise<Response>(resolve=>{finish=resolve;}));
   vi.stubGlobal('fetch',fetchFn);
@@ -204,7 +205,7 @@ it.each([true,false])("upgrades visible feed photos without a click and keeps th
   await act(async()=>visibility['0px']!([{isIntersecting:true}]));
   expect(fetchFn).toHaveBeenCalledTimes(2);expect(container.querySelector('img')?.src).toBe('blob:progressive-thumb');
   await act(async()=>finish(new Response(new Uint8Array(original))));
-  expect(decode).toHaveBeenCalledTimes(1);expect(container.querySelector('img')?.src).toBe('blob:progressive-thumb');
+  expect(decode).toHaveBeenCalledTimes(2);expect(container.querySelector('img')?.src).toBe('blob:progressive-thumb');
   await act(async()=>finishDecode());
   expect(container.querySelector('img')?.src).toBe('blob:progressive-full');expect(container.querySelector('.ipfs-photo')?.getAttribute('data-photo-quality')).toBe('full');
   await act(async()=>{visibility['0px']!([{isIntersecting:false}]);visibility['1000px']!([{isIntersecting:false}]);});
@@ -214,13 +215,13 @@ it.each([true,false])("upgrades visible feed photos without a click and keeps th
 
 it('discards a private original that finishes decoding after the account locks',async()=>{
   const thumb=encryptMedia(utf8('decoding private thumb')),original=encryptMedia(utf8('decoding private full'));
-  let finishDecode!:()=>void;const decode=vi.fn(()=>new Promise<void>(resolve=>{finishDecode=resolve;}));
+  let finishDecode!:()=>void;const decode=vi.fn().mockResolvedValueOnce(undefined).mockImplementation(()=>new Promise<void>(resolve=>{finishDecode=resolve;}));
   vi.stubGlobal('Image',class {src='';decode=decode;});
   vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(new Response(thumb.ciphertext)).mockResolvedValueOnce(new Response(original.ciphertext)));
   Object.defineProperty(URL,'createObjectURL',{configurable:true,value:vi.fn().mockReturnValueOnce('blob:decoding-thumb').mockReturnValueOnce('blob:decoding-full')});const revoke=vi.fn();Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:revoke});
   const location='ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqw4j4k2pm';state.session={};container=document.createElement('div');root=createRoot(container);
   const photo=<MediaPhoto location={location} hash={toBase64url(original.contentHash)} mime="image/jpeg" encryption={{key:toBase64url(original.key),nonce:toBase64url(original.nonce)}} thumbnail={{url:location,contentHash:toBase64url(thumb.contentHash),mime:'image/jpeg',encryption:{key:toBase64url(thumb.key),nonce:toBase64url(thumb.nonce)}}}/>;
-  await act(async()=>root.render(photo));await act(async()=>visibility['0px']!([{isIntersecting:true}]));expect(decode).toHaveBeenCalledTimes(1);expect(container.querySelector('img')?.src).toBe('blob:decoding-thumb');
+  await act(async()=>root.render(photo));await act(async()=>visibility['0px']!([{isIntersecting:true}]));expect(decode).toHaveBeenCalledTimes(2);expect(container.querySelector('img')?.src).toBe('blob:decoding-thumb');
   state.session=undefined;await act(async()=>root.render(<MediaPhoto {...photo.props}/>));await act(async()=>finishDecode());
   expect(container.querySelector('img')).toBeNull();expect(container.textContent).toContain('Unlock');expect(revoke).toHaveBeenCalledWith('blob:decoding-thumb');expect(revoke).toHaveBeenCalledWith('blob:decoding-full');
 });
@@ -245,4 +246,31 @@ it('revokes an upgraded private feed photo immediately on lock',async()=>{
   const photo=<MediaPhoto location={location} hash={toBase64url(original.contentHash)} mime="image/jpeg" encryption={{key:toBase64url(original.key),nonce:toBase64url(original.nonce)}} thumbnail={{url:location,contentHash:toBase64url(thumb.contentHash),mime:'image/jpeg',encryption:{key:toBase64url(thumb.key),nonce:toBase64url(thumb.nonce)}}}/>;
   await act(async()=>root.render(photo));await act(async()=>visibility['0px']!([{isIntersecting:true}]));expect(container.querySelector('img')?.src).toBe('blob:upgrade-private-full');
   state.session=undefined;await act(async()=>root.render(<MediaPhoto {...photo.props}/>));expect(container.querySelector('img')).toBeNull();expect(revoke).toHaveBeenCalledWith('blob:upgrade-private-thumb');expect(revoke).toHaveBeenCalledWith('blob:upgrade-private-full');
+});
+
+it('keeps the loading slot until the first preview decodes, then supplies its dimensions', async () => {
+  const bytes = utf8('first-preview-decode-boundary');
+  let finish!: () => void;
+  vi.stubGlobal('Image', class { src = ''; naturalWidth = 800; naturalHeight = 600; decode = () => new Promise<void>(resolve => { finish = resolve; }); });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array(bytes))));
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn().mockReturnValue('blob:first-decoded-preview') });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+  container = document.createElement('div'); root = createRoot(container);
+  await act(async () => root.render(<MediaPhoto preview={false} location='ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqw4j4k2pm' hash={toBase64url(contentHash(bytes))} mime='image/jpeg'/>));
+  expect(container.querySelector('img')).toBeNull(); expect(container.textContent).toContain('Loading photo');
+  await act(async () => finish());
+  const image = container.querySelector('img')!;
+  expect(image.getAttribute('src')).toBe('blob:first-decoded-preview');
+  expect(image.getAttribute('width')).toBe('800'); expect(image.getAttribute('height')).toBe('600');
+});
+
+it('uses the image load event when the browser has no decode API', async () => {
+  const bytes = utf8('preview-without-decode-api');
+  vi.stubGlobal('Image', class { naturalWidth = 300; naturalHeight = 200; onload?: () => void; set src(_url: string) { queueMicrotask(() => this.onload?.()); } });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array(bytes))));
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn().mockReturnValue('blob:load-event-preview') });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+  container = document.createElement('div'); root = createRoot(container);
+  await act(async () => root.render(<MediaPhoto preview={false} location='ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqw4j4k2pm' hash={toBase64url(contentHash(bytes))} mime='image/jpeg'/>));
+  expect(container.querySelector('img')?.getAttribute('src')).toBe('blob:load-event-preview');
 });

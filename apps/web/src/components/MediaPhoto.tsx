@@ -22,7 +22,7 @@ export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo",
   const host = useRef<HTMLDivElement & HTMLSpanElement>(null);
   const [visible,setVisible] = useState(false), [inViewport,setInViewport] = useState(false), [retry,setRetry] = useState(0);
   const [failedThumbnail,setFailedThumbnail] = useState<string>();
-  const [loaded,setLoaded] = useState<{ id: string; url?: string; error?: string; session?: typeof session }>();
+  const [loaded,setLoaded] = useState<{ id: string; url?: string; width?: number; height?: number; error?: string; session?: typeof session }>();
   const [original,setOriginal] = useState<typeof loaded>();
   const id = JSON.stringify([location,hash,mime,size,encryption,thumbnail]);
   const current = useRef(loaded); current.current = loaded;
@@ -66,7 +66,18 @@ export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo",
     }, priority);
     if (signal.aborted) throw signal.reason;
     const plain = openMedia(bytes,fromBase64url(photo.hash),photo.encryption ? { key: fromBase64url(photo.encryption.key), nonce: fromBase64url(photo.encryption.nonce) } : undefined);
-    return URL.createObjectURL(new Blob([new Uint8Array(plain)],{ type: photo.mime }));
+    const url = URL.createObjectURL(new Blob([new Uint8Array(plain)],{ type: photo.mime }));
+    try {
+      // A new img without decoded dimensions briefly collapses its gallery row.
+      // Decode previews as well as originals before replacing the loading slot.
+      const image = new Image();
+      if (typeof image.decode === "function") { image.src = url; await image.decode(); }
+      else await new Promise<void>((resolve, reject) => {
+        image.onload = () => resolve(); image.onerror = () => reject(Error("This photo could not be displayed.")); image.src = url;
+      });
+      if (signal.aborted) throw signal.reason;
+      return { url, width: image.naturalWidth || undefined, height: image.naturalHeight || undefined };
+    } catch (error) { URL.revokeObjectURL(url); throw error; }
   }, [services, gatewayKey]);
   useEffect(() => {
     if (encryption && !session) { setLoaded(undefined); return; }
@@ -77,9 +88,9 @@ export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo",
       const box = host.current?.getBoundingClientRect();
       return box && box.bottom >= 0 && box.top <= window.innerHeight ? (decorative ? 2 : 3) : 1;
     };
-    void read(source, controller.signal, priority).then(url => {
-      if (controller.signal.aborted) URL.revokeObjectURL(url);
-      else setLoaded({ id,url,session });
+    void read(source, controller.signal, priority).then(photo => {
+      if (controller.signal.aborted) URL.revokeObjectURL(photo.url);
+      else setLoaded({ id,...photo,session });
     }).catch(error => {
       if (controller.signal.aborted) return;
       // An unavailable preview must never prevent access to the signed original.
@@ -98,22 +109,17 @@ export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo",
     if (!hasThumbnail || decorative || !inViewport || loaded?.id !== id || !loaded.url ||
       encryption && loaded.session !== session || full?.id === id && full.url && (!encryption || full.session === session)) return;
     const controller = new AbortController();
-    void read({ location,hash,mime,size,encryption }, controller.signal, () => -1).then(async url => {
-      try {
-        // Decode before replacing the preview so large photos cannot flash blank.
-        const image = new Image(); image.src = url;
-        if (typeof image.decode === "function") await image.decode();
-        if (controller.signal.aborted) URL.revokeObjectURL(url);
-        else setOriginal({ id,url,session });
-      } catch (error) { URL.revokeObjectURL(url); throw error; }
+    void read({ location,hash,mime,size,encryption }, controller.signal, () => -1).then(photo => {
+      if (controller.signal.aborted) URL.revokeObjectURL(photo.url);
+      else setOriginal({ id,...photo,session });
     }).catch(error => {
       if (!controller.signal.aborted) setOriginal({ id,error: error instanceof Error ? error.message : "Original unavailable",session });
     });
     return () => controller.abort();
   },[id,hasThumbnail,decorative,inViewport,loaded?.id,loaded?.url,loaded?.session,read,retry,encryption ? session : undefined]);
   const loadOriginal = useCallback(async (signal: AbortSignal) => {
-    const src = await read({ location,hash,mime,size,encryption }, signal, () => 10);
-    return { src, release: () => URL.revokeObjectURL(src) };
+    const photo = await read({ location,hash,mime,size,encryption }, signal, () => 10);
+    return { src: photo.url, release: () => URL.revokeObjectURL(photo.url) };
   }, [read,location,hash,mime,size,encryption?.key,encryption?.nonce]);
   const full = original?.id === id && (!encryption || !!session && original.session === session) ? original : undefined;
   const result = full?.url ? full : loaded?.id === id && (!encryption || !!session && loaded.session === session) ? loaded : undefined;
@@ -122,7 +128,7 @@ export function MediaPhoto({ location, hash, mime, size, alt = "Attached photo",
     else if (hasThumbnail) { setLoaded(undefined); setFailedThumbnail(id); }
     else setLoaded({ id,error: "This photo could not be displayed.",session });
   };
-  const image = result?.url && (preview ? <ZoomableImage key={id} identity={id} src={result.url} alt={alt} decoding="async" loadOriginal={hasThumbnail ? loadOriginal : undefined} onError={imageError}/> : <img src={result.url} alt={alt} decoding="async" onError={imageError}/>);
+  const image = result?.url && (preview ? <ZoomableImage key={id} identity={id} src={result.url} width={result.width} height={result.height} alt={alt} decoding="async" loadOriginal={hasThumbnail ? loadOriginal : undefined} onError={imageError}/> : <img src={result.url} width={result.width} height={result.height} alt={alt} decoding="async" onError={imageError}/>);
   if (decorative) return <span ref={host} className="profile-image">{image}</span>;
   return <div className="ipfs-photo" ref={host} data-photo-quality={result?.url ? full?.url || !hasThumbnail ? "full" : "preview" : undefined}>
     {encryption && !session ? <p>Unlock to view this photo.</p> : image ? image : result?.error ? <div className="photo-placeholder"><p>{result.error}</p><Button variant="ghost" onClick={() => setRetry(n => n + 1)}>Retry photo</Button></div> : <div className="photo-placeholder" role="status">Loading photo…</div>}

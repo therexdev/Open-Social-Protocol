@@ -15,10 +15,12 @@ import { usePostContent } from "../feed/usePostContent";
 import { isImageMedia, loadImagePage } from "./imageFeed";
 
 const version = (post: PostView) => `${post.postId}:${post.contentHash}:${post.state}`;
+const imageLoadingSlot = <div className="image-load-slot" aria-hidden="true"/>;
 function ImagePost({ post, report, refresh }: { post: PostView; report: (id: string, found: boolean) => void; refresh: () => void }) {
   const content = usePostContent(post);
   const found = (content?.status === "plain" || content?.status === "decrypted") && content.content.media.some(isImageMedia);
   useEffect(() => { if (content) report(version(post), found); }, [post, content, found, report]);
+  if (!content) return imageLoadingSlot;
   if (!found || !(content?.status === "plain" || content?.status === "decrypted")) return null;
   // Show the original accessible post, with only its images in this visual feed.
   return <OpenedPostCard presentation="image" post={post} content={{ ...content, content: { ...content.content, media: content.content.media.filter(isImageMedia) } }} onChanged={refresh}/>;
@@ -35,7 +37,7 @@ function ImageFeed({ scope, viewer }: { scope: "public" | "friends"; viewer?: st
     {scope === "friends" && !viewer && <Notice>Unlock your account to see your friends’ images. <Link to="/welcome">Unlock account</Link></Notice>}
     {feed.newCount > 0 && <Button onClick={() => { void feed.refresh(); window.scrollTo({ top: 0 }); }}>New posts available · Show latest</Button>}
     {feed.error && <Notice kind="error">{feed.error} <Button onClick={() => void (feed.hasMore ? feed.more() : feed.refresh())}>Retry</Button></Notice>}
-    <MasonryFeed enabled>{candidates.map((post, index) => <DeferredFeedItem key={version(post)} active eager={index < 6}>
+    <MasonryFeed enabled>{candidates.map((post, index) => <DeferredFeedItem key={version(post)} active eager={index < 6} placeholder={imageLoadingSlot}>
       <ImagePost post={post} report={report} refresh={refresh}/>
     </DeferredFeedItem>)}</MasonryFeed>
     {feed.loading && <Spinner label="Finding images"/>}

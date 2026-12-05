@@ -5,7 +5,7 @@ const { chromium: pw } = await import(process.env.OSP_PLAYWRIGHT_MODULE || 'play
 const chromium = process.env.OSP_CHROMIUM_MODULE ? (await import(process.env.OSP_CHROMIUM_MODULE)).default : undefined;
 import { ABIS, claimsAbi } from '@osp/proto';
 import { encode, decode, contentHash, contentReference, contentReferenceUri, encryptContent, toBase64url, utf8, photoLocation, GAME_DAY } from '@osp/sdk';
-const repo = process.cwd(), out = path.join(repo, 'validation/loading-evidence');
+const repo = process.cwd(), out = path.resolve(repo, process.env.OSP_OUTPUT_DIR || 'validation/loading-evidence');
 await mkdir(out, {recursive:true});
 const deployment = JSON.parse(await readFile('deployments/mainnet.json','utf8'));
 const claimsAddress = '1HhrY3YhexZFJuPWiWrTpBnfwjin4tzR3X', author = '1EiR6tc8jtVK6boR5w1chjq17XEXXHiNk4';
@@ -34,9 +34,21 @@ await painter.close();
 const results:any[]=[];
 for(const [label,root] of [['before',process.env.OSP_BASELINE_DIR || '../baseline-0154'],['after','apps/web/dist']]){
  const server=createServer(async(req,res)=>{try{const p=new URL(req.url!,'http://localhost').pathname;const file=p.includes('.')?p:'/index.html';const b=await readFile(path.join(path.resolve(repo,root),file));res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.json')?'application/json':file.endsWith('.svg')?'image/svg+xml':'text/html');res.end(b);}catch{res.writeHead(404);res.end();}});await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));const port=(server.address() as any).port;
- for(const scenario of ['claims','images']){
- const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});const page=await ctx.newPage();const calls:any[]=[];const errors:string[]=[];const started=Date.now();
+ for(const scenario of (process.env.OSP_SCENARIOS || 'claims,images').split(',')){
+ const ctx=await browser.newContext({viewport:{width:Number(process.env.OSP_WIDTH || 390),height:844},serviceWorkers:'block',reducedMotion:'reduce'});const page=await ctx.newPage();const calls:any[]=[];const errors:string[]=[];const started=Date.now();
  page.on('pageerror',e=>errors.push(e.message));
+ if(scenario==='images') { const trackImages = () => {
+  const frames: any[] = []; (window as any).galleryFrames = frames;
+  const sample = () => {
+   const items = Array.from(document.querySelectorAll('.images-page .masonry-feed > .feed-item')).flatMap(item => {
+    const body = item.firstElementChild; if(!body) return []; const r = body.getBoundingClientRect();
+    if(!r.height || !r.width) return []; const img = body.querySelector('img[src^="blob:"]') as HTMLImageElement | null;
+    return [{x:r.x,y:r.y,b:r.bottom,h:r.height,visible:getComputedStyle(body).visibility!=='hidden',placeholder:body.classList.contains('feed-item-placeholder')||!!body.querySelector('.photo-placeholder[role="status"]'),image:!!img,decoded:!!img?.naturalWidth}];
+   });
+   if(items.length) frames.push({t:Math.round(performance.now()),items,overlap:items.some((a,i)=>items.slice(i+1).some(b=>a.visible && b.visible && Math.abs(a.x-b.x)<1 && a.y<b.b-1 && a.b>b.y+1))});
+   if(performance.now()<15000) requestAnimationFrame(sample);
+  }; requestAnimationFrame(sample);
+ }; await page.addInitScript({content:'globalThis.__name=(target)=>target;('+trackImages.toString()+')();'}); }
  await page.route('**/*',async route=>{const request=route.request(),url=new URL(request.url());if(url.hostname==='127.0.0.1')return route.continue();
  const json=(body:any,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
  if(request.method()==='POST' && /koinos/.test(url.hostname)){
@@ -81,7 +93,9 @@ for(const [label,root] of [['before',process.env.OSP_BASELINE_DIR || '../baselin
   await page.waitForFunction(()=>!!document.querySelector('.images-page .media-photo img')||!!document.querySelector('.images-page img[src^="blob:"]'),{timeout:20000});const firstMs=Date.now()-t;
   await page.waitForTimeout(2500);const loaded=await page.locator('.images-page img[src^="blob:"]').count();
   await page.screenshot({path:path.join(out,`${label}-images-mobile.png`)});
-  results.push({label,scenario,firstMs,loaded,calls,errors});
+  const frames = await page.evaluate(()=>(window as any).galleryFrames);
+  await writeFile(path.join(out,`${label}-image-frames.json`),JSON.stringify(frames,null,2));
+  results.push({label,scenario,firstMs,loaded,overlapFrames:frames.filter((f:any)=>f.overlap).length,placeholderFrames:frames.filter((f:any)=>f.items.some((i:any)=>i.visible&&i.placeholder)).length,undecodedFrames:frames.filter((f:any)=>f.items.some((i:any)=>i.image&&!i.decoded)).length,calls,errors});
  }
  }catch(e){results.push({label,scenario,error:String(e),body:(await page.locator('body').innerText()).slice(-4000),calls,errors});await page.screenshot({path:path.join(out,`${label}-${scenario}-error.png`)});}
  await ctx.close();console.log(JSON.stringify(results.at(-1)));

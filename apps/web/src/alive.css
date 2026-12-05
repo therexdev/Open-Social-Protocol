@@ -50,6 +50,9 @@
 .images-toolbar h1 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 1.25rem; }
 .images-page > .masonry-feed { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); grid-auto-rows: 1px; gap: 0 14px; align-items: start; }
 .images-page .feed-item:empty { display: none; }
+.images-page .image-load-slot { height: 274px; visibility: hidden; }
+/* Reserve each tile's space, then reveal its image and controls together. */
+.images-page .image-post:has(> .post-content .image-post-visual .ipfs-photo > .photo-placeholder[role="status"]) { visibility: hidden; }
 .images-page .post { padding: 12px; border-radius: 22px; }
 .images-page .post-header { gap: 7px; flex-wrap: wrap; }
 .images-page .post-header .avatar { width: 28px; height: 28px; }
@@ -158,7 +161,7 @@
 .images-page .image-post>.post-kai-panel{order:0;padding:16px}
 .images-page .image-post.is-assistant>.post-header{order:-1;padding-bottom:8px;padding-top:16px}
 @media(hover:none){.image-post-caption{opacity:1;transform:none}}
-@media(max-width:600px){.images-page>.masonry-feed{grid-template-columns:minmax(0,1fr)}.images-page .image-post .engagement-icon{min-width:44px}.images-page .post.image-post{border-radius:18px}.images-page .image-post-visual{border-radius:17px 17px 0 0}}
+@media(max-width:600px){.images-page>.masonry-feed{display:flex;flex-direction:column;align-items:stretch;gap:14px}.images-page .image-post .engagement-icon{min-width:44px}.images-page .post.image-post{border-radius:18px}.images-page .image-post-visual{border-radius:17px 17px 0 0}}
 @media(prefers-reduced-motion:reduce){.image-post-caption{transition:none}}
 
 /* Installation suggestions stay readable above the mobile navigation. */

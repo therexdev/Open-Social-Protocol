@@ -29,7 +29,7 @@ it("leaves normal-feed updates to browser layout without observers or measuremen
   expect(observers).toHaveLength(0); expect(frames.size).toBe(0);
 });
 
-it("measures all cards before writing spans and coalesces resize notifications", async () => {
+it("measures all cards before writing spans and applies resize changes before paint", async () => {
   await render(true);
   (box.firstElementChild as HTMLElement).style.display = "grid";
   const items = [...box.querySelectorAll<HTMLElement>(".feed-item")];
@@ -38,8 +38,8 @@ it("measures all cards before writing spans and coalesces resize notifications",
     observedSpans.push(items.map(card => card.style.gridRowEnd));
     return { height: 100.5 + i } as DOMRect;
   }));
-  observers[0]!.notify(); observers[0]!.notify();
-  expect(frames.size).toBe(1); await flush();
+  observers[0]!.notify();
+  expect(frames.size).toBe(0);
   expect(observedSpans).toEqual([["", ""], ["", ""]]);
   expect(items.map(item => item.style.gridRowEnd)).toEqual(["span 115", "span 116"]);
   await render(false);
@@ -52,7 +52,7 @@ it("observes appended or replaced card bodies without rebuilding the observer on
   await render(true); await flush();
   const observer = observers[0]!;
   await render(true, 3); expect(observers).toHaveLength(1);
-  expect(observer.observe).toHaveBeenCalledTimes(4); // grid + three card bodies
+  expect(observer.observe).toHaveBeenCalledTimes(3); // card bodies only: changing grid height must not retrigger it
   await flush();
   const first = box.querySelector("article")!, replacement = document.createElement("article");
   await act(async () => first.replaceWith(replacement));

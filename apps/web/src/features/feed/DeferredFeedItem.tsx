@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** Keep loaded cards mounted; only open new bodies and start their RPC/media work near the reader. */
-export function DeferredFeedItem({ children, active, eager = false }: { children: ReactNode; active: boolean; eager?: boolean }) {
+export function DeferredFeedItem({ children, active, eager = false, placeholder }: { children: ReactNode; active: boolean; eager?: boolean; placeholder?: ReactNode }) {
   const host = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(eager && active);
   useEffect(() => {
@@ -14,5 +14,5 @@ export function DeferredFeedItem({ children, active, eager = false }: { children
     observer.observe(host.current);
     return () => { cancelled = true; observer.disconnect(); };
   }, [active, eager, ready]);
-  return <div ref={host} className="feed-item">{ready ? children : <div className="post feed-item-placeholder" aria-label="Loading post"><span className="skeleton skeleton-name"/><span className="skeleton skeleton-line"/><span className="skeleton skeleton-line short"/></div>}</div>;
+  return <div ref={host} className="feed-item">{ready ? children : placeholder ?? <div className="post feed-item-placeholder" aria-label="Loading post"><span className="skeleton skeleton-name"/><span className="skeleton skeleton-line"/><span className="skeleton skeleton-line short"/></div>}</div>;
 }

@@ -13,25 +13,23 @@ export function MasonryFeed({ enabled, children }: { enabled: boolean; children:
       return;
     }
     const bodies = new Set<Element>();
-    let frame = 0;
     const measure = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        const masonry = getComputedStyle(grid).display === "grid";
-        // Read all heights before changing any spans. Interleaving these forces
-        // the browser to lay out the whole growing feed once for every card.
-        const spans = (Array.from(grid.children) as HTMLElement[]).map(item => {
-          const body = item.firstElementChild;
-          return { item, span: masonry && body ? `span ${Math.ceil(body.getBoundingClientRect().height) + 14}` : "" };
-        });
-        for (const { item, span } of spans) {
-          if (item.style.gridRowEnd !== span) item.style.gridRowEnd = span;
-        }
+      const masonry = getComputedStyle(grid).display === "grid";
+      // Read all heights before changing any spans. Interleaving these forces
+      // the browser to lay out the whole growing feed once for every card.
+      const spans = (Array.from(grid.children) as HTMLElement[]).map(item => {
+        const body = item.firstElementChild;
+        return { item, span: masonry && body ? `span ${Math.ceil(body.getBoundingClientRect().height) + 14}` : "" };
       });
+      for (const { item, span } of spans) {
+        if (item.style.gridRowEnd !== span) item.style.gridRowEnd = span;
+      }
     };
+    // ResizeObserver runs before paint. Deferring its work another frame lets
+    // newly decoded images overlap the following cards for that entire frame.
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : undefined;
-    observer?.observe(grid);
+    // Observe card bodies, not the grid whose height our row spans change.
+    // This avoids a resize feedback loop while still detecting column resizing.
     const observeBodies = () => {
       const current = new Set(Array.from(grid.children).flatMap(item => item.firstElementChild ? [item.firstElementChild] : []));
       let changed = false;
@@ -47,7 +45,7 @@ export function MasonryFeed({ enabled, children }: { enabled: boolean; children:
     changes.observe(grid, { childList: true, subtree: true });
     window.addEventListener("resize", measure);
     measure();
-    return () => { cancelAnimationFrame(frame); observer?.disconnect(); changes.disconnect(); window.removeEventListener("resize", measure); };
+    return () => { observer?.disconnect(); changes.disconnect(); window.removeEventListener("resize", measure); };
   }, [enabled]);
   return <div ref={host} className={`post-list${enabled ? " masonry-feed" : ""}`}>{children}</div>;
 }

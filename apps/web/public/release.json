@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "images-claims-loading-0.15.5",
+  "release": "images-gallery-stability-0.15.6",
   "claimsFeedLoading": 3,
   "reactionManaPreference": 1,
   "claimsShareMenu": 1,
@@ -220,5 +220,7 @@
   "feedClaimCards": 1,
   "imageGalleryLoading": 2,
   "batchedRpcReads": 1,
-  "previewFirstMedia": 1
+  "previewFirstMedia": 1,
+  "imageGalleryStability": 1,
+  "decodedImagePreviews": 1
 }
