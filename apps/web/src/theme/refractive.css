@@ -1,30 +1,33 @@
-/* Opt-in materials. Existing colors, content geometry and media stay independent. */
+/* One Liquid Glass material; every tint comes from the selected palette. */
 :root[data-glass] {
   --glass-radius: 18px;
-  --glass-panel: linear-gradient(140deg, #f4fffcbd, #effffba6 48%, #ddf9f0a6);
-  --glass-elevation: 0 18px 30px -12px #075b526b, 0 3px 8px #07584d1f,
-    inset 0 2px 2px #ffffffed, inset 0 -1px 2px #d4fff3e0;
+  --glass-panel: linear-gradient(140deg, var(--glass-panel-start), var(--glass-panel-mid) 48%, var(--glass-panel-end));
+  --glass-elevation: 0 18px 30px -12px color-mix(in srgb, var(--glass-shade) 42%, transparent),
+    0 3px 8px color-mix(in srgb, var(--glass-shade) 12%, transparent),
+    inset 0 2px 2px color-mix(in srgb, var(--glass-highlight) 85%, transparent),
+    inset 1px 0 2px color-mix(in srgb, var(--glass-highlight) 45%, transparent),
+    inset 0 -1px 2px color-mix(in srgb, var(--glass-rim-low) 60%, transparent);
 }
-:root[data-glass] body { background: #c8e8e1; }
+:root[data-glass] body { background: var(--bg); }
 :root[data-glass] .app { isolation: isolate; }
 .glass-backdrop { display: none; }
 :root[data-glass] .glass-backdrop {
   display: block; position: fixed; inset: 0; z-index: -1; overflow: hidden;
-  pointer-events: none; contain: strict; background: #c8e8e1;
+  pointer-events: none; contain: strict; background: var(--bg);
 }
 .glass-backdrop > span { position: absolute; inset: -160px -80px; pointer-events: none; }
 .glass-backdrop-far {
-  background: radial-gradient(ellipse at 6% 2%, #eefded 0, transparent 55%),
-    radial-gradient(ellipse at 92% 28%, #88d1c8 0, transparent 55%),
-    linear-gradient(150deg, #d4f3e5 4%, #a3dcd0 45%, #7ec6bb 78%, #ccecdf);
+  background: radial-gradient(ellipse at 6% 2%, var(--glass-far-start) 0, transparent 55%),
+    radial-gradient(ellipse at 92% 28%, var(--glass-far-middle) 0, transparent 55%),
+    linear-gradient(150deg, var(--glass-far-start) 4%, var(--glass-far-middle) 45%, var(--glass-far-end) 78%, var(--bg));
   transform: translate3d(calc(var(--glass-shift-x, 0px) * .35), calc(var(--glass-shift-y, 0px) * .35), 0);
 }
 .glass-backdrop-near {
   background:
-    radial-gradient(ellipse 110% 46% at 5% 2%, #f0fff28c 36%, #f4fff46b 43%, transparent 44.5%),
-    radial-gradient(ellipse 100% 48% at 100% 65%, transparent 36%, #368f855c 49%, transparent 65%),
-    radial-gradient(ellipse 115% 46% at 5% 100%, #d6f5e57a 33%, #edfff07a 42%, transparent 44%),
-    radial-gradient(ellipse 80% 38% at 90% 110%, #096f6745 10%, transparent 80%);
+    radial-gradient(ellipse 110% 46% at 5% 2%, color-mix(in srgb, var(--glass-wave-light) 55%, transparent) 36%, color-mix(in srgb, var(--glass-wave-light) 42%, transparent) 43%, transparent 44.5%),
+    radial-gradient(ellipse 100% 48% at 100% 65%, transparent 36%, color-mix(in srgb, var(--glass-wave-shade) 24%, transparent) 49%, transparent 65%),
+    radial-gradient(ellipse 115% 46% at 5% 100%, color-mix(in srgb, var(--glass-wave-light) 48%, transparent) 33%, color-mix(in srgb, var(--glass-wave-light) 48%, transparent) 42%, transparent 44%),
+    radial-gradient(ellipse 80% 38% at 90% 110%, color-mix(in srgb, var(--glass-wave-shade) 27%, transparent) 10%, transparent 80%);
   filter: blur(6px);
   transform: translate3d(var(--glass-shift-x, 0px), var(--glass-shift-y, 0px), 0);
 }
@@ -32,57 +35,69 @@
 @media (prefers-reduced-motion: no-preference) {
   :root[data-glass] .glass-backdrop > span { will-change: transform; }
 }
-:root[data-glass] :is(.card,.rail-card,.quick-composer,.profile-hero,.plugin-promo,.membership-plan,.kai-compose,.settings-layout) { position: relative; }
+/* The native rounded border and inset reflections share a single silhouette.
+   No masked or chamfered overlay can disagree with the panel's corner curve. */
 :root[data-glass] :is(.card,.post,.rail-card,.quick-composer,.profile-hero,.plugin-promo,.topbar,.sidebar,.mobile-nav,.dialog,.conversation-sheet,.membership-plan,.kai-compose,.chat-workspace,.settings-layout) {
-  background: var(--glass-panel); border: 1px solid #f0fff5cc;
+  background: var(--glass-panel); border: 1px solid var(--glass-panel-border);
+  border-top-color: color-mix(in srgb, var(--glass-highlight) 82%, transparent);
+  border-left-color: color-mix(in srgb, var(--glass-highlight) 70%, transparent);
   border-radius: var(--glass-radius); box-shadow: var(--glass-elevation);
   -webkit-backdrop-filter: blur(18px) saturate(112%); backdrop-filter: blur(18px) saturate(112%);
 }
-/* A separate, pointer-transparent rim keeps shadows and menus unclipped. */
-:root[data-glass] :is(.card,.post,.rail-card,.quick-composer,.profile-hero,.plugin-promo,.topbar,.sidebar,.mobile-nav,.dialog,.conversation-sheet,.membership-plan,.kai-compose,.chat-workspace,.settings-layout)::before {
-  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
-  border-radius: inherit; padding: 2px;
-  background: linear-gradient(135deg, #fff 1%, #e8fffba8 18%, #fff2 36%, #ffffffe8 66%, #6fbeb48c 82%, #fff 100%);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor; mask-composite: exclude;
+:root[data-glass] .sidebar {
+  border-radius: 0; border-block: 0; border-left: 0;
+  box-shadow: 8px 0 24px -12px color-mix(in srgb, var(--glass-shade) 35%, transparent),
+    inset -1px 0 1px color-mix(in srgb, var(--glass-highlight) 70%, transparent);
 }
-:root[data-glass="liquid"] :is(.card,.post,.rail-card,.quick-composer,.topbar,.mobile-nav) {
-  box-shadow: var(--glass-elevation), inset 2px 0 3px #ffffff7d, inset -2px 0 3px #a6ddd599;
+:root[data-glass] .topbar {
+  box-shadow: 0 20px 30px -14px color-mix(in srgb, var(--glass-shade) 52%, transparent),
+    0 3px 6px color-mix(in srgb, var(--glass-shade) 15%, transparent),
+    inset 0 2px 2px color-mix(in srgb, var(--glass-highlight) 90%, transparent),
+    inset 0 -2px 2px color-mix(in srgb, var(--glass-rim-low) 50%, transparent);
 }
-:root[data-glass="prism"] { --glass-radius: 12px; }
-:root[data-glass="prism"] :is(.card,.post,.rail-card,.quick-composer,.profile-hero,.plugin-promo,.topbar,.mobile-nav,.dialog,.conversation-sheet,.membership-plan,.kai-compose,.chat-workspace,.settings-layout)::before {
-  padding: 0; -webkit-mask: none; mask: none; border-radius: 0;
-  background: linear-gradient(135deg, #f3daff 0, #fff 9%, #c4f4f2 25%, #ffffff75 37%, #ffffffd9 55%, #c9e7fb 72%, #ffe9d1 91%, #fff 100%);
-  clip-path: polygon(evenodd, 12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px, 12px 0, 13px 2px, 2px 13px, 2px calc(100% - 13px), 13px calc(100% - 2px), calc(100% - 13px) calc(100% - 2px), calc(100% - 2px) calc(100% - 13px), calc(100% - 2px) 13px, calc(100% - 13px) 2px, 13px 2px);
+:root[data-glass] :is(.sidebar .nav-item.active,.btn-primary,.chat-send) {
+  box-shadow: 0 6px 14px -4px color-mix(in srgb, var(--glass-shade) 40%, transparent),
+    inset 0 1px 2px color-mix(in srgb, var(--glass-highlight) 50%, transparent);
 }
-:root[data-glass] .sidebar { border-radius: 0; border-block: 0; border-left: 0; box-shadow: 8px 0 24px -12px #145f5459, inset -1px 0 1px #ffffffd9; }
-:root[data-glass] .sidebar::before { display: none; }
-:root[data-glass] .topbar { box-shadow: 0 20px 30px -14px #07584b85, 0 3px 6px #07584b26, inset 0 2px 2px #fff, inset 0 -2px 2px #ddfff4ba; }
-:root[data-glass] :is(.sidebar .nav-item.active,.btn-primary,.chat-send) { box-shadow: 0 6px 14px -4px #00625166, inset 0 1px 2px #d5fff8a6; }
 :root[data-glass] :is(.feed-view-control,.feed-switch,.icon-button,.compose-prompt,.header-search) {
-  background-color: #f0fff68c; border-color: #fafff6ba; box-shadow: 0 3px 7px #13594b14, inset 0 1px 1px #ffffffd9;
+  background-color: var(--glass-control); border-color: var(--glass-panel-border);
+  box-shadow: 0 3px 7px color-mix(in srgb, var(--glass-shade) 8%, transparent),
+    inset 0 1px 1px color-mix(in srgb, var(--glass-highlight) 70%, transparent);
 }
-:root[data-glass] :is(input:not([type="color"]),textarea,select) { background-color: #f7fffbcc; }
+:root[data-glass] :is(input:not([type="color"]),textarea,select) { background-color: var(--glass-control); }
 :root[data-glass] .header-search input { background: transparent; }
-:root[data-glass] :is(.chat-inbox,.chat-topics,.chat-room-header,.chat-composer-area) { background: #effbf6b0; }
-:root[data-glass] .chat-conversation { background: #c9e8df38; }
-:root[data-glass] .chat-bubble:not(.is-mine .chat-bubble) { background: #f4fffbe8; }
+:root[data-glass] :is(.chat-inbox,.chat-topics,.chat-room-header,.chat-composer-area) { background: var(--glass-panel-mid); }
+:root[data-glass] .chat-conversation { background: color-mix(in srgb, var(--bg) 22%, transparent); }
+:root[data-glass] .chat-message:not(.is-mine) .chat-bubble { background: var(--glass-chat-bubble); }
+/* Image-card content follows the inside of the same one-pixel border. */
+:root[data-glass] .images-page .image-post-visual {
+  border-radius: calc(var(--glass-radius) - 1px) calc(var(--glass-radius) - 1px) 0 0;
+}
 /* Settings stay one readable surface, without nested full-strength glass layers. */
 :root[data-glass] .settings-content .card { background: transparent; box-shadow: none; border: 0; border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-glass] .settings-content .card::before { display: none; }
-:root[data-glass] .settings-nav { background: #f5fff942; border-color: #ffffff80; }
+:root[data-glass] .settings-nav { background: color-mix(in srgb, var(--surface) 26%, transparent); border-color: var(--glass-panel-border); }
 /* Thread replies and reels retain their established edge-to-edge presentation. */
-:root[data-glass] :is(.conversation-replies,.replies-card) .post { background: transparent; box-shadow: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-glass] :is(.conversation-replies,.replies-card) .post::before { display: none; }
+:root[data-glass] :is(.conversation-replies,.replies-card) .post {
+  background: transparent; box-shadow: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
 :root[data-glass] .reel-post { background: #101e1b; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-glass] .reel-post::before { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  :root[data-glass] .post:not(.reel-post):hover { box-shadow: 0 23px 34px -14px #075b527d, 0 3px 8px #07584d24, inset 0 2px 3px #fff, inset 0 -1px 2px #d4fff3; }
+  :root[data-glass] .post:not(.reel-post):hover {
+    box-shadow: 0 23px 34px -14px color-mix(in srgb, var(--glass-shade) 49%, transparent),
+      0 3px 8px color-mix(in srgb, var(--glass-shade) 14%, transparent),
+      inset 0 2px 3px color-mix(in srgb, var(--glass-highlight) 90%, transparent),
+      inset 0 -1px 2px color-mix(in srgb, var(--glass-rim-low) 60%, transparent);
+  }
+  :root[data-glass] :is(.conversation-replies,.replies-card) .post:hover { box-shadow: none; }
 }
 @media (max-width: 760px) {
   :root[data-glass] :is(.card,.post,.rail-card,.quick-composer,.topbar,.mobile-nav) { -webkit-backdrop-filter: blur(12px) saturate(110%); backdrop-filter: blur(12px) saturate(110%); }
-  :root[data-glass] .mobile-nav { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; height: 68px; border: 1px solid #effff4d9; border-radius: var(--glass-radius); padding: 6px; background: var(--glass-panel); box-shadow: 0 12px 25px #07584940, inset 0 2px 2px #fff; }
+  :root[data-glass] .mobile-nav {
+    left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; height: 68px;
+    border: 1px solid var(--glass-panel-border); border-radius: var(--glass-radius); padding: 6px;
+    background: var(--glass-panel); box-shadow: var(--glass-elevation);
+  }
   :root[data-glass] .mobile-compose { bottom: calc(94px + env(safe-area-inset-bottom)); }
   :root[data-glass] .app:not(.app-chat) { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
 }
@@ -95,5 +110,5 @@
   :root[data-glass] :is(.card,.post,.rail-card,.quick-composer,.profile-hero,.plugin-promo,.topbar,.sidebar,.mobile-nav,.dialog,.conversation-sheet,.membership-plan,.kai-compose,.chat-workspace,.settings-layout) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root[data-glass] { --glass-panel: #edf9f4; }
+  :root[data-glass] { --glass-panel: var(--surface); }
 }
