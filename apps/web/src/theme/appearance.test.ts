@@ -72,7 +72,7 @@ it('keeps text readable through tinted glass, including neutral White and smoked
   const v=p.variables,back=composite(v['--glass-wave-shade']!,v['--glass-far-end']!,.24);
   for(const surface of ['--surface','--surface-2','--accent-soft','--glass-panel-start','--glass-panel-mid','--glass-panel-end','--glass-control']){
    const fill=composite(v[surface]!,back);
-   for(const ink of ['--text','--muted'])expect(contrast(v[ink]!,fill),p.id+' '+ink+' on '+surface).toBeGreaterThanOrEqual(4.5);
+   for(const ink of ['--text','--muted','--glass-link'])expect(contrast(v[ink]!,fill),p.id+' '+ink+' on '+surface).toBeGreaterThanOrEqual(4.5);
   }
   for(const fill of ['--accent','--palette-accent-start','--palette-accent-end'])expect(contrast(v['--accent-text']!,v[fill]!),p.id+' button').toBeGreaterThanOrEqual(4.5);
  }

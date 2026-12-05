@@ -10,8 +10,8 @@ export function QuickComposer({ account, name, audience = "public" }: { account?
   if (!account) return <PublicJoinPrompt/>;
   return <div className="quick-composer">
     <Avatar account={account ?? ""} name={name}/>
-    <Link className="compose-prompt" to={to}>What’s happening?</Link>
-    <button type="button" className="quick-upload" aria-label="Upload image, video, or audio" onClick={() => input.current?.click()}><Icon name="upload" size={23}/><span>Upload</span></button>
+    <div className="compose-entry"><Link className="compose-prompt" to={to}>What’s happening?</Link>
+    <button type="button" className="quick-upload" aria-label="Upload image, video, or audio" onClick={() => input.current?.click()}><Icon name="photo" size={22}/><span>Upload</span></button></div>
     <input ref={input} type="file" className="visually-hidden" tabIndex={-1} accept="image/*,video/*,audio/*" multiple aria-label="Choose post attachments" onChange={event => {
       const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = "";
       if (files.length) navigate(`${to}&upload=${stageUploads(files)}`);
