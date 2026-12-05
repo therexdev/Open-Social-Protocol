@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "profile-section-links-0.15.8",
+  "release": "four-column-images-0.15.9",
   "claimsFeedLoading": 3,
   "reactionManaPreference": 1,
   "claimsShareMenu": 1,
@@ -226,5 +226,6 @@
   "animatedGifDisplay": 1,
   "fullWorkspaceImages": 1,
   "profileSectionUrls": 1,
-  "stableProfileTabs": 1
+  "stableProfileTabs": 1,
+  "wideImageGalleryColumns": 4
 }

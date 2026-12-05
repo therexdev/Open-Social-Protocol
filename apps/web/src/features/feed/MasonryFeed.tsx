@@ -40,7 +40,10 @@ export function MasonryFeed({ enabled, children }: { enabled: boolean; children:
     observeBodies();
     // Deferred cards replace their skeletons; observe the new content as well.
     const changes = new MutationObserver(() => {
-      if (observeBodies() || !observer) measure();
+      observeBodies();
+      // A decoded image replaces descendants of an already observed card.
+      // Update its span before another frame can expose the old row height.
+      measure();
     });
     changes.observe(grid, { childList: true, subtree: true });
     window.addEventListener("resize", measure);
