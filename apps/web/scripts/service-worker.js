@@ -69,6 +69,29 @@ self.addEventListener('fetch', event => {
 
 // Keep notification preferences separate from versioned shell caches.
 const PUSH_PREFS = BASE === '/' ? 'osp-push-preferences' : 'osp-preview-push-' + BASE;
+const activityFallback = () => new URL(asset('notifications'), self.location.origin).href;
+function notificationUrl(value) {
+  try {
+    const candidate = new URL(typeof value === 'string' ? value : asset('notifications'), self.location.origin);
+    if (candidate.origin !== self.location.origin || candidate.username || candidate.password) return activityFallback();
+    const route = candidate.pathname.startsWith(BASE) ? '/' + candidate.pathname.slice(BASE.length) : candidate.pathname;
+    if (!/^\/(?:chats|notifications|friends|settings|spaces)\/?$/.test(route) && !/^\/(?:post|music|u)\/[^/]+\/?$/.test(route)) return activityFallback();
+    return new URL(asset(route) + candidate.search + candidate.hash, self.location.origin).href;
+  } catch { return activityFallback(); }
+}
+function notificationText(value, fallback, limit) {
+  return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, limit) || fallback : fallback;
+}
+async function pushAccount() {
+  const saved = await (await caches.open(PUSH_PREFS)).match(asset('push-account'));
+  return saved ? (await saved.json()).account : null;
+}
+function appWindow(client) {
+  try {
+    const url = new URL(client.url);
+    return url.origin === self.location.origin && url.pathname.startsWith(BASE) && (BASE !== '/' || !url.pathname.startsWith('/dev/'));
+  } catch { return false; }
+}
 self.addEventListener('message', event => {
   if (event.data?.type === 'ACTIVATE_UPDATE') { self.skipWaiting(); return; }
   if (event.data?.type === 'PUSH_CURRENT_ACCOUNT') {
@@ -80,24 +103,31 @@ self.addEventListener('message', event => {
 self.addEventListener('push', event => {
   event.waitUntil((async () => {
     let value;try { value=event.data?.json(); } catch { return; }
-    const saved=await (await caches.open(PUSH_PREFS)).match(asset('push-account'));
-    const account=saved?(await saved.json()).account:null;
+    const account=await pushAccount();
     if(!account||value?.account!==account)return;
     const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true});
-    for(const tab of tabs)if(BASE === '/' || new URL(tab.url).pathname.startsWith(BASE))tab.postMessage?.({type:'PUSH_ACTIVITY',account});
-    const candidate=new URL(value.url || '/notifications',self.location.origin);
-    const route = candidate.pathname.startsWith(BASE) ? '/' + candidate.pathname.slice(BASE.length) : candidate.pathname;
-    const url=candidate.origin===self.location.origin&&/^\/(chats|notifications)(?:[/?]|$)/.test(route)?new URL(asset(route) + candidate.search,self.location.origin).href:new URL(asset('notifications'),self.location.origin).href;
-    await self.registration.showNotification('OpenSocial', {body:value.body==='You have a new chat message.'?value.body:'You have new activity on OpenSocial.',icon:asset('icons/icon-192.png'),badge:asset('icons/icon-192.png'),tag:'opensocial-activity',data:{url}});
+    for(const tab of tabs)if(appWindow(tab))try{tab.postMessage?.({type:'PUSH_ACTIVITY',account});}catch{}
+    const url=notificationUrl(value.url);
+    const title=notificationText(value.title,'OpenSocial',120),body=notificationText(value.body,'You have new activity on OpenSocial.',240);
+    const tag=account+':'+notificationText(value.tag,'opensocial-activity',250);
+    await self.registration.showNotification(title, {body,icon:asset('icons/icon-192.png'),badge:asset('icons/icon-192.png'),tag,data:{url,account}});
   })());
 });
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil((async () => {
-    const url=new URL(event.notification.data?.url||asset('notifications'),self.location.origin);
-    if(url.origin!==self.location.origin||!url.pathname.startsWith(BASE))return;
-    const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
-    for(const client of windows)if(new URL(client.url).origin===url.origin && new URL(client.url).pathname.startsWith(BASE)){await client.navigate(url.href);return client.focus();}
-    return self.clients.openWindow(url.href);
+    const data=event.notification.data;
+    const account=await pushAccount().catch(()=>null);
+    const url=data?.account&&data.account!==account?activityFallback():notificationUrl(data?.url);
+    const windows=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(appWindow);
+    // Prefer a window already at the destination, then the most recently focused app.
+    windows.sort((a,b)=>Number(b.url===url)-Number(a.url===url));
+    for(const client of windows)try{
+      if(client.url===url)return await client.focus();
+      const navigated=await client.navigate(url);
+      if(navigated)return await navigated.focus();
+    }catch{/* A closed or stale window must not swallow the tap. */}
+    const opened=await self.clients.openWindow(url);
+    return opened?.focus();
   })());
 });

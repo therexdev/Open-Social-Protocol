@@ -15,7 +15,7 @@ test -d "$osp_chat/node_modules"
 "$osp_node" --input-type=module -e '
   import {readFileSync} from "node:fs";
   const release=JSON.parse(readFileSync(process.argv[1],"utf8"));
-  if(release.phonePushVersion!==1||release.composedLinkPreviewsVersion!==1)throw Error("This source release does not include the notification server update.");
+  if(release.phonePushVersion!==1||release.composedLinkPreviewsVersion!==1||release.notificationDetailsVersion!==1)throw Error("This source release does not include the detailed notification server update.");
 ' "$osp_release/apps/web/public/release.json"
 exec 9>/run/lock/osp-mainnet-update.lock
 flock -n 9 || { echo 'Another Open Social backend update is running.' >&2; exit 1; }
@@ -84,7 +84,7 @@ done
 systemctl start osp-chat
 osp_ok=0
 for attempt in {1..30}; do
-  if curl --fail --silent --max-time 2 http://127.0.0.1:8792/healthz | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") and d.get("phonePushVersion")==1 and d.get("pushAvailable") and d.get("activityPushConfigured") and d.get("funding")=="shared-sponsor"' 2>/dev/null; then osp_ok=1; break; fi
+  if curl --fail --silent --max-time 2 http://127.0.0.1:8792/healthz | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") and d.get("phonePushVersion")==1 and d.get("notificationDetailsVersion")==1 and d.get("pushAvailable") and d.get("activityPushConfigured") and d.get("funding")=="shared-sponsor"' 2>/dev/null; then osp_ok=1; break; fi
   sleep 2
 done
 [[ "$osp_ok" == 1 ]]
@@ -95,9 +95,10 @@ done
   const token=env.match(/^OSP_PUSH_DELIVERY_TOKEN=(.+)$/m)?.[1];
   const url=env.match(/^OSP_PUSH_INDEXER_URL=(.+)$/m)?.[1];
   const response=await fetch(`${url}/internal/push/activity`,{method:"POST",headers:{authorization:`Bearer ${token}`,"content-type":"application/json"},body:JSON.stringify({accounts:[]}),signal:AbortSignal.timeout(10000)});
-  if(!response.ok||!Array.isArray((await response.json()).cursors))throw Error("Activity bridge did not pass its check");
+  const data=await response.json();
+  if(!response.ok||!Array.isArray(data.cursors)||data.notificationDetailsVersion!==1)throw Error("Activity bridge did not pass its detailed notification check");
   console.log("Activity notification connection passed");'
 osp_changed=0
 trap - ERR INT TERM
-echo 'Chat push notifications and link previews are ready. Upload the matching frontend next.'
+echo 'Detailed phone notifications and direct links are ready. Upload the matching frontend next.'
 echo "Application rollback (retains live messages and activity): sudo bash $osp_backup/rollback.sh"

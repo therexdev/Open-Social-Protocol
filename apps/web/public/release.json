@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "compact-chat-friends-0.15.14",
+  "release": "mobile-notification-details-0.15.17",
   "claimsFeedLoading": 3,
   "reactionManaPreference": 1,
   "claimsShareMenu": 1,
@@ -204,7 +204,7 @@
   "compactChatSelection": 2,
   "chatPreferredNickname": 1,
   "clickableNotificationCards": 1,
-  "notificationDirectTargets": 1,
+  "notificationDirectTargets": 2,
   "activityHeaderRemoved": 1,
   "appearanceThemesVersion": 2,
   "appearanceThemeCount": 11,
@@ -235,5 +235,7 @@
   "stableProfileTabs": 1,
   "wideImageGalleryColumns": 4,
   "spacesNavigation": 1,
-  "legacyGroupsRedirect": 301
+  "legacyGroupsRedirect": 301,
+  "notificationDetailsVersion": 1,
+  "phonePushEventQueue": 1
 }
