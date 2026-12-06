@@ -11,7 +11,7 @@ import {
   chatRecordMatches, type ChatGroup, type ChatDevice, type ChatWireEvent, type ChatRecipients,
 } from "@osp/sdk";
 import { registerDiscovery } from "./discovery.js";
-import { PushDelivery, type PushConfig } from "./push.js";
+import { PushDelivery, chatPushNotice, type PushConfig } from "./push.js";
 import { ChatStore } from "./store.js";
 import type { ChatLedger, AdminJob } from "./ledger.js";
 
@@ -119,7 +119,7 @@ export async function createChatServer(options:ChatServerOptions){
     }finally{activeJobs.delete(gid);}
   }
   const base="/api/chat/v1";
-  app.get("/healthz",async()=>({ok:true,service:"osp-chat",version:1,phonePushVersion:1,pushAvailable:!!push,activityPushConfigured:!!push?.config.indexerUrl,liveGroupUpdates:1,deliveryVersion:2,groupAdmissionSupport:1,...((options.ledger.contractVersion??1)>=2&&{groupDiscoveryVersion:1,admissionAuthority:options.ledger.admissionAuthority}),chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",storage:options.writeObject?"r2":"encrypted-disk"}));
+  app.get("/healthz",async()=>({ok:true,service:"osp-chat",version:1,phonePushVersion:1,notificationDetailsVersion:1,pushAvailable:!!push,activityPushConfigured:!!push?.config.indexerUrl,liveGroupUpdates:1,deliveryVersion:2,groupAdmissionSupport:1,...((options.ledger.contractVersion??1)>=2&&{groupDiscoveryVersion:1,admissionAuthority:options.ledger.admissionAuthority}),chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",storage:options.writeObject?"r2":"encrypted-disk"}));
   app.get(`${base}/health`,async()=>({ok:true,version:1,liveGroupUpdates:1,deliveryVersion:2,groupAdmissionSupport:1,...((options.ledger.contractVersion??1)>=2&&{groupDiscoveryVersion:1,admissionAuthority:options.ledger.admissionAuthority}),chainId:options.ledger.chainId,groupContract:options.ledger.contract,funding:options.ledger.funding??"dedicated",maxFileBytes:maxFile}));
   app.get(`${base}/push`,async req=>{const s=auth(req);return {available:!!push,publicKey:push?.config.publicKey,enabled:push?.has(s.account,s.device)??false,activity:!!push?.config.indexerUrl};});
   app.post(`${base}/push`,async req=>{const s=auth(req);limit(`push:${s.account}`,20);if(!push)return error(503,"push_unavailable","Phone notifications need the server update.");await push.subscribe(s.account,s.device,req.body as any);return {ok:true};});
@@ -287,7 +287,8 @@ export async function createChatServer(options:ChatServerOptions){
     store.atomic(()=>store.run("INSERT INTO events(id,grp,channel,sender,device,kind,target,session,payload,created) VALUES(?,?,?,?,?,?,?,?,?,?)",e.id,e.group,e.channel,s.account,s.device,e.action,e.target??null,e.groupSession,JSON.stringify(unsignedStored(e)),now()));
     if(e.action==="message"){
       const recipients=[...new Set(current.devices.map(d=>d.account))].filter(who=>who!==s.account&&!JSON.parse(store.get("SELECT value FROM preferences WHERE account=? AND grp=?",who,e.group)?.value??"{}").muted);
-      push?.enqueue(recipients,`/chats?group=${encodeURIComponent(e.group)}&channel=${encodeURIComponent(e.channel)}`,"You have a new chat message.");
+      const notice=chatPushNotice(g,c);
+      push?.enqueue(recipients,notice.url,notice.body,notice);
     }
     notify(current.devices.map(d=>d.account));return {event:store.event(store.get("SELECT * FROM events WHERE id=?",e.id))};
   });
