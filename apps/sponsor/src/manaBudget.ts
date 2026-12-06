@@ -76,7 +76,7 @@ export class ManaBudget {
         .run(this.scope, id, account, day(at), amount, startBlock - 1);
     });
   }
-  /** Use exclusively for a local signing failure, before sendTransaction is called. */
+  /** Release only before sending, or after the RPC explicitly refuses mempool admission. */
   releaseUnsent(id: string): void {
     this.db.prepare("DELETE FROM mana_transactions WHERE scope=? AND id=? AND used IS NULL").run(this.scope, id);
   }
