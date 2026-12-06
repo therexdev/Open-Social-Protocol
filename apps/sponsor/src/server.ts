@@ -18,6 +18,7 @@ import {
   NATIVE_TRANSFER_ENTRY,
   resolveNativeToken,
   ProtocolClient,
+  isPendingAccountResourcesError,
   musicOperationUnits,
   contractAddresses,
   isAddress,
@@ -64,7 +65,7 @@ export interface SponsorServiceOptions {
 }
 
 export interface StatusReport {
-  features: { clipUploads: number; walletTransfers: number; musicUploads: number; musicBatching: number; privateMessaging: 2; messagingNonceOrdering: 1; messagingFastConfirmation: 1; messagingResponsiveAllocation: 1 };
+  features: { clipUploads: number; walletTransfers: number; musicUploads: number; musicBatching: number; privateMessaging: 2; messagingNonceOrdering: 1; messagingFastConfirmation: 1; messagingResponsiveAllocation: 1; pendingResourceRefusal: 1 };
   rewardSettlement: RewardSettlementStatus;
   ok: boolean;
   state: ServiceState;
@@ -336,7 +337,7 @@ export class SponsorService {
 
   status(): StatusReport {
     return {
-      features: { clipUploads: this.clipUploads, walletTransfers: this.allowlist?.entries.some(e => e.contract === "native" && e.method === "transfer") && this.allowlist.entries.some(e => e.contract === "token" && e.method === "transfer") ? 1 : 0, musicBatching: 2, musicUploads: this.allowlist?.entries.some(e => e.contract === "native" && e.method === "approve") ? 1 : 0, privateMessaging: 2, messagingNonceOrdering: 1, messagingFastConfirmation: 1, messagingResponsiveAllocation: 1 },
+      features: { clipUploads: this.clipUploads, walletTransfers: this.allowlist?.entries.some(e => e.contract === "native" && e.method === "transfer") && this.allowlist.entries.some(e => e.contract === "token" && e.method === "transfer") ? 1 : 0, musicBatching: 2, musicUploads: this.allowlist?.entries.some(e => e.contract === "native" && e.method === "approve") ? 1 : 0, privateMessaging: 2, messagingNonceOrdering: 1, messagingFastConfirmation: 1, messagingResponsiveAllocation: 1, pendingResourceRefusal: 1 },
       rewardSettlement: this.rewards?.status ?? {
         state: this.config.autoSettleRewards ? "degraded" : "disabled",
         lastCheckedAt: null, lastSettledAt: null, lastError: this.config.autoSettleRewards ? stateMessage(this.state, this.options) : null,
@@ -458,6 +459,14 @@ export class SponsorService {
     try {
       sent = await provider.sendTransaction(signed, true);
     } catch (error) {
+      // Code 104 explicitly refuses the transaction before mempool acceptance.
+      // Retaining its holds forever would consume free allowance for an action
+      // that cannot appear in any block, and prevent the client's own-Mana fallback.
+      if (isPendingAccountResourcesError(error)) {
+        reservation.release();
+        this.mana?.releaseUnsent(transaction.id!);
+        this.refuse(classifySendError(error));
+      }
       if (this.mana) {
         reservation.commit();
         return { transaction: response, receipt: { id: response.id!, rpc_error: "Submission outcome is unknown; check the original transaction before retrying" } as TransactionReceipt };

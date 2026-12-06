@@ -71,6 +71,33 @@ it("returns an unknown outcome on transport failure, keeps maximum liability and
   expect(h.service.mana!.allowance(account,now).reservedRc).toBe(half);
   await expect(h.service.sponsor(signed)).rejects.toThrow("already submitted");
 });
+it("releases definite pending-resource refusals and allows retrying the refused transaction", async () => {
+  const h = await harness(), signed = await h.tx([await h.react()]);
+  const send = h.provider.sendTransaction.bind(h.provider);
+  h.provider.sendTransaction = async () => { throw new Error('{"error":"insufficient pending account resources","code":104}'); };
+  const sponsor = new SponsorClient({ endpoint: "https://sponsor.test", fetch: injectFetch(h.app), expectedChainId: h.client.chainId });
+  await expect(sponsor.sponsor(signed)).rejects.toMatchObject({ category: "invalid_transaction", status: 400 });
+  expect(h.service.mana!.allowance(account, now)).toMatchObject({ remainingRc: "5000000000", reservedRc: "0" });
+  expect(h.service.mana!.outstanding()).toEqual({ transactions: 0, reservedRc: "0" });
+  h.provider.sendTransaction = send;
+  expect((await sponsor.sponsor(signed)).receipt.rpc_error).toBeUndefined();
+  expect(h.service.mana!.allowance(account, now).reservedRc).toBe(half);
+});
+it("permits own-Mana fallback after definite sponsor mempool refusal without charging the free allowance", async () => {
+  const h = await harness(), send = h.provider.sendTransaction.bind(h.provider);
+  h.provider.sendTransaction = async (tx, broadcast) => {
+    if (tx.header?.payer === payer.getAddress()) throw new Error('{"error":"insufficient pending account resources","code":104}');
+    return send(tx, broadcast);
+  };
+  const sponsor = new SponsorClient({ endpoint: "https://sponsor.test", fetch: injectFetch(h.app), expectedChainId: h.client.chainId });
+  const result = await h.client.submit({ operations: [await h.react()], signer: owner, sponsor, selfPayFallback: true });
+  expect(result.sponsored).toBe(false);
+  expect(result.transaction.header?.payer).toBe(account);
+  expect(result.refusals).toHaveLength(1);
+  expect(h.service.mana!.outstanding()).toEqual({ transactions: 0, reservedRc: "0" });
+  expect(h.service.mana!.allowance(account, now).remainingRc).toBe("5000000000");
+  expect(h.provider.sent).toHaveLength(1);
+});
 it("does not allow a batch to distribute liability over multiple identities", async () => {
   const h=await harness();
   const second=await h.client.ops.publications.react({ actor:other.getAddress(),post_id:new Uint8Array(32),reaction:1 });

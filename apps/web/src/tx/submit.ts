@@ -3,7 +3,7 @@
  * pending / confirmed / failed toasts (Mana only inside the details expander) and human wording
  * for sponsor refusals.
  */
-import { InsufficientManaError, ProtocolClient, SponsorError, type OperationJson, type SignerInterface, type SubmitResult, type TransactionJson } from "@osp/sdk";
+import { InsufficientManaError, ProtocolClient, SponsorError, isPendingAccountResourcesError, type OperationJson, type SignerInterface, type SubmitResult, type TransactionJson } from "@osp/sdk";
 import type { PaymentPreference } from "../stores/settings";
 import { useToasts } from "../stores/toasts";
 import { errorMessage } from "../util/format";
@@ -81,14 +81,19 @@ export class SubmissionDeferredError extends Error {
   override name = "SubmissionDeferredError";
 }
 
+export const PENDING_MANA_MESSAGE = "Mana is temporarily reserved by pending transactions. Your action has not been sent. Wait a moment and try again.";
+const pendingSponsorMana = (error: unknown) => error instanceof SponsorError && error.category === "invalid_transaction" && error.status === 400 && /insufficient pending account resources/i.test(error.message);
+
 export function unsentRetryAt(error: unknown): number | undefined {
   const cause = error instanceof ActionError ? error.cause : error;
   if (cause instanceof Error && /TransactionOutcomeUnknownError|TransactionRevertedError/.test(cause.name)) return;
+  if (isPendingAccountResourcesError(cause) || pendingSponsorMana(cause)) return Date.now() + 3000;
   if (cause instanceof SponsorError && cause.category === "invalid_transaction" && cause.status === 400 && /invalid account nonce/i.test(cause.message)) return Date.now() + 3000;
   return rpcRetryAt(error);
 }
 
 export function sponsorWording(error: SponsorError): string {
+  if (pendingSponsorMana(error)) return PENDING_MANA_MESSAGE;
   if (error.category === "invalid_transaction" && /\binvalid account nonce\b/i.test(error.message)) {
     return "Another transaction is still updating this account. Wait a moment and retry; this is not a Mana shortage.";
   }
@@ -118,6 +123,7 @@ export function sponsorWording(error: SponsorError): string {
 
 /** Turns SDK / RPC failures into plain-language messages without jargon. */
 export function humanizeError(error: unknown): string {
+  if (isPendingAccountResourcesError(error)) return PENDING_MANA_MESSAGE;
   const limit = usageLimitKind(error);
   if (limit) return usageLimitMessage(limit);
   if (error instanceof InsufficientManaError) {

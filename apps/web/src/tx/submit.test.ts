@@ -4,12 +4,27 @@ import { InsufficientManaError, ProtocolClient, SponsorError, TransactionOutcome
 import { fakeProvider, fakeReceipt, fixtureDeployment } from "../testing/fixtures";
 import { useUsagePrompt } from "../stores/usagePrompt";
 import { useToasts } from "../stores/toasts";
-import { ActionError, NO_SPONSOR_MESSAGE, SubmissionDeferredError, humanizeError, paymentBlocker, submitAction, withAccountSubmission, type SubmitContext, type SubmissionProgress } from "./submit";
+import { ActionError, NO_SPONSOR_MESSAGE, PENDING_MANA_MESSAGE, SubmissionDeferredError, humanizeError, paymentBlocker, submitAction, unsentRetryAt, withAccountSubmission, type SubmitContext, type SubmissionProgress } from "./submit";
 
 const me = identityFromSeed(new Uint8Array(32).fill(7));
 afterEach(() => { vi.unstubAllGlobals(); useToasts.getState().clear(); useUsagePrompt.setState({ notice: undefined, dismissed: {} }); });
 
 describe("background sharing and user transaction ordering", () => {
+  it("keeps definitely refused resource reservations queued without a funding prompt", async () => {
+    const client = new ProtocolClient({ rpc: fakeProvider(), deployment: fixtureDeployment() });
+    const operation = await client.ops.relationships.follow({ follower: me.account, target: me.account });
+    const errors = [new Error('{"error":"insufficient pending account resources","code":104}'), new SponsorError("invalid_transaction", "chain rejected the transaction: insufficient pending account resources", { status: 400 })];
+    for (const error of errors) {
+      expect(humanizeError(error)).toBe(PENDING_MANA_MESSAGE);
+      expect(unsentRetryAt(error)).toBeGreaterThan(Date.now());
+      vi.spyOn(client, "submit").mockRejectedValue(error);
+      await expect(submitAction({ client, signer: me.signer, payment: "self-only" }, [operation], { label: "Appreciating", quietProgress: true, deferUnsentRetry: true })).rejects.toBeInstanceOf(SubmissionDeferredError);
+      expect(useToasts.getState().toasts).toHaveLength(0);
+      expect(useUsagePrompt.getState().notice).toBeUndefined();
+    }
+    const unknown = new TransactionOutcomeUnknownError({ id: "maybe-sent" }, { rpc_error: errors[0]!.message } as never);
+    expect(unsentRetryAt(unknown)).toBeUndefined();
+  });
   it("leaves explicit stale-nonce refusals to the owning queue without flashing a failed tip", async () => {
     const client = new ProtocolClient({ rpc: fakeProvider(), deployment: fixtureDeployment() });
     const operation = await client.ops.relationships.follow({ follower: me.account, target: me.account });
