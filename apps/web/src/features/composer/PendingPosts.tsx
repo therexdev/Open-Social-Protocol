@@ -12,6 +12,7 @@ import { usePublishing } from "./PublishingProvider";
 import { indexedDraft, removeDraft } from "./drafts";
 export { indexedDraft } from "./drafts";
 import { QuotePreview } from "../feed/QuotePreview";
+import { withoutMediaMarkers } from "./mediaPlacement";
 import { PostText } from "../feed/PostText";
 import { MediaPhoto } from "../../components/MediaPhoto";
 
@@ -36,10 +37,12 @@ function PendingPost({ draft }: { draft: DraftRecord }) {
       <p className="hint">{size(progress.uploadedBytes)} of {size(progress.totalBytes)} uploaded · {size(Math.max(0, progress.totalBytes - progress.uploadedBytes))} left</p>
       {progress.stage === "publishing" && <p className="hint">Upload complete. Waiting for the post to confirm.</p>}
     </div>}
+    {draft.serverJob && draft.state !== "published" && <p className="hint" role="status">Received by server. You can close the app; storage and publishing will finish in the background.</p>}
+    {draft.media && draft.media.length > 3 && <p className="hint">+{draft.media.length - 3} more attachments</p>}
     {draft.edit && <p className="muted">Your updated post</p>}
     {draft.replyTo && <p className="muted">Reply to <Link to={`/post/${draft.replyTo}`}>a post</Link></p>}
-    <div className="post-body"><PostText text={draft.text}/>
-      {draft.media?.map((m,i) => (m.url.startsWith("osp-clip://") || m.url.startsWith("osp-file:")) ? <p key={m.url} className="hint"><Icon name={m.mime.startsWith("video/") ? "camera" : "mic"}/> {m.mime.startsWith("video/") ? "Video" : "Audio recording"} · {(m.size / 1024).toFixed(0)} KiB</p> : (m.url.startsWith("ipfs://") || m.url.startsWith("osp-photo://")) ? <MediaPhoto key={`${m.url}:${i}`} location={m.url} hash={m.contentHash} mime={m.mime} thumbnail={m.videoPoster} alt={m.altText} encryption={m.encryption}/> : <p key={`${m.url}:${i}`}><a href={m.url} target="_blank" rel="noreferrer noopener">{m.altText || m.url}</a></p>)}
+    <div className="post-body"><PostText text={withoutMediaMarkers(draft.text)}/>
+      {draft.media?.slice(0, 3).map((m,i) => (m.url.startsWith("osp-clip://") || m.url.startsWith("osp-file:")) ? <p key={m.url} className="hint"><Icon name={m.mime.startsWith("video/") ? "camera" : "mic"}/> {m.mime.startsWith("video/") ? "Video" : "Audio recording"} · {(m.size / 1024).toFixed(0)} KiB</p> : (m.url.startsWith("ipfs://") || m.url.startsWith("osp-photo://")) ? <MediaPhoto key={`${m.url}:${i}`} location={m.url} hash={m.contentHash} mime={m.mime} thumbnail={m.videoPoster} alt={m.altText} encryption={m.encryption}/> : <p key={`${m.url}:${i}`}><a href={m.url} target="_blank" rel="noreferrer noopener">{m.altText || m.url}</a></p>)}
     </div>
     {draft.quote && <QuotePreview quote={draft.quote}/>}
     {draft.state === "queued" && draft.lastError && <footer className="pending-actions" role="status"><p>{draft.lastError}</p><Link to="/compose">View posting queue</Link></footer>}

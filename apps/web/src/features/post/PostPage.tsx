@@ -1,3 +1,4 @@
+import { CollectionEdit } from "./CollectionEdit";
 import {linkMetadata} from "../links/LinkPreview";
 import { PrivateReply } from "./PrivateReply";
 /** A post with its versions, replies, reactions; edit (new version) and delete (tombstone) for the author. */
@@ -34,8 +35,9 @@ function EditDialog({ post, onDone, onCancel }: { post: PostView; onDone: () => 
     ...(m.mediaKey && { encryption: { key: toBase64url(m.mediaKey),nonce: toBase64url(m.nonce) } }),
   })) : [];
   const editor: ComposerFormProps = {
-    edit: { postId: post.postId, previousVersion: post.contentHash, versionNumber: post.versionNumber + 1, text, audience: post.audience, media, linkPreview:content&&"content" in content?content.content.link_preview==="null"?null:linkMetadata(content.content.link_preview,text):undefined },
+    edit: { mediaParent:post.mediaParent,mediaItems:post.mediaItems,mediaKind:post.mediaKind,mediaFollowParent:post.mediaFollowParent,postId: post.postId, previousVersion: post.contentHash, versionNumber: post.versionNumber + 1, text, audience: post.audience, media, linkPreview:content&&"content" in content?content.content.link_preview==="null"?null:linkMetadata(content.content.link_preview,text):undefined },
     quote: post.quotePostId && post.quoteVersion ? { postId: post.quotePostId, version: post.quoteVersion } : undefined,
+    audienceLocked:!!post.mediaItems?.length || !!post.mediaFollowParent,
     selectedAccounts: content && "content" in content ? content.content.share_with : [],
     collectionId: post.collectionId, galleryOnly: post.galleryOnly, defaultAudience: post.audience,
     compact: true, onSubmitted: onDone, onCancel,
@@ -48,7 +50,7 @@ function EditDialog({ post, onDone, onCancel }: { post: PostView; onDone: () => 
       )}
       {post.replyTo
         ? <CommentEdit parentId={post.replyTo} editor={editor}/>
-        : <ComposerForm {...editor}/>}
+        : post.mediaItems?.length ? <CollectionEdit post={post} editor={editor}/> : <ComposerForm {...editor}/>}
     </Card>
   );
 }

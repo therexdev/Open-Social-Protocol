@@ -516,6 +516,7 @@ function applyPublications(db: IndexerDb, event: LogEvent): void {
         event.height,
         ts,
       );
+      db.run("UPDATE posts SET media_parent=?,media_items=?,media_follow_parent=?,media_kind=? WHERE post_id=?", b64(d.media_parent), JSON.stringify(Array.isArray(d.media_items) ? d.media_items.map(b64) : []), bool(d.media_follow_parent), Number(d.media_kind ?? 0), postId);
       db.run("UPDATE posts SET audience_id=?,collection_id=?,gallery_only=? WHERE post_id=?", b64(d.audience_id), b64(d.collection_id), bool(d.gallery_only), postId);
       if (!existing) db.run("UPDATE posts SET quote_post_id=?,quote_version=? WHERE post_id=?", b64(d.quote_post_id), b64(d.quote_version), postId);
       const replyTo = b64(d.reply_to);

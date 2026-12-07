@@ -266,6 +266,10 @@ export interface PollDefinition { question: string; options: string[]; closes_at
 export interface PollRecord { definition: PollDefinition; counts: number[]; participants: number; engagement_participants: number; engagement_milli: string; }
 export interface PollView { value?: PollRecord; ballot?: { option: number }; now: string; }
 export interface PublishArgs {
+  media_parent?: Bytes;
+  media_items?: Bytes[];
+  media_follow_parent?: boolean;
+  media_kind?: number;
   forecast_resolution?: { post_id: Bytes; outcome: number; evidence_ref: string; admin_correction?: boolean; expected_revision?: string; expected_outcome?: number };
   quote_post_id?: Bytes;
   quote_version?: Bytes;
@@ -336,6 +340,10 @@ export interface PostByIdempotencyKeyArgs {
 }
 
 export interface PostRecord {
+  media_parent?: Uint8Array;
+  media_items?: Uint8Array[];
+  media_follow_parent?: boolean;
+  media_kind?: number;
   quote_post_id?: Uint8Array;
   quote_version?: Uint8Array;
   collection_id?: Uint8Array;
@@ -409,7 +417,7 @@ export interface PublicationsReadMethods {
   get_music_chunk: [{ id: Bytes; index: number }, { data: Bytes }];
   get_music_chunks: [{ id: Bytes; index: number; count: number }, { chunks: Bytes[] }];
   list_music: [{ owner?: Address; group_id?: Bytes; after?: Bytes }, { ids: Bytes[] }];
-  get_library_version: [Record<string, never>, { version: number; external_media_version?: number; content_reference_version?: number; hosted_manifest_version?: number; quote_reference_version?: number; post_visibility_version?: number }];
+  get_library_version: [Record<string, never>, { version: number; external_media_version?: number; content_reference_version?: number; hosted_manifest_version?: number; quote_reference_version?: number; post_visibility_version?: number; media_collection_version?: number; max_collection_items?: number }];
   get_photo: [{ id: Bytes }, ValueResult<PhotoArchiveRecord>];
   get_collection: [{ id: Bytes }, ValueResult<CollectionRecord>];
   get_album_item: [{ collection_id: Bytes; id: Bytes }, ValueResult<AlbumItemRecord>];

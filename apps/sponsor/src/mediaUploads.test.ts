@@ -11,11 +11,11 @@ const user = Signer.fromSeed("large-upload-test"), other = Signer.fromSeed("othe
 const endpoint = "https://sponsor.example/v1/media", now = Date.now(), base = "https://media.example";
 const apps: FastifyInstance[] = [], folders: string[] = [];
 afterEach(async () => { for (const app of apps.splice(0)) await app.close(); for (const folder of folders.splice(0)) await rm(folder, { recursive: true, force: true }); });
-async function setup(path = ":memory:", pinFile = vi.fn(async (_path: string, hash: string, _size: number) => `${base}/osp/network/identity/${hash}`)) {
+async function setup(path = ":memory:", pinFile = vi.fn(async (_path: string, hash: string, _size: number) => `${base}/osp/network/identity/${hash}`), availableDiskBytes?: () => Promise<number>) {
   const app = Fastify(), ownerOf = vi.fn().mockResolvedValue(user.getAddress());
   app.setErrorHandler((e, _request, reply) => reply.code(e instanceof SponsorRefusal ? e.status : 500).send({ error: e instanceof Error ? e.message : "error" }));
   await registerMediaRoutes(app, { dbPath: path, endpoint, chainId: "test", contract: "identity", ownerOf, now: () => now, pin: vi.fn(), pinFile,
-    config: { provider: "r2", r2: { publicUrl: base, accountId: "a".repeat(32), bucket: "test", accessKeyId: "id", secretAccessKey: "secret" }, dailyFiles: 10, maxFiles: 100, maxBytes: 20 * HOSTED_FILE_MAX_BYTES } });
+    availableDiskBytes, config: { provider: "r2", r2: { publicUrl: base, accountId: "a".repeat(32), bucket: "test", accessKeyId: "id", secretAccessKey: "secret" }, dailyFiles: 10, maxFiles: 100, maxBytes: 20 * HOSTED_FILE_MAX_BYTES } });
   apps.push(app); return { app, ownerOf, pinFile };
 }
 async function proof(bytes: Uint8Array, patch: Record<string, unknown> = {}) {
@@ -50,13 +50,13 @@ it("advertises large uploads and receives more than 25 MiB in bounded resumable 
   });
   const { app } = await setup(":memory:", pinFile);
   const discovery = (await app.inject("/v1/media")).json();
-  expect(discovery.multipart).toEqual({ version: 1, partBytes: MEDIA_UPLOAD_PART_BYTES, maxFileBytes: HOSTED_FILE_MAX_BYTES });
+  expect(discovery.multipart).toEqual({ version: 1, durable: 1, partBytes: MEDIA_UPLOAD_PART_BYTES, maxFileBytes: HOSTED_FILE_MAX_BYTES });
   const session = (await start(app, bytes)).json();
   expect((await part(app, session, bytes.subarray(0, MEDIA_UPLOAD_PART_BYTES))).statusCode).toBe(200);
   expect((await part(app, session, bytes.subarray(0, MEDIA_UPLOAD_PART_BYTES))).json()).toEqual({ received: MEDIA_UPLOAD_PART_BYTES });
   for (let offset = MEDIA_UPLOAD_PART_BYTES; offset < bytes.length; offset += MEDIA_UPLOAD_PART_BYTES)
     expect((await part(app, session, bytes.subarray(offset, offset + MEDIA_UPLOAD_PART_BYTES), offset)).statusCode).toBe(200);
-  expect((await complete(app, session, bytes)).json()).toEqual({ processing: true });
+  expect((await complete(app, session, bytes)).json()).toMatchObject({ processing: true, staged: true });
   const result = await settled(app, session);
   expect(result.receipt).toEqual({ url: `${base}/osp/network/identity/${toBase64url(contentHash(bytes))}`, hash: toBase64url(contentHash(bytes)), size: bytes.length });
   expect(pinFile).toHaveBeenCalledOnce();
@@ -95,4 +95,21 @@ it("does not accept unsigned, wrong-scope or oversized upload reservations", asy
   for (const patch of [{ size: HOSTED_FILE_MAX_BYTES + 1 }, { endpoint: "https://wrong.example" }, { chainId: "other" }, { expires: now - 1 }, { signer: other.getAddress() }])
     expect((await start(app, bytes, patch)).statusCode).toBe(400);
   expect(ownerOf).not.toHaveBeenCalled();
+});
+
+it("finishes a fully received, authorized upload after a restart without the browser or a new proof",async()=>{
+ const folder=await mkdtemp(join(tmpdir(),"osp-durable-upload-"));folders.push(folder);const path=join(folder,"media.sqlite");
+ const bytes=new Uint8Array(1024).fill(91),first=await setup(path,vi.fn().mockRejectedValue(Error("temporary R2 failure")));
+ const session=(await start(first.app,bytes)).json();expect((await part(first.app,session,bytes)).statusCode).toBe(200);
+ expect((await complete(first.app,session,bytes)).json()).toMatchObject({processing:true,staged:true});
+ const failed=await settled(first.app,session);expect(failed.error).toContain("Storage did not confirm");await first.app.close();apps.splice(apps.indexOf(first.app),1);
+ const stored=vi.fn(async(path:string,hash:string)=>{expect(new Uint8Array(await readFile(path))).toEqual(bytes);return `${base}/osp/network/identity/${hash}`;});
+ const restored=await setup(path,stored);const state=await settled(restored.app,session);
+ expect(state.receipt?.hash).toBe(toBase64url(contentHash(bytes)));expect(stored).toHaveBeenCalledOnce();
+});
+
+it("applies staging backpressure before reserving an upload and accepts the same file when space returns",async()=>{
+ const free=vi.fn().mockResolvedValue(0),{app}=await setup(":memory:",undefined,free),bytes=new Uint8Array(100).fill(23);
+ expect((await start(app,bytes)).statusCode).toBe(503);free.mockResolvedValue(10_000_000_000);
+ const resumed=await start(app,bytes);expect(resumed.statusCode).toBe(200);expect(resumed.json().received).toBe(0);
 });

@@ -9,7 +9,7 @@ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}
 function document(chat:KaiSavedChat):Document {
   // Credentials, drafts and unsettled requests are device-local. Only completed
   // conversation content is encrypted for sync; billing is never replayed here.
-  return {id:chat.id,title:chat.title,createdAt:chat.createdAt,updatedAt:chat.updatedAt,model:chat.model || "",messages:chat.messages.map(m=>({role:m.role,content:m.content,...(m.finishReason?{finishReason:m.finishReason}:{}),...(m.model?{model:m.model}:{})}))};
+  return {id:chat.id,title:chat.title,createdAt:chat.createdAt,updatedAt:chat.updatedAt,model:chat.model || "",messages:chat.messages.map(m=>({role:m.role,content:m.content,...(m.finishReason?{finishReason:m.finishReason}:{}),...(m.model?{model:m.model}:{}),...(m.image?{image:m.image}:{})}))};
 }
 async function hash(value:Document){return Array.from(await sha256(new TextEncoder().encode(JSON.stringify(value))),b=>b.toString(16).padStart(2,"0")).join("");}
 function valid(value:unknown,id:string):value is Document {
@@ -17,7 +17,7 @@ function valid(value:unknown,id:string):value is Document {
   return !!d&&d.id===id&&uuid.test(id)&&typeof d.title==="string"&&d.title.length<=80&&typeof d.model==="string"&&d.model.length<=200&&
     Number.isSafeInteger(d.createdAt)&&d.createdAt>=0&&d.createdAt<8640000000000000&&Number.isSafeInteger(d.updatedAt)&&d.updatedAt>=0&&d.updatedAt<8640000000000000&&
     Array.isArray(d.messages)&&d.messages.length<=2000&&d.messages.every(m=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string"&&m.content.length<=1048576&&
-      (m.finishReason===undefined||typeof m.finishReason==="string"&&m.finishReason.length<=40)&&(m.model===undefined||typeof m.model==="string"&&m.model.length<=200));
+      (m.finishReason===undefined||typeof m.finishReason==="string"&&m.finishReason.length<=40)&&(m.model===undefined||typeof m.model==="string"&&m.model.length<=200)&&(m.image===undefined||!!m.image&&/^[a-f0-9]{64}$/.test(m.image.id)&&typeof m.image.prompt==="string"&&m.image.prompt.length<=4000));
 }
 function remote(value:Remote){if(!value||!uuid.test(value.id)||!Number.isSafeInteger(value.revision)||value.revision<1||typeof value.deleted!=="boolean"||!Number.isSafeInteger(value.updatedAt))throw new Error("KAI returned an invalid saved chat record.");return value;}
 

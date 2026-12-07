@@ -128,7 +128,7 @@ export class Publications {
   list_music(args: publications.list_music_arguments): publications.list_music_result { return this.music.list(args); }
 
   library: PhotoLibrary = new PhotoLibrary();
-  get_library_version(args: publications.get_library_version_arguments): publications.get_library_version_result { return new publications.get_library_version_result(1, 1, 1, 1, 1, 1); }
+  get_library_version(args: publications.get_library_version_arguments): publications.get_library_version_result { return new publications.get_library_version_result(1, 1, 1, 1, 1, 1, 1, 50); }
   begin_photo(args: publications.begin_photo_arguments): publications.begin_photo_result { this.library.begin(args, this.identityContract(), this.get_token_contract(new publications.get_token_contract_arguments()).value, this.tokenFree()); return new publications.begin_photo_result(); }
   append_photo(args: publications.append_photo_arguments): publications.append_photo_result { this.library.append(args, this.identityContract()); return new publications.append_photo_result(); }
   get_photo(args: publications.get_photo_arguments): publications.get_photo_result { return new publications.get_photo_result(this.library.photos.get(this.library.id(args.id))); }
@@ -520,6 +520,29 @@ export class Publications {
       System.require(collection != null && !collection!.closed && collection!.kind == 2 && this.library.member(collection!, author), "group access required");
       System.require(args.audience == publications.audience_kind.custom && args.epoch == collection!.revision, "group membership changed; review again");
     }
+    const mediaParent: Uint8Array | null = Util.isEmpty(args.media_parent) ? null : this.requireHash(args.media_parent, "media_parent");
+    System.require(args.media_items.length <= 50, "at most 50 collection items");
+    System.require(args.media_kind <= 3, "unknown media kind");
+    System.require(mediaParent != null || (!args.media_follow_parent && args.media_kind == 0), "media item requires parent");
+    if (args.media_items.length > 0) {
+      System.require(mediaParent == null && args.media.length == 0 && requestedReplyTo == null && args.poll == null && quoteId == null && !args.gallery_only, "collection contains references, not media");
+      for (let i = 0; i < args.media_items.length; i++) {
+        this.requireHash(args.media_items[i], "media item");
+        System.require(!Arrays.equal(postId, args.media_items[i]), "collection cannot contain itself");
+        for (let j = 0; j < i; j++) System.require(!Arrays.equal(args.media_items[i], args.media_items[j]), "duplicate media item");
+      }
+    }
+    if (mediaParent != null) {
+      System.require(args.media_items.length == 0 && requestedReplyTo == null && args.poll == null && quoteId == null && args.media_kind > 0, "invalid media child");
+      System.require(args.media.length <= 1, "media child has one attachment");
+      const parent = this.posts.get(mediaParent);
+      System.require(parent != null && parent!.state == publications.lifecycle_state.active && Arrays.equal(parent!.author, author), "media parent must be your active collection");
+      let member = false;
+      for (let i = 0; i < parent!.media_items.length; i++) if (Arrays.equal(parent!.media_items[i], postId)) member = true;
+      System.require(member, "media item is not in collection");
+      System.require(Arrays.equal(parent!.collection_id, collectionId), "media item must stay in its space");
+      if (args.media_follow_parent) System.require(parent!.audience == args.audience, "media audience must follow collection");
+    }
     const now = Util.now();
     let record: publications.post_record;
     let previousVersion: Uint8Array | null = null;
@@ -579,6 +602,10 @@ export class Publications {
       record.gallery_only = args.gallery_only;
       record.quote_post_id = quoteId;
       record.quote_version = quoteVersion;
+      record.media_parent = mediaParent;
+      record.media_items = args.media_items;
+      record.media_follow_parent = args.media_follow_parent;
+      record.media_kind = args.media_kind;
       this.posts.put(postId, record);
 
       state.next_sequence = state.next_sequence + 1;
@@ -595,6 +622,15 @@ export class Publications {
       System.require(Arrays.equal(record.collection_id, collectionId), "group cannot change");
       System.require(record.gallery_only == args.gallery_only, "gallery placement cannot change");
 
+      System.require(Arrays.equal(record.media_parent, mediaParent), "media parent cannot change");
+      System.require(record.media_kind == args.media_kind, "media kind cannot change");
+      record.media_follow_parent = args.media_follow_parent;
+      System.require(record.media_items.length == args.media_items.length, "collection membership cannot change");
+      for (let i = 0; i < record.media_items.length; i++) {
+        let present = false;for(let j=0;j<args.media_items.length;j++)if(Arrays.equal(record.media_items[i],args.media_items[j]))present=true;
+        System.require(present,"collection membership cannot change");
+      }
+      record.media_items = args.media_items;
       // Existing callers may omit the quote fields on edit; the stored link survives.
       if (quoteId != null) System.require(Arrays.equal(record.quote_post_id, quoteId) && Arrays.equal(record.quote_version, quoteVersion), "quote cannot change");
       // The thread position of a post is fixed by its first version.
@@ -649,6 +685,10 @@ export class Publications {
     ev.gallery_only = args.gallery_only;
     ev.quote_post_id = record.quote_post_id;
     ev.quote_version = record.quote_version;
+    ev.media_parent = record.media_parent;
+    ev.media_items = record.media_items;
+    ev.media_follow_parent = record.media_follow_parent;
+    ev.media_kind = record.media_kind;
     System.event(
       "osp.publications.published",
       Protobuf.encode(ev, publications.published_event.encode),

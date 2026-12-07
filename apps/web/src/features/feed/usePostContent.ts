@@ -17,7 +17,7 @@ export function usePostContent(post: PostView, revision?: PostVersionView, enabl
   // route change drops the previous render immediately, before effects run.
   const scope = useMemo(() => ({}), [
     enabled, session, protocol, indexer, chainId, post.postId, post.author, post.versionNumber, post.contentHash, post.state,
-    post.quotePostId, post.quoteVersion, post.audience, post.audienceId, post.epoch, post.collectionId, post.envelope,
+    post.mediaParent, post.mediaItems?.join(","), post.quotePostId, post.quoteVersion, post.audience, post.audienceId, post.epoch, post.collectionId, post.envelope,
     revision?.versionNumber, revision?.contentHash, revision?.txId, revision?.blockHeight,
   ]);
   const [opened, setOpened] = useState<{ scope: object; content: PostContent }>();

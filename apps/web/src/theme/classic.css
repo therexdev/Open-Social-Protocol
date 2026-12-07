@@ -1,0 +1,14 @@
+/* Classic flat material, preserved from release 0.16.3. */
+:root[data-appearance^=classic-] body{background:var(--bg)}
+:root[data-appearance^=classic-] :is(.card,.post:not(.reel-post),.rail-card,.quick-composer,.profile-hero,.plugin-promo,.activity-card,.activity-empty,.activity-loading,.toast,.desktop-notification-prompt,.mobile-install-prompt,.sidebar,.topbar,.mobile-nav,.feed-view-control,.post-action-fan,.conversation-sheet,.dialog,.more-menu,.share-menu,.reaction-options,.membership-plan,.kai-compose,.chat-workspace,.chat-modal,.settings-layout){background:var(--surface);border-color:var(--border);box-shadow:var(--shadow);-webkit-backdrop-filter:none;backdrop-filter:none}
+:root[data-appearance^=classic-] .sidebar{box-shadow:none}
+:root[data-appearance^=classic-] :is(.btn-primary,.chat-send,.feed-switch-position,.sidebar .nav-item.active,.more-menu .nav-item.active,.mobile-nav .nav-item.active){background:var(--accent);color:var(--accent-text);box-shadow:none}
+:root[data-appearance^=classic-] :is(.btn-default,.icon-button,.header-search,.sidebar-toggle,.compose-entry,.post-action-disc,.chat-inbox,.chat-topics,.chat-room-header,.chat-composer-area,.chat-info,input:not([type=color]),textarea,select){background-color:var(--surface);border-color:var(--border);box-shadow:none}
+:root[data-appearance^=classic-] :is(.btn-primary,.btn-default,.post-action-disc){background-image:none}
+:root[data-appearance^=classic-] .header-search input{background:0 0}
+:root[data-appearance^=classic-] :is(.chat-conversation,.chat-message:not(.is-mine) .chat-bubble){background:var(--surface-2)}
+:root[data-appearance^=classic-] .feed-switch-position{color:var(--accent-text)}
+:root[data-appearance^=classic-] .feed-view-control button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);box-shadow:none}
+:root[data-appearance^=classic-] .settings-content .card,:root[data-appearance^=classic-] :is(.conversation-replies,.replies-card) .post{box-shadow:none;background:0 0}
+:root[data-appearance^=classic-] .post-action-bubble:is(:focus-visible,.is-target):not(:disabled) .post-action-disc{background:var(--accent);color:var(--accent-text)}
+@media (hover:hover) and (pointer:fine){:root[data-appearance^=classic-] .btn-primary:hover:not(:disabled){background:var(--palette-accent-strong)}:root[data-appearance^=classic-] .post-action-bubble:hover:not(:disabled) .post-action-disc{background:var(--accent);color:var(--accent-text)}}

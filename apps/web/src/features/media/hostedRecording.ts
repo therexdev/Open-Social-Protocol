@@ -10,8 +10,9 @@ export async function uploadHostedRecording(recording: CapturedMedia, ctx: Submi
   validateHostedFile(recording.mime, recording.file.size, recording.durationMs);
   const stored = await prepareHostedBlob(recording.file, encrypted, check);
   try {
-    const location = await uploadStoredBlob(ctx, owner, stored.blob, stored.digest, check, progress, signal);
-    return { url: hostedFileLocation(location, stored.digest), mime: recording.mime, size: stored.blob.size, durationMs: recording.durationMs, contentHash: stored.digest,
+    let stagedUpload: MediaAttachment["stagedUpload"];
+    const location = await uploadStoredBlob(ctx, owner, stored.blob, stored.digest, check, progress, signal, staged => { stagedUpload = staged; });
+    return { ...(stagedUpload && { stagedUpload }), url: hostedFileLocation(location, stored.digest), mime: recording.mime, size: stored.blob.size, durationMs: recording.durationMs, contentHash: stored.digest,
       ...(stored.encryption && { encryption: { key: toBase64url(stored.encryption.key), nonce: toBase64url(stored.encryption.nonce) } }) };
   } finally { stored.encryption?.key.fill(0); }
 }

@@ -16,7 +16,7 @@ import {
   type ProtocolClient,
 } from "@osp/sdk";
 import { submitAction, type SubmitContext } from "../../tx/submit";
-import { uploadStoredMedia, usesExternalMedia } from "../../api/mediaStorage";
+import { uploadStoredBlob, uploadStoredMedia, usesExternalMedia } from "../../api/mediaStorage";
 import { rememberMediaBytes } from "../../api/mediaCache";
 import type { MediaAttachment } from "./publish";
 
@@ -155,4 +155,19 @@ export async function archivePhoto(
     throw new Error(
       "Photo storage is still confirming. Resume this saved post; it will not charge twice."
     );
+}
+
+/** Bytes are acknowledged on the staging disk before base64 is discarded. */
+export async function stagePhoto(media: MediaAttachment, ctx: SubmitContext, owner: string, check: () => void, signal?: AbortSignal): Promise<MediaAttachment> {
+  if (!media.archiveBytes || !usesExternalMedia(ctx.client)) return media;
+  const bytes = fromBase64url(media.archiveBytes);
+  let stagedUpload: MediaAttachment["stagedUpload"];
+  const hostedUri = await uploadStoredBlob(ctx, owner, new Blob([new Uint8Array(bytes)]), media.contentHash, check, undefined, signal, staged => { stagedUpload = staged; });
+  return { ...media, archiveBytes: undefined, hostedUri, stagedUpload };
+}
+export async function stagedPhotoOperation(media: MediaAttachment, client: ProtocolClient, owner: string) {
+  if (!media.hostedUri || !media.url.startsWith("osp-photo://")) return undefined;
+  const id = parsePhotoLocation(media.url, client.deployment.contracts.publications.address);
+  if ((await client.reads.publications.get_photo({ id }))?.value) return undefined;
+  return client.ops.publications.begin_photo({ owner, id, digest: media.contentHash, size: media.size, chunk_hashes: [media.contentHash], external_uri: media.hostedUri });
 }

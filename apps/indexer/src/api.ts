@@ -142,6 +142,8 @@ export function statusView(options: ApiOptions): Record<string, unknown> {
     healthy,
     version: config.version,
     postVisibilityVersion: 1,
+    mediaCollectionVersion: 1,
+    maxCollectionItems: 50,
     deployed: deployment !== undefined,
     ...(config.deploymentError && { message: config.deploymentError }),
     sync: {
@@ -363,7 +365,10 @@ export function buildApi(options: ApiOptions): FastifyInstance {
       throw new ApiError(400, "invalid_request", "scope must be public, friends or all");
     }
     if (scopeRaw === "friends" && !viewer) throw new ApiError(400, "invalid_request", "viewer is required for scope=friends");
+    const media = query(request, "media");
+    if (media !== undefined && media !== "image" && media !== "video") throw new ApiError(400, "invalid_request", "invalid media filter");
     return q.feed(db, {
+      ...(media && { media }),
       ...(viewer && { viewer }),
       scope: scopeRaw,
       ...(query(request, "cursor") !== undefined && { cursor: parseCursor(query(request, "cursor")) }),
@@ -383,7 +388,7 @@ export function buildApi(options: ApiOptions): FastifyInstance {
     const account = parseAddress(param(request, "account"), "account")!;
     const viewer = parseAddress(query(request, "viewer"), "viewer", false);
     const media = query(request, "media");
-    if (media !== undefined && media !== "video") throw new ApiError(400, "invalid_request", "invalid media filter");
+    if (media !== undefined && media !== "video" && media !== "image") throw new ApiError(400, "invalid_request", "invalid media filter");
     return q.accountPosts(db, account, parseCursor(query(request, "cursor")), parseLimit(query(request, "limit"), 20, 100), viewer, media);
   });
 

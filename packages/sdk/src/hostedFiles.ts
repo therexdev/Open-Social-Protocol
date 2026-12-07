@@ -6,7 +6,10 @@ import { bytesEqual, concat, toBase64url, utf8 } from "./encoding.js";
 import { randomBytes } from "./crypto/keys.js";
 import { LIMITS } from "./constants.js";
 
-export const HOSTED_FILE_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+export const HOSTED_FILE_MAX_SOURCE_BYTES = 4_000_000_000;
+export const VIDEO_MAX_DURATION_MS = 240 * 60 * 1000;
+// Private files include an authenticated header and a tag for each 8 MiB part.
+export const HOSTED_FILE_MAX_BYTES = HOSTED_FILE_MAX_SOURCE_BYTES + 20 + 16 * Math.ceil(HOSTED_FILE_MAX_SOURCE_BYTES / (8 * 1024 * 1024));
 export const MEDIA_UPLOAD_PART_BYTES = 8 * 1024 * 1024;
 const MAGIC = utf8("OSPFILE2");
 const HEADER_BYTES = 20;
@@ -25,7 +28,8 @@ export function hostedFileLocation(url: string, digest: Uint8Array): string {
 }
 export function validateHostedFile(mime: string, size: number, durationMs: number): void {
   if (!["video/mp4", "video/webm", "audio/mpeg", "audio/mp4", "audio/webm", "audio/ogg", "audio/wav"].includes(mime)) throw Error("Choose a supported video or audio file.");
-  if (!Number.isSafeInteger(size) || size < 1 || size > HOSTED_FILE_MAX_BYTES) throw Error("Choose a recording up to 2 GiB.");
+  if (!Number.isSafeInteger(size) || size < 1 || size > HOSTED_FILE_MAX_SOURCE_BYTES) throw Error("Choose a recording up to 4 GB.");
+  if (mime.startsWith("video/") && durationMs > VIDEO_MAX_DURATION_MS) throw Error("Choose a video up to 240 minutes.");
   if (!Number.isSafeInteger(durationMs) || durationMs < 1) throw Error("The recording duration is unavailable.");
 }
 function chunkNonce(nonce: Uint8Array, index: number): Uint8Array {
@@ -39,7 +43,7 @@ function aad(header: Uint8Array, index: number) {
 /** The public path reads the original File without copying it. Private files use
  * authenticated chunks; no multi-gigabyte ArrayBuffer or base64 draft is made. */
 export async function prepareHostedBlob(file: Blob, encrypted: boolean, assertActive: () => void = () => {}) {
-  if (!file.size || file.size > HOSTED_FILE_MAX_BYTES) throw Error("Choose a recording up to 2 GiB.");
+  if (!file.size || file.size > HOSTED_FILE_MAX_SOURCE_BYTES) throw Error("Choose a recording up to 4 GB.");
   const hash = sha256.create(), parts: Blob[] = [];
   const key = encrypted ? randomBytes(32) : undefined, nonce = encrypted ? randomBytes(24) : undefined;
   const header = new Uint8Array(HEADER_BYTES); header.set(MAGIC);
@@ -56,7 +60,7 @@ export async function prepareHostedBlob(file: Blob, encrypted: boolean, assertAc
       if (encrypted) { parts.push(new Blob([new Uint8Array(stored)])); plain.fill(0); stored.fill(0); }
     }
     const blob = encrypted ? new Blob(parts, { type: "application/octet-stream" }) : file;
-    if (blob.size > HOSTED_FILE_MAX_BYTES) throw Error("The encrypted recording exceeds 2 GiB. Choose a slightly smaller file.");
+    if (blob.size > HOSTED_FILE_MAX_BYTES) throw Error("The encrypted recording exceeds the storage limit. Choose a slightly smaller file.");
     assertActive();
     return { blob, digest: hash.digest(), ...(key && nonce && { encryption: { key: new Uint8Array(key), nonce: new Uint8Array(nonce) } }) };
   } finally { key?.fill(0); }

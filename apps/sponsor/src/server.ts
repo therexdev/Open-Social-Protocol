@@ -11,6 +11,7 @@ import { musicAllowance } from "./music.js";
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from "fastify";
 import { createHash } from "node:crypto";
 import cors from "@fastify/cors";
+import type { PublicationJobDeps } from "./publicationJobs.js";
 import { registerMediaRoutes } from "./media.js";
 import {
   JsonRpcProvider as Provider,
@@ -18,6 +19,7 @@ import {
   NATIVE_TRANSFER_ENTRY,
   resolveNativeToken,
   ProtocolClient,
+  isPendingAccountResourcesError,
   musicOperationUnits,
   contractAddresses,
   isAddress,
@@ -64,7 +66,7 @@ export interface SponsorServiceOptions {
 }
 
 export interface StatusReport {
-  features: { clipUploads: number; walletTransfers: number; musicUploads: number; musicBatching: number; privateMessaging: 2; messagingNonceOrdering: 1; messagingFastConfirmation: 1; messagingResponsiveAllocation: 1 };
+  features: { clipUploads: number; walletTransfers: number; musicUploads: number; musicBatching: number; privateMessaging: 2; messagingNonceOrdering: 1; messagingFastConfirmation: 1; messagingResponsiveAllocation: 1; pendingResourceRefusal: 1 };
   rewardSettlement: RewardSettlementStatus;
   ok: boolean;
   state: ServiceState;
@@ -336,7 +338,7 @@ export class SponsorService {
 
   status(): StatusReport {
     return {
-      features: { clipUploads: this.clipUploads, walletTransfers: this.allowlist?.entries.some(e => e.contract === "native" && e.method === "transfer") && this.allowlist.entries.some(e => e.contract === "token" && e.method === "transfer") ? 1 : 0, musicBatching: 2, musicUploads: this.allowlist?.entries.some(e => e.contract === "native" && e.method === "approve") ? 1 : 0, privateMessaging: 2, messagingNonceOrdering: 1, messagingFastConfirmation: 1, messagingResponsiveAllocation: 1 },
+      features: { clipUploads: this.clipUploads, walletTransfers: this.allowlist?.entries.some(e => e.contract === "native" && e.method === "transfer") && this.allowlist.entries.some(e => e.contract === "token" && e.method === "transfer") ? 1 : 0, musicBatching: 2, musicUploads: this.allowlist?.entries.some(e => e.contract === "native" && e.method === "approve") ? 1 : 0, privateMessaging: 2, messagingNonceOrdering: 1, messagingFastConfirmation: 1, messagingResponsiveAllocation: 1, pendingResourceRefusal: 1 },
       rewardSettlement: this.rewards?.status ?? {
         state: this.config.autoSettleRewards ? "degraded" : "disabled",
         lastCheckedAt: null, lastSettledAt: null, lastError: this.config.autoSettleRewards ? stateMessage(this.state, this.options) : null,
@@ -413,6 +415,32 @@ export class SponsorService {
    * transaction (id, header, operations, signatures) with the sponsor signature appended and
    * nothing else, which is what the SDK's `verifySponsorResult` demands.
    */
+  publicationJobs(): PublicationJobDeps {
+    return {
+      validate: async input => {
+        const tx = input as TransactionJson;
+        const context = this.context();
+        const payer = tx?.header?.payer;
+        if (payer !== this.address && payer !== tx?.header?.payee) throw new SponsorRefusal("invalid_transaction", "Publication payer must be its signing account or this sponsor");
+        const checked = await validateTransaction(input, { ...context, sponsor: payer! });
+        if (!checked.operations.some(op => op.contract === "publications" && op.method === "publish") || checked.operations.some(op => op.contract !== "publications" || !["publish", "distribute_keys", "begin_photo"].includes(op.method)))
+          throw new SponsorRefusal("method_not_allowed", "Publication jobs accept only exact publication, reading-key and photo-reference operations");
+        const actors = [...new Set(checked.operations.map(op => op.actor).filter((v): v is string => !!v))];
+        if (actors.length !== 1) throw new SponsorRefusal("invalid_transaction", "One publication author is required");
+        return { account: actors[0]! };
+      },
+      broadcast: async tx => tx.header?.payer === this.address ? this.sponsor(tx) : this.provider!.sendTransaction(tx, true),
+      confirmed: async tx => {
+        const publish = tx.operations?.map(op => this.client!.contracts.decodeOperation(op)).find(op => op?.contract === "publications" && op.method === "publish");
+        if (!publish) return false;
+        const args = publish.args as { author: string; idempotency_key: Uint8Array; post_id: Uint8Array; content_hash: Uint8Array };
+        const record = await this.client!.reads.publications.get_post_by_idempotency_key({ author: args.author, idempotency_key: args.idempotency_key });
+        if (record?.value?.post_id?.length) return toBase64url(record.value.post_id) === toBase64url(args.post_id);
+        return undefined;
+      },
+    };
+  }
+
   async sponsor(input: unknown): Promise<SponsorResponse> {
     const { signer, provider, client, sponsor } = this.serving();
     const at = this.now();
@@ -458,6 +486,14 @@ export class SponsorService {
     try {
       sent = await provider.sendTransaction(signed, true);
     } catch (error) {
+      // Code 104 explicitly refuses the transaction before mempool acceptance.
+      // Retaining its holds forever would consume free allowance for an action
+      // that cannot appear in any block, and prevent the client's own-Mana fallback.
+      if (isPendingAccountResourcesError(error)) {
+        reservation.release();
+        this.mana?.releaseUnsent(transaction.id!);
+        this.refuse(classifySendError(error));
+      }
       if (this.mana) {
         reservation.commit();
         return { transaction: response, receipt: { id: response.id!, rpc_error: "Submission outcome is unknown; check the original transaction before retrying" } as TransactionReceipt };
@@ -660,13 +696,13 @@ export async function createServer(options: ServerOptions): Promise<FastifyInsta
     return reply.type("application/json").send(body);
   });
 
-  app.post("/v1/prepare", async (request) => {
+  app.post("/v1/prepare", {bodyLimit:2*1024*1024}, async (request) => {
     const body = (request.body ?? {}) as { payee?: unknown; operations?: unknown };
     const transaction = await service.prepare(body.payee, body.operations);
     return { transaction };
   });
 
-  app.post("/v1/sponsor", async (request) => {
+  app.post("/v1/sponsor", {bodyLimit:2*1024*1024}, async (request) => {
     const body = (request.body ?? {}) as { transaction?: unknown };
     return service.sponsor(body.transaction);
   });
@@ -676,6 +712,7 @@ export async function createServer(options: ServerOptions): Promise<FastifyInsta
   app.get("/v1/utilization", async () => service.utilization());
 
   await registerMediaRoutes(app, {
+    publicationJobs: service.state === "serving" ? service.publicationJobs() : undefined,
     config: options.config.media,
     dbPath: options.config.dbPath === ":memory:" ? ":memory:" : `${options.config.dbPath}.media`,
     endpoint: `${options.config.publicUrl}/v1/media`,

@@ -1,12 +1,12 @@
-/* Post attachments fill the card; their intrinsic dimensions determine height. */
+/* Attachments align with the card content inside the refractive glass rim. */
 .post { --post-media-inset: 20px; }
 .feed-view-gallery .post { --post-media-inset: 14px; }
 .images-page .post { --post-media-inset: 12px; }
 .conversation-replies .post, .replies-card .post { --post-media-inset: 0px; }
 .post:not(.reel-post) > .post-content > .post-body > .media-list > .post-visual-media,
 .post:not(.reel-post) > .post-content > .media-list > .post-visual-media {
-  margin-inline: calc(-1 * var(--post-media-inset));
-  width: calc(100% + 2 * var(--post-media-inset));
+  margin-inline: 0;
+  width: 100%;
 }
 .post:not(.reel-post) .post-visual-media :is(.ipfs-photo, .media-photo-frame, .image-zoom-trigger, .zoomable-image, .media-preview) {
   width: 100%; height: auto; max-height: none; aspect-ratio: auto;

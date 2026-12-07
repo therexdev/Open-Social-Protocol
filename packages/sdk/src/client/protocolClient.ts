@@ -53,6 +53,8 @@ export interface BroadcastProgress {
 }
 
 export interface SubmitOptions {
+  /** Optional durable relay; transaction bytes and response are verified normally. */
+  signedTransport?: (transaction: TransactionJson, sponsorEndpoint?: string) => Promise<{ transaction: TransactionJson; receipt: TransactionReceipt }>;
   /** Persist a recovery record after signing and before any broadcast. Failure aborts submission. */
   beforeBroadcast?: (transaction: TransactionJson) => Promise<void>;
   /** Reports an accepted, nonreverted receipt before waiting for block inclusion.
@@ -153,6 +155,18 @@ function safeJson(value: unknown): string {
     return JSON.stringify(value) ?? String(value);
   } catch {
     return String(value);
+  }
+}
+
+/** An explicit mempool rejection, never a timeout or an uncertain receipt.
+ * Only this exact RPC response proves a resource retry cannot duplicate a payment. */
+export function isPendingAccountResourcesError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  try {
+    const value = JSON.parse(error.message);
+    return value?.code === 104 && value?.error === "insufficient pending account resources";
+  } catch {
+    return false;
   }
 }
 
@@ -290,6 +304,34 @@ export class ProtocolClient {
     return { transaction: sent, receipt };
   }
 
+  /** A default self-pay limit reserves the wallet's entire Mana balance. If the
+   * mempool explicitly refuses that reservation, measure the unsent action and
+   * retry once with a smaller limit. Keep its nonce and journal the replacement
+   * before sending. Explicit caller limits and ambiguous outcomes are untouched. */
+  private async broadcastSelfPay(signed: TransactionJson, options: SubmitOptions) {
+    try {
+      return await this.broadcast(signed);
+    } catch (error) {
+      if (options.rcLimit !== undefined || !isPendingAccountResourcesError(error)) throw error;
+      // A failed non-broadcast simulation cannot make the refused payment
+      // pending. Keep its definitive rejection instead of an unknown outcome.
+      const simulation = await this.simulate(signed).catch(() => { throw error; });
+      assertNotReverted(signed, simulation.receipt);
+      if (!/^\d+$/.test(String(simulation.receipt.rc_used ?? ""))) throw error;
+      const measured = BigInt(simulation.receipt.rc_used!);
+      const payee = options.signer.getAddress();
+      const available = BigInt(await this.provider.getAccountRc(payee));
+      if (available === 0n || measured > available) throw new InsufficientManaError(payee);
+      const buffered = (measured * 110n + 99n) / 100n + 10_000n;
+      const rcLimit = (buffered < available ? buffered : available).toString();
+      if (BigInt(rcLimit) >= BigInt(signed.header!.rc_limit!)) throw error;
+      const replacement = await this.prepare(options.operations, { payee, rcLimit, nonce: signed.header!.nonce! });
+      const retry = await this.sign(replacement, options.signer);
+      await options.beforeBroadcast?.(retry);
+      return await this.broadcast(retry);
+    }
+  }
+
   /**
    * Prepares, signs and submits operations. With sponsors: prepare with `payer = sponsor` and
    * `rc_limit = policy.maxRcPerOp * operations.length`, sign as payee, `POST /v1/sponsor`, verify
@@ -323,7 +365,7 @@ export class ProtocolClient {
       await options.beforeBroadcast?.(signed);
       let result;
       try {
-        result = await sponsor.sponsor(signed);
+        result = options.signedTransport ? await options.signedTransport(signed, sponsor.endpoint) : await sponsor.sponsor(signed);
         // The sponsor may already have broadcast even if its response is lost or corrupt.
         await verifySponsorResult(signed, result, sponsor.endpoint);
       } catch (error) {
@@ -374,7 +416,11 @@ export class ProtocolClient {
       }
       const signed = await this.sign(prepared, options.signer);
       await options.beforeBroadcast?.(signed);
-      ({ transaction, receipt } = await this.broadcast(signed));
+      try { ({ transaction, receipt } = options.signedTransport ? await options.signedTransport(signed) : await this.broadcastSelfPay(signed, options)); }
+      catch (error) {
+        if (options.signedTransport && !(error instanceof TransactionOutcomeUnknownError)) throw new TransactionOutcomeUnknownError(signed,{id:signed.id!,rpc_error:error instanceof Error ? error.message : String(error)} as TransactionReceipt);
+        throw error;
+      }
     }
 
     const result: SubmitResult = {

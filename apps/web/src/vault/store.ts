@@ -60,11 +60,12 @@ export interface DraftRecord {
   audience: number;
   mediaUrls: string[];
   /** Attachment metadata is encrypted with the draft, so reload/retry preserves it. */
-  media?: Array<{ videoPoster?: import("../features/composer/publish").MediaAttachment["videoPoster"]; archiveBytes?: string; durationMs?: number; gzipOriginalSize?: number; url: string; mime: string; size: number; contentHash: string; altText?: string; encryption?: { key: string; nonce: string } }>;
+  media?: Array<{ sourcePostId?: string; child?: import("../features/composer/publish").MediaAttachment["child"]; hostedUri?: string; id?: string; caption?: string; audience?: number; selectedAccounts?: string[]; followParent?: boolean; stagedUpload?: import("../features/composer/publish").MediaAttachment["stagedUpload"]; videoPoster?: import("../features/composer/publish").MediaAttachment["videoPoster"]; archiveBytes?: string; durationMs?: number; gzipOriginalSize?: number; url: string; mime: string; size: number; contentHash: string; altText?: string; encryption?: { key: string; nonce: string } }>;
   scope?: string;
-  publication?: { audienceId?: string; postId: string; contentHash: string; epoch: number; epochKey?: string; recipients: string[]; txId?: string; operations?: OperationJson[] };
+  serverJob?: { endpoint: string; id: string; token: string };
+  publication?: { signedTransaction?: import("@osp/sdk").TransactionJson; childKeys?: Array<{audienceId?: string;epoch:number;key:string;recipients:string[]}>; audienceId?: string; postId: string; contentHash: string; epoch: number; epochKey?: string; recipients: string[]; txId?: string; operations?: OperationJson[] };
   replyTo?: string;
-  edit?: { postId: string; previousVersion: string; versionNumber: number };
+  edit?: { mediaParent?: string;mediaItems?: string[];mediaKind?: number;mediaFollowParent?: boolean; postId: string; previousVersion: string; versionNumber: number };
   createdAt: number;
   updatedAt: number;
   /** hex attempt id; the idempotency key derives from it. */

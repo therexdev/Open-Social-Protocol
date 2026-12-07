@@ -1,3 +1,4 @@
+import {CLASSIC_PALETTES} from "./classicPalettes.ts";
 /** The original eleven color choices now share one Liquid Glass material. */
 export const APPEARANCE_OPTIONS = [
   {id: 'green', label: 'Green', note: 'Default', accent: '#006b61', background: '#55c9c2'},
@@ -13,10 +14,11 @@ export const APPEARANCE_OPTIONS = [
   {id: 'black', label: 'Black', note: 'Dark mode', accent: '#c7d1d9', background: '#111315'},
 ] as const;
 
-export type AppearanceColor = typeof APPEARANCE_OPTIONS[number]['id'];
+type LiquidColor = typeof APPEARANCE_OPTIONS[number]['id'];
+export type AppearanceColor = LiquidColor | `classic-${LiquidColor}`;
 /** Retired glass IDs and invalid values resolve to the default Green Liquid Glass. */
 export function appearanceColor(value: unknown): AppearanceColor {
-  return APPEARANCE_OPTIONS.some(p => p.id === value) ? value as AppearanceColor : 'green';
+  return APPEARANCE_PALETTES.some(p => p.id === value) ? value as AppearanceColor : 'green';
 }
 
 function mix(a: string, b: string, weight: number) {
@@ -36,7 +38,7 @@ function glassTint(hex: string) {
   }).join('');
 }
 
-export const APPEARANCE_PALETTES = APPEARANCE_OPTIONS.map(option => {
+const LIQUID_PALETTES = APPEARANCE_OPTIONS.map(option => {
   const dark = option.id === 'black', neutral = dark || option.id === 'white', accent = option.accent;
   const background = 'background' in option ? option.background : glassTint(accent);
   const glow = neutral ? background : option.id === 'green' ? '#27bcb6' : glassTint(accent);
@@ -85,5 +87,7 @@ export const APPEARANCE_PALETTES = APPEARANCE_OPTIONS.map(option => {
   };
   return {...option, background, glass: 'liquid' as const, mode: dark ? 'dark' as const : 'light' as const, variables};
 });
+
+export const APPEARANCE_PALETTES = [...LIQUID_PALETTES, ...CLASSIC_PALETTES.map(p => ({...p, glass: undefined, variables: {...p.variables} as Record<string,string>}))];
 
 export const APPEARANCE_VARIABLES = [...new Set(APPEARANCE_PALETTES.flatMap(p => Object.keys(p.variables)))];

@@ -19,29 +19,13 @@ function input(id: string, value: string) {
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, value);
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
-it("shows the image model and truthful availability, with a retry, while chat remains usable", async () => {
-  await act(async () => render());
-  await act(async () => mode("Images").click());
-  expect(host.querySelector(".kai-image-panel")!.hasAttribute("hidden")).toBe(false);
-  expect(host.querySelector("#kai-image-model")!.textContent).toBe("FLUX.2 klein 4B");
-  expect(host.textContent).toContain("temporarily unavailable");
-  const generate = host.querySelector<HTMLButtonElement>('.kai-image-panel button[type="submit"]')!;
-  await act(async () => input("kai-image-prompt", "A green robot")); expect(generate.disabled).toBe(true);
-  h.value.overview.imageModels[0].available = true; await act(async () => render());
-  expect(generate.disabled).toBe(false);
-  await act(async () => mode("Chat").click());
-  expect(host.querySelector(".kai-conversation")!.hasAttribute("hidden")).toBe(false);
-  expect(host.querySelector<HTMLSelectElement>("#kai-model")!.value).toBe("gpt-oss");
+it("uses one chat composer, shows Saved and uploads, and keeps the warning on the welcome screen",async()=>{
+ await act(async()=>render());expect(host.querySelector(".kai-modes")).toBeNull();expect(host.querySelector(".kai-image-panel")).toBeNull();
+ expect(host.textContent).toContain("Saved");expect(host.querySelector('button[aria-label="Upload files"]')).not.toBeNull();expect(host.querySelector(".kai-welcome .kai-disclaimer")).not.toBeNull();
+ h.value.client.state.messages=[{role:"user",content:"Hello"}];await act(async()=>render());expect(host.querySelector(".kai-disclaimer")).toBeNull();
 });
-it("keeps both drafts when switching modes and disables generation during a shared request", async () => {
-  await act(async () => render());
-  await act(async () => input("kai-message", "My chat draft"));
-  await act(async () => mode("Images").click());
-  await act(async () => input("kai-image-prompt", "My image draft"));
-  await act(async () => mode("Chat").click());
-  expect(host.querySelector<HTMLTextAreaElement>("#kai-message")!.value).toBe("My chat draft");
-  await act(async () => mode("Images").click());
-  expect(host.querySelector<HTMLTextAreaElement>("#kai-image-prompt")!.value).toBe("My image draft");
-  h.value.client.chatBusy = true; h.value.overview.imageModels[0].available = true; await act(async () => render());
-  expect(host.querySelector<HTMLButtonElement>('.kai-image-panel button[type="submit"]')!.disabled).toBe(true);
+it("routes image requests through chat and derives portrait and high definition options",async()=>{
+ h.value.client.chatImage=vi.fn().mockResolvedValue(undefined);await act(async()=>render());await act(async()=>input("kai-message","Create a portrait high def picture of a robot"));
+ await act(async()=>host.querySelector<HTMLFormElement>(".kai-compose")!.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
+ expect(h.value.client.chatImage).toHaveBeenCalledWith("Create a portrait high def picture of a robot",false,{size:"2048x3072",reference:undefined},[]);
 });

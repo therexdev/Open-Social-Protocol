@@ -15,7 +15,7 @@ export async function loadVideoPage(
   const items = new Map<string, PostView>();
   for (let pages = 0; pages < 5; pages++) {
     visited.add(cursor);
-    const page = await load({ ...query, cursor, limit: 60, deferContent: true });
+    const page = await load({ ...query, media: "video", cursor, limit: 60, deferContent: true });
     for (const post of page.items) {
       if (post.state !== LIFECYCLE.ACTIVE || post.replyTo || post.galleryOnly) continue;
       if (post.audience === 0 ? post.media.some(isVideoMedia) : !!query.viewer) items.set(post.postId, post);

@@ -66,7 +66,7 @@ export function presetRpc(network: string, deployments: Record<string, Deploymen
 }
 
 export const APP_NAME = "Open Social";
-export const APP_VERSION = "0.15.14";
+export const APP_VERSION = "0.16.3";
 export const DOCS = {
   deployTestnet: "docs/deploy-testnet.md",
   repository: "https://github.com/therexdev/Open-Social-Protocol",

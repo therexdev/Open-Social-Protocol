@@ -25,6 +25,7 @@ import {
 } from "@osp/sdk";
 import type { Services } from "../../api/services";
 import { chainKeyVerifier } from "../../api/keyProvenance";
+import { openPost } from "../../api/decrypt";
 import type { OpenedContent } from "../../api/decrypt";
 import type { Session } from "../../vault/store";
 import { submitAction, type SubmitContext } from "../../tx/submit";
@@ -358,7 +359,7 @@ export async function readAlbumPhoto(
   ctx: LibraryContext,
   collection: Collection,
   id: string
-): Promise<{ id: string; revision: number; content: OpenedContent }> {
+): Promise<{ id: string; revision: number; content: OpenedContent; sourcePostId?: string; locked?: boolean }> {
   // Re-read current membership; never let a stale directory supply access.
   const current = await readCollection(ctx, collection.id);
   const item = (
@@ -368,17 +369,23 @@ export async function readAlbumPhoto(
     })
   )?.value;
   if (!item || item.removed) throw new Error("Photo removed from this album.");
-  return {
-    id,
-    revision: item.revision,
-    content: await open(ctx, current, item.envelope, item.epoch, id),
-  };
+  const content=await open(ctx,current,item.envelope,item.epoch,id);
+  if(content.external_ref?.startsWith("osp-media-post:")){
+    const sourcePostId=content.external_ref.slice("osp-media-post:".length);
+    if(!/^[A-Za-z0-9_-]{43}=$/.test(sourcePostId))throw Error("Invalid media reference.");
+    const post=await ctx.services.indexer.post(sourcePostId,ctx.session?.identity.account);
+    const opened=post?await openPost(post,{chainId:protocol(ctx).chainId,chain:protocol(ctx),keySource:ctx.services.indexer,verify:chainKeyVerifier(protocol(ctx)),
+      ...(ctx.session&&{keys:ctx.session.keys,me:ctx.session.identity})}):undefined;
+    if(!opened||!("content"in opened))return {id,revision:item.revision,sourcePostId,locked:true,content:{version:1,text:"Private media",mime:"text/plain",media:[],lang:"",created_at:"0",external_ref:`osp-media-post:${sourcePostId}`}};
+    return {id,revision:item.revision,sourcePostId,content:opened.content};
+  }
+  return {id,revision:item.revision,content};
 }
 export async function putAlbumPhoto(
   ctx: LibraryContext,
   collection: Collection,
   media: MediaAttachment,
-  id = toBase64url(contentHash(utf8(media.url)))
+  id = toBase64url(contentHash(utf8(media.sourcePostId ? `post:${media.sourcePostId}` : media.url)))
 ): Promise<void> {
   if (
     !ctx.session ||
@@ -388,17 +395,21 @@ export async function putAlbumPhoto(
     throw new Error("Only the album owner can add photos.");
   const current = await readCollection(ctx, collection.id),
     epoch = current.record.revision;
-  if (current.record.audience === AUDIENCE.CUSTOM && !media.encryption)
+  if(media.sourcePostId){
+    const post=(await protocol(ctx).reads.publications.get_post({post_id:fromBase64url(media.sourcePostId)}))?.value;
+    if(!post||post.author!==ctx.session.identity.account)throw Error("Only your own media can be organized into this album.");
+  }
+  if (!media.sourcePostId && current.record.audience === AUDIENCE.CUSTOM && !media.encryption)
     throw new Error(
       "This photo is already public. Upload a private copy before adding it to a private album."
     );
-  if (current.record.audience === AUDIENCE.EVERYONE && media.encryption)
+  if (!media.sourcePostId && current.record.audience === AUDIENCE.EVERYONE && media.encryption)
     throw new Error(
       "A private photo cannot be added to a public album. Upload a public copy explicitly."
     );
   const key = await epochKey(ctx, current, epoch),
     ck = key ? newEpochKey() : undefined;
-  const content = buildContent({ text: "", media: [media] }, ck),
+  const content = media.sourcePostId ? {version:1,text:"",mime:"text/plain",external_ref:`osp-media-post:${media.sourcePostId}`} : buildContent({ text: "", media: [media] }, ck),
     envelope = encryptContent({
       content,
       contentKey: ck,

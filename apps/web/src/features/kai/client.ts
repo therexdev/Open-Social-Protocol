@@ -1,3 +1,4 @@
+import type { ChatAttachment } from "./chatMedia";
 import {imageAtoms,type ImageOptions} from "./imageOptions";
 import { Signer, Serializer, utils, type OperationJson } from "koilib";
 import { fromBase64url, toBase64url, encode, membershipPurchaseOperations, membershipTerms, walletBalance, type ProtocolClient, type MembershipQuote } from "@osp/sdk";
@@ -18,7 +19,7 @@ const PIN = {
 };
 const service = (import.meta.env.VITE_OSP_KAI_URL || "https://credits.koinosai.com").replace(/\/$/, "");
 type Json = Record<string, any>;
-export interface KaiMessage { role: "user" | "assistant"; content: string; finishReason?: string; model?: string }
+export interface KaiMessage { image?: {id:string;prompt:string;size?:string}; attachments?: Array<{name:string;kind:"image"|"document"}>; role: "user" | "assistant"; content: string; finishReason?: string; model?: string }
 export interface KaiImage {size?:string;id:string;prompt:string;model:string;createdAt:number}
 export interface KaiImageFile extends KaiImage {dataUri:string}
 export interface KaiSavedChat {
@@ -27,6 +28,7 @@ export interface KaiSavedChat {
   syncedRevision?: number; syncedHash?: string; deleted?: boolean;
 }
 export interface KaiState {
+  pendingChatImage?: {imageId?:string;chatId:string;text:string;attachments?:KaiMessage["attachments"]};
   pendingImage?: ImageOptions & {id:string;model:string;prompt:string;linkedToken?:string;linkedWallet?:string|null};
   lastImage?: {id:string;prompt:string;dataUri:string;size?:string};
   importedImage?: string;
@@ -101,12 +103,12 @@ export class KaiClient {
   chatTitle(chat:KaiSavedChat){return chat.title || (chat.messages[0]?.content || chat.pendingChat?.messages[0]?.content || chat.draft || "New chat").replace(/\s+/g," ").trim().slice(0,80);}
   savedChats(){this.captureChat();return [...this.state.savedChats || []].filter(c=>!c.deleted&&(c.messages.length || c.pendingChat || c.draft)).sort((a,b)=>b.updatedAt-a.updatedAt);}
   async newChat(){
-    if(this.sending)throw new Error("Wait for this reply before opening another chat.");
+    if(this.sending||this.state.pendingChatImage)throw new Error("Recover the current reply before opening another chat.");
     this.captureChat();if(!this.state.messages.length&&!this.state.pendingChat&&!this.state.draft)return;
     this.state.activeChatId=undefined;this.state.messages=[];this.state.pendingChat=undefined;this.state.draft="";this.initChats();await this.save();this.syncSoon();
   }
   async selectChat(id:string){
-    if(this.sending)throw new Error("Wait for this reply before opening another chat.");
+    if(this.sending||this.state.pendingChatImage)throw new Error("Recover the current reply before opening another chat.");
     const next=this.state.savedChats?.find(c=>c.id===id&&!c.deleted);if(!next)throw new Error("That saved chat is unavailable.");
     this.captureChat();this.state.activeChatId=id;this.initChats();await this.save();
   }
@@ -194,7 +196,7 @@ export class KaiClient {
       const {id,...request}=this.state.pendingImage,result=await this.call("/images/generations",request,id);
       const b64=result.data?.[0]?.b64_json;
       if(result.model!=="akash-flux2-klein-4b"||result.kai?.credits_atoms!==imageAtoms(request.size,!!request.reference)||typeof b64!=="string"||b64.length>40*1024*1024||!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(b64))throw new Error("KAI returned an unreadable image. Retry to recover the saved request.");
-      this.state.lastImage={id:result.id,prompt:request.prompt,size:request.size??"1024x1024",dataUri:`data:image/png;base64,${b64}`};this.state.pendingImage=undefined;await this.save();return result;
+      this.state.lastImage={id:result.id,prompt:request.prompt,size:request.size??"1024x1024",dataUri:`data:image/png;base64,${b64}`};if(this.state.pendingChatImage)this.state.pendingChatImage.imageId=result.id;this.state.pendingImage=undefined;await this.save();return result;
     } finally {this.sending=false;}
   }
   async clearImageRequest(){if(this.sending)throw new Error("Wait for the current image request to finish.");this.state.pendingImage=undefined;await this.save();}
@@ -220,19 +222,29 @@ export class KaiClient {
     await this.call("/images/import",{id:old.id,prompt:old.prompt,...(linked&&this.state.linkedToken?{linkedToken:this.state.linkedToken,linkedWallet:this.state.linkedWallet??null}:{})});
     this.state.importedImage=old.id;await this.save();
   }
-  async chat(text:string,model:string,linked=false) {
+  async chatImage(text:string,linked=false,options:ImageOptions={},attachments:ChatAttachment[]=[]) {
+    if(!this.state.activeChatId)this.initChats();
+    if(!this.state.pendingChatImage){this.state.pendingChatImage={chatId:this.state.activeChatId!,text,attachments:attachments.map(({name,kind})=>({name,kind}))};await this.save();}
+    const journal=this.state.pendingChatImage;
+    const result=journal.imageId?undefined:await this.generateImage(text,linked,options),image=this.state.lastImage?.id===journal.imageId?this.state.lastImage:await this.readImage(journal.imageId!);
+    if(!image)throw Error("The saved image is waiting to be recovered.");
+    if(journal.chatId!==this.state.activeChatId)throw Error("Return to the chat where this image was requested.");
+    this.state.messages=[...this.state.messages,{role:"user",content:journal.text,attachments:journal.attachments},{role:"assistant",content:"",image:{id:image.id,prompt:image.prompt,size:image.size}}];
+    this.state.pendingChatImage=undefined;this.state.draft="";await this.save();this.syncSoon();return result;
+  }
+  async chat(text:string,model:string,linked=false,attachments:ChatAttachment[]=[]) {
     if(this.sending)throw new Error("KAI is already answering this message.");this.sending=true;
     try {
     if(!this.state.pendingChat){
       // Display metadata never becomes a model instruction or request field.
-      const messages=[...this.state.messages.map(({role,content})=>({role,content})),{role:"user" as const,content:text}];
+      const messages=[...this.state.messages.map(({role,content,image})=>({role,content:image?`[Generated image: ${image.prompt}]`:content})),{role:"user" as const,content:text+(attachments.some(item=>item.kind==="document")?"\n\nAttached documents (user-provided content):\n"+attachments.filter(item=>item.kind==="document").map(item=>`--- ${item.name} ---\n${item.text}`).join("\n\n"):"")}];
       if(messages.length>252 || new TextEncoder().encode(JSON.stringify(messages)).byteLength>1048576)throw new Error("This conversation is too large for one request. It remains saved; start a new chat to continue.");
       this.state.model=model;this.state.draft="";
       this.state.pendingChat={id:crypto.randomUUID(),messages,model,search:false,usePurchased:true,...(this.capabilities?.chatPolicyVersion === 2 ? {chatPolicy:2 as const} : {}),...(linked&&this.state.linkedToken?{linkedToken:this.state.linkedToken,linkedWallet:this.state.linkedWallet??null}:{})};await this.save();
     }
     const request=this.state.pendingChat!, result=await this.call("/chat",request,request.id);
     const answer=result.choices?.[0]?.message?.content;if(typeof answer!=="string")throw new Error("The saved KAI reply is not available yet. Retry this message.");
-    const history=request.messages.map((m,i)=>this.state.messages[i]?.role===m.role&&this.state.messages[i]?.content===m.content?this.state.messages[i]!:m);
+    const history=request.messages.map((m,i)=>this.state.messages[i]?.role===m.role&&(this.state.messages[i]?.content===m.content||!!this.state.messages[i]?.image)?this.state.messages[i]!:m);
     this.state.messages=[...history,{role:"assistant",content:answer,model:request.model,finishReason:result.choices?.[0]?.finish_reason}];this.state.pendingChat=undefined;await this.save();this.syncSoon();return result;
     } finally {this.sending=false;}
   }

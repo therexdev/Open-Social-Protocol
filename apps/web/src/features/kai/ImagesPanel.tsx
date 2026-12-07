@@ -24,10 +24,10 @@ function ImageTile({image,client,onOpen}:{image:KaiImage;client:KaiClient;onOpen
     <span className="kai-gallery-caption">{image.prompt}</span><time>{new Date(image.createdAt).toLocaleDateString(undefined,{month:"short",day:"numeric"})}</time>
   </button>;
 }
-export function ImagesPanel({linked,hidden=false}:{linked:boolean;hidden?:boolean}) {
+export function ImagesPanel({linked,hidden=false,savedOnly=false,onEdit}:{linked:boolean;hidden?:boolean;savedOnly?:boolean;onEdit?:(image:KaiImageFile)=>void}) {
   const {client,overview,loading,refreshing,refresh,redraw}=useKai(),navigate=useNavigate();
   const [prompt,setPrompt]=useState(client?.state.pendingImage?.prompt||""),[busy,setBusy]=useState(false),[error,setError]=useState("");
-  const [view,setView]=useState<"create"|"saved">("create"),[items,setItems]=useState<KaiImage[]>([]),[cursor,setCursor]=useState<string|null>(null),[galleryBusy,setGalleryBusy]=useState(false),[galleryError,setGalleryError]=useState("");
+  const [view,setView]=useState<"create"|"saved">(savedOnly?"saved":"create"),[items,setItems]=useState<KaiImage[]>([]),[cursor,setCursor]=useState<string|null>(null),[galleryBusy,setGalleryBusy]=useState(false),[galleryError,setGalleryError]=useState("");
   const [selected,setSelected]=useState<KaiImageFile>(),[deleting,setDeleting]=useState(false),[deleteBusy,setDeleteBusy]=useState(false),[detailError,setDetailError]=useState("");
   const [size,setSize]=useState("1024x1024"),[reference,setReference]=useState<string>(),[referenceName,setReferenceName]=useState(""),[preparing,setPreparing]=useState(false);
   const uploadId=useRef(0),referenceInput=useRef<HTMLInputElement>(null);
@@ -61,6 +61,7 @@ export function ImagesPanel({linked,hidden=false}:{linked:boolean;hidden?:boolea
     finally{if(id===uploadId.current&&active.current===owner)setPreparing(false);}
   }
   function editImage(value:{id:string;prompt:string;dataUri:string;size?:string}){
+    if(onEdit){onEdit({...value,model:"akash-flux2-klein-4b",createdAt:Date.now()});setSelected(undefined);return;}
     setPrompt("");setSize(value.size??"1024x1024");setView("create");setSelected(undefined);void attach(imagePostFile(value),"Image to edit");
   }
   async function generate(){
@@ -71,8 +72,8 @@ export function ImagesPanel({linked,hidden=false}:{linked:boolean;hidden?:boolea
   const open=(value:KaiImageFile)=>{setSelected(value);setDeleting(false);setDetailError("");};
   async function remove(){if(!client||!selected)return;setDeleteBusy(true);setDetailError("");try{await client.deleteImage(selected.id);setItems(v=>v.filter(i=>i.id!==selected.id));setSelected(undefined);setDeleting(false);redraw();}catch(e){setDetailError((e as Error).message);}finally{setDeleteBusy(false);}}
   return <section hidden={hidden} className="kai-image-panel" aria-labelledby="kai-image-title">
-    <header><span className="kai-orb" aria-hidden="true"><Icon name="photo" size={28}/></span><div><h2 id="kai-image-title">{view==="saved"?"Your images":"Create an image"}</h2><p>{view==="saved"?"Saved automatically. Ready whenever inspiration strikes.":"Turn an idea into something you can share."}</p></div></header>
-    <div className="kai-image-tabs"><button aria-pressed={view==="create"} onClick={()=>setView("create")}><Icon name="plus" size={17}/>Create image</button><button aria-pressed={view==="saved"} onClick={()=>{setView("saved");void load();}}><Icon name="photo" size={17}/>Saved images</button></div>
+    {!savedOnly&&<header><span className="kai-orb" aria-hidden="true"><Icon name="photo" size={28}/></span><div><h2 id="kai-image-title">{view==="saved"?"Your images":"Create an image"}</h2><p>{view==="saved"?"Saved automatically. Ready whenever inspiration strikes.":"Turn an idea into something you can share."}</p></div></header>}
+    {!savedOnly&&<div className="kai-image-tabs"><button aria-pressed={view==="create"} onClick={()=>setView("create")}><Icon name="plus" size={17}/>Create image</button><button aria-pressed={view==="saved"} onClick={()=>{setView("saved");void load();}}><Icon name="photo" size={17}/>Saved images</button></div>}
     {view==="create"?<>
       <label className="kai-image-model" htmlFor="kai-image-model">Image model<select id="kai-image-model" value="akash-flux2-klein-4b" disabled={busy||!!pending} onChange={()=>{}}><option value="akash-flux2-klein-4b">FLUX.2 klein 4B</option></select></label>
       <label className="kai-image-model" htmlFor="kai-image-size">Image size<select id="kai-image-size" value={currentSize} disabled={busy||!!pending||!editingAvailable} onChange={e=>setSize(e.target.value)}>{sizes.map(option=><option key={option.size} value={option.size}>{option.label}</option>)}</select></label>
@@ -94,11 +95,11 @@ export function ImagesPanel({linked,hidden=false}:{linked:boolean;hidden?:boolea
       <div className="kai-gallery-toolbar"><span>Private to your account · Available across devices</span><Button variant="ghost" busy={galleryBusy} onClick={()=>void load()}><Icon name="refresh" size={16}/>Refresh</Button></div>
       {galleryError&&<Notice kind="error">{galleryError}</Notice>}
       <div className="kai-image-gallery">{client&&items.map(value=><ImageTile key={value.id} image={value} client={client} onOpen={open}/>)}</div>
-      {!items.length&&!galleryBusy&&!galleryError&&<div className="kai-gallery-empty"><Icon name="photo" size={38}/><h3>A place for your ideas</h3><p>Every image you create will appear here.</p><Button onClick={()=>setView("create")}>Create your first image</Button></div>}
+      {!items.length&&!galleryBusy&&!galleryError&&<div className="kai-gallery-empty"><Icon name="photo" size={38}/><h3>A place for your ideas</h3><p>Every image you create will appear here.</p>{!savedOnly&&<Button onClick={()=>setView("create")}>Create your first image</Button>}</div>}
       {galleryBusy&&<p role="status">Opening your images…</p>}{cursor&&<Button disabled={galleryBusy} onClick={()=>void load(cursor)}>Load more images</Button>}
     </>}
     <dialog ref={dialog} className="dialog kai-image-detail" aria-label="Saved image" onCancel={e=>{e.preventDefault();if(!deleteBusy)setSelected(undefined);}} onClose={()=>setSelected(undefined)}>
-      {selected&&<><header><h2>Saved image</h2><Button variant="ghost" aria-label="Close saved image" disabled={deleteBusy} onClick={()=>setSelected(undefined)}><Icon name="close"/></Button></header><img src={selected.dataUri} alt={selected.prompt}/><p className="kai-image-detail-prompt">{selected.prompt}</p><small>{new Date(selected.createdAt).toLocaleString()}</small><div className="kai-image-actions"><Button variant="primary" onClick={()=>share(selected)}><Icon name="share"/>Share to post</Button><Button disabled={!editingAvailable||busy||!!pending||preparing} onClick={()=>editImage(selected)}><Icon name="edit"/>Edit with AI</Button><Button variant="ghost" onClick={()=>{setPrompt(selected.prompt);setView("create");setSelected(undefined);}}>Use prompt</Button><a className="btn" href={selected.dataUri} download={`kai-${selected.id}.png`}><Icon name="download"/>Download</a><Button variant="ghost" onClick={()=>setDeleting(true)}>Delete</Button></div>{deleting&&<div className="kai-image-delete"><p>Delete this image from your saved images on all devices? Any posts you’ve shared remain published.</p><Button variant="danger" busy={deleteBusy} onClick={()=>void remove()}>Delete image</Button><Button variant="ghost" disabled={deleteBusy} onClick={()=>setDeleting(false)}>Keep image</Button></div>}{detailError&&<Notice kind="error">{detailError}</Notice>}</>}
+      {selected&&<><header><h2>Saved image</h2><Button variant="ghost" aria-label="Close saved image" disabled={deleteBusy} onClick={()=>setSelected(undefined)}><Icon name="close"/></Button></header><img src={selected.dataUri} alt={selected.prompt}/><p className="kai-image-detail-prompt">{selected.prompt}</p><small>{new Date(selected.createdAt).toLocaleString()}</small><div className="kai-image-actions"><Button variant="primary" onClick={()=>share(selected)}><Icon name="share"/>Share to post</Button><Button disabled={!editingAvailable||busy||!!pending||preparing} onClick={()=>editImage(selected)}><Icon name="edit"/>Edit with AI</Button>{!savedOnly&&<Button variant="ghost" onClick={()=>{setPrompt(selected.prompt);setView("create");setSelected(undefined);}}>Use prompt</Button>}<a className="btn" href={selected.dataUri} download={`kai-${selected.id}.png`}><Icon name="download"/>Download</a><Button variant="ghost" onClick={()=>setDeleting(true)}>Delete</Button></div>{deleting&&<div className="kai-image-delete"><p>Delete this image from your saved images on all devices? Any posts you’ve shared remain published.</p><Button variant="danger" busy={deleteBusy} onClick={()=>void remove()}>Delete image</Button><Button variant="ghost" disabled={deleteBusy} onClick={()=>setDeleting(false)}>Keep image</Button></div>}{detailError&&<Notice kind="error">{detailError}</Notice>}</>}
     </dialog>
   </section>;
 }

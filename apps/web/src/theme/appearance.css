@@ -1,15 +1,15 @@
 /* Preserve layout geometry and media; apply the selected interface palette. */
 :root[data-appearance] :is(button,input,textarea,select){color-scheme:inherit}
 :root[data-appearance] select:not([multiple]):not([size]){background-image:var(--appearance-arrow)}
-:root[data-appearance="black"] .chat-error{color:var(--error-text);background:var(--error-bg)}
-:root[data-appearance="black"] :is(.chat-warning,.chat-connection){color:var(--warning-text);background:var(--warning-bg);border-color:#665738}
-:root[data-appearance="black"] .chat-connection button{color:var(--warning-text)}
-:root[data-appearance="black"] .chat-danger{color:var(--danger)}
-:root[data-appearance="black"] .friend-privacy{background:var(--info-bg);border-color:var(--border)}
-:root[data-appearance="black"] .friend-privacy :is(strong,p){color:var(--info-text)}
-:root[data-appearance="black"] .chip-friends{background:var(--info-bg)}
-:root[data-appearance="black"] .chat-send-status{color:var(--warning-text)}
-:root[data-appearance="black"] .chat-tag{background:#f0f5f1}
+:root:is([data-appearance="black"],[data-appearance="classic-black"]) .chat-error{color:var(--error-text);background:var(--error-bg)}
+:root:is([data-appearance="black"],[data-appearance="classic-black"]) :is(.chat-warning,.chat-connection){color:var(--warning-text);background:var(--warning-bg);border-color:#665738}
+:root:is([data-appearance="black"],[data-appearance="classic-black"]) .chat-connection button{color:var(--warning-text)}
+:root:is([data-appearance="black"],[data-appearance="classic-black"]) .chat-danger{color:var(--danger)}
+:root:is([data-appearance="black"],[data-appearance="classic-black"]) .friend-privacy{background:var(--info-bg);border-color:var(--border)}
+:root:is([data-appearance="black"],[data-appearance="classic-black"]) .friend-privacy :is(strong,p){color:var(--info-text)}
+:root:is([data-appearance="black"],[data-appearance="classic-black"]) .chip-friends{background:var(--info-bg)}
+:root:is([data-appearance="black"],[data-appearance="classic-black"]) .chat-send-status{color:var(--warning-text)}
+:root:is([data-appearance="black"],[data-appearance="classic-black"]) .chat-tag{background:#f0f5f1}
 @supports not (backdrop-filter:blur(1px)){
   :root[data-appearance]{--glass:var(--surface)!important;--glass-strong:var(--surface)!important}
 }
@@ -34,3 +34,10 @@
 .appearance-preview-check{position:absolute;right:14px;bottom:14px;display:grid;place-items:center;min-width:22px;min-height:22px;color:var(--choice-ink);border-radius:50%;background:var(--choice-accent)}
 .appearance-preview-check:empty{display:none}
 @media(prefers-reduced-motion:reduce){.appearance-choice{transition:none}}
+
+.appearance-group{border:0;min-width:0;margin:22px 0 0;padding:0}
+.appearance-group legend{margin-bottom:4px;padding:0;font-size:1rem;font-weight:650}
+.appearance-group>p{color:var(--muted);margin:0;font-size:.875rem}
+.appearance-group .appearance-options{margin-top:12px}
+.appearance-choice[data-material=classic] .appearance-theme-preview{background:var(--choice-background)}
+.appearance-choice[data-material=classic] :is(.appearance-preview-toolbar,.appearance-preview-panel){background:var(--choice-panel);border-color:var(--choice-rim);box-shadow:none}

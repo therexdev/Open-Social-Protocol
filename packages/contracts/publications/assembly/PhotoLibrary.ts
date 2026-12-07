@@ -181,7 +181,7 @@ export class PhotoLibrary {
     const owner = Util.requireAddress(args.owner, "owner"),
       id = this.id(args.id);
     Actor.requireAuthorized(identity, owner, args.device, Capability.PUBLISH);
-    System.require(args.kind == 1 || args.kind == 2, "unknown collection kind");
+    System.require(args.kind >= 1 && args.kind <= 4, "unknown collection kind");
     System.require(
       args.audience == publications.audience_kind.everyone ||
         args.audience == publications.audience_kind.custom,
@@ -262,7 +262,7 @@ export class PhotoLibrary {
     System.require(
       collection != null &&
         !collection!.closed &&
-        collection!.kind == 1 &&
+        (collection!.kind == 1 || collection!.kind == 3 || collection!.kind == 4) &&
         Arrays.equal(collection!.owner!, owner),
       "active owned album required"
     );

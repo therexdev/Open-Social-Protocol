@@ -164,6 +164,30 @@ export namespace publications {
         writer.uint32(106);
         writer.bytes(unique_name_quote_version);
       }
+
+      const unique_name_media_parent = message.media_parent;
+      if (unique_name_media_parent !== null) {
+        writer.uint32(114);
+        writer.bytes(unique_name_media_parent);
+      }
+
+      const unique_name_media_items = message.media_items;
+      if (unique_name_media_items.length !== 0) {
+        for (let i = 0; i < unique_name_media_items.length; ++i) {
+          writer.uint32(122);
+          writer.bytes(unique_name_media_items[i]);
+        }
+      }
+
+      if (message.media_follow_parent != false) {
+        writer.uint32(128);
+        writer.bool(message.media_follow_parent);
+      }
+
+      if (message.media_kind != 0) {
+        writer.uint32(136);
+        writer.uint32(message.media_kind);
+      }
     }
 
     static decode(reader: Reader, length: i32): post_record {
@@ -225,6 +249,22 @@ export namespace publications {
             message.quote_version = reader.bytes();
             break;
 
+          case 14:
+            message.media_parent = reader.bytes();
+            break;
+
+          case 15:
+            message.media_items.push(reader.bytes());
+            break;
+
+          case 16:
+            message.media_follow_parent = reader.bool();
+            break;
+
+          case 17:
+            message.media_kind = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -247,6 +287,10 @@ export namespace publications {
     gallery_only: bool;
     quote_post_id: Uint8Array | null;
     quote_version: Uint8Array | null;
+    media_parent: Uint8Array | null;
+    media_items: Array<Uint8Array>;
+    media_follow_parent: bool;
+    media_kind: u32;
 
     constructor(
       author: Uint8Array | null = null,
@@ -261,7 +305,11 @@ export namespace publications {
       collection_id: Uint8Array | null = null,
       gallery_only: bool = false,
       quote_post_id: Uint8Array | null = null,
-      quote_version: Uint8Array | null = null
+      quote_version: Uint8Array | null = null,
+      media_parent: Uint8Array | null = null,
+      media_items: Array<Uint8Array> = [],
+      media_follow_parent: bool = false,
+      media_kind: u32 = 0
     ) {
       this.author = author;
       this.sequence = sequence;
@@ -276,6 +324,10 @@ export namespace publications {
       this.gallery_only = gallery_only;
       this.quote_post_id = quote_post_id;
       this.quote_version = quote_version;
+      this.media_parent = media_parent;
+      this.media_items = media_items;
+      this.media_follow_parent = media_follow_parent;
+      this.media_kind = media_kind;
     }
   }
 
@@ -734,6 +786,38 @@ export namespace publications {
         writer.uint32(162);
         writer.bytes(unique_name_quote_version);
       }
+
+      const unique_name_forecast_resolution = message.forecast_resolution;
+      if (unique_name_forecast_resolution !== null) {
+        writer.uint32(170);
+        writer.fork();
+        forecast_result.encode(unique_name_forecast_resolution, writer);
+        writer.ldelim();
+      }
+
+      const unique_name_media_parent = message.media_parent;
+      if (unique_name_media_parent !== null) {
+        writer.uint32(178);
+        writer.bytes(unique_name_media_parent);
+      }
+
+      const unique_name_media_items = message.media_items;
+      if (unique_name_media_items.length !== 0) {
+        for (let i = 0; i < unique_name_media_items.length; ++i) {
+          writer.uint32(186);
+          writer.bytes(unique_name_media_items[i]);
+        }
+      }
+
+      if (message.media_follow_parent != false) {
+        writer.uint32(192);
+        writer.bool(message.media_follow_parent);
+      }
+
+      if (message.media_kind != 0) {
+        writer.uint32(200);
+        writer.uint32(message.media_kind);
+      }
     }
 
     static decode(reader: Reader, length: i32): publish_arguments {
@@ -823,6 +907,29 @@ export namespace publications {
             message.quote_version = reader.bytes();
             break;
 
+          case 21:
+            message.forecast_resolution = forecast_result.decode(
+              reader,
+              reader.uint32()
+            );
+            break;
+
+          case 22:
+            message.media_parent = reader.bytes();
+            break;
+
+          case 23:
+            message.media_items.push(reader.bytes());
+            break;
+
+          case 24:
+            message.media_follow_parent = reader.bool();
+            break;
+
+          case 25:
+            message.media_kind = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -852,6 +959,11 @@ export namespace publications {
     reply_friends_epoch: u32;
     quote_post_id: Uint8Array | null;
     quote_version: Uint8Array | null;
+    forecast_resolution: forecast_result | null;
+    media_parent: Uint8Array | null;
+    media_items: Array<Uint8Array>;
+    media_follow_parent: bool;
+    media_kind: u32;
 
     constructor(
       author: Uint8Array | null = null,
@@ -873,7 +985,12 @@ export namespace publications {
       reply_parent_version: Uint8Array | null = null,
       reply_friends_epoch: u32 = 0,
       quote_post_id: Uint8Array | null = null,
-      quote_version: Uint8Array | null = null
+      quote_version: Uint8Array | null = null,
+      forecast_resolution: forecast_result | null = null,
+      media_parent: Uint8Array | null = null,
+      media_items: Array<Uint8Array> = [],
+      media_follow_parent: bool = false,
+      media_kind: u32 = 0
     ) {
       this.author = author;
       this.post_id = post_id;
@@ -895,6 +1012,11 @@ export namespace publications {
       this.reply_friends_epoch = reply_friends_epoch;
       this.quote_post_id = quote_post_id;
       this.quote_version = quote_version;
+      this.forecast_resolution = forecast_resolution;
+      this.media_parent = media_parent;
+      this.media_items = media_items;
+      this.media_follow_parent = media_follow_parent;
+      this.media_kind = media_kind;
     }
   }
 
@@ -2024,6 +2146,30 @@ export namespace publications {
         writer.uint32(154);
         writer.bytes(unique_name_quote_version);
       }
+
+      const unique_name_media_parent = message.media_parent;
+      if (unique_name_media_parent !== null) {
+        writer.uint32(162);
+        writer.bytes(unique_name_media_parent);
+      }
+
+      const unique_name_media_items = message.media_items;
+      if (unique_name_media_items.length !== 0) {
+        for (let i = 0; i < unique_name_media_items.length; ++i) {
+          writer.uint32(170);
+          writer.bytes(unique_name_media_items[i]);
+        }
+      }
+
+      if (message.media_follow_parent != false) {
+        writer.uint32(176);
+        writer.bool(message.media_follow_parent);
+      }
+
+      if (message.media_kind != 0) {
+        writer.uint32(184);
+        writer.uint32(message.media_kind);
+      }
     }
 
     static decode(reader: Reader, length: i32): published_event {
@@ -2109,6 +2255,22 @@ export namespace publications {
             message.quote_version = reader.bytes();
             break;
 
+          case 20:
+            message.media_parent = reader.bytes();
+            break;
+
+          case 21:
+            message.media_items.push(reader.bytes());
+            break;
+
+          case 22:
+            message.media_follow_parent = reader.bool();
+            break;
+
+          case 23:
+            message.media_kind = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -2137,6 +2299,10 @@ export namespace publications {
     gallery_only: bool;
     quote_post_id: Uint8Array | null;
     quote_version: Uint8Array | null;
+    media_parent: Uint8Array | null;
+    media_items: Array<Uint8Array>;
+    media_follow_parent: bool;
+    media_kind: u32;
 
     constructor(
       author: Uint8Array | null = null,
@@ -2157,7 +2323,11 @@ export namespace publications {
       collection_id: Uint8Array | null = null,
       gallery_only: bool = false,
       quote_post_id: Uint8Array | null = null,
-      quote_version: Uint8Array | null = null
+      quote_version: Uint8Array | null = null,
+      media_parent: Uint8Array | null = null,
+      media_items: Array<Uint8Array> = [],
+      media_follow_parent: bool = false,
+      media_kind: u32 = 0
     ) {
       this.author = author;
       this.post_id = post_id;
@@ -2178,6 +2348,10 @@ export namespace publications {
       this.gallery_only = gallery_only;
       this.quote_post_id = quote_post_id;
       this.quote_version = quote_version;
+      this.media_parent = media_parent;
+      this.media_items = media_items;
+      this.media_follow_parent = media_follow_parent;
+      this.media_kind = media_kind;
     }
   }
 
@@ -2785,6 +2959,14 @@ export namespace publications {
         writer.uint32(24);
         writer.uint64(message.closes_at);
       }
+
+      const unique_name_forecast = message.forecast;
+      if (unique_name_forecast !== null) {
+        writer.uint32(34);
+        writer.fork();
+        forecast_definition.encode(unique_name_forecast, writer);
+        writer.ldelim();
+      }
     }
 
     static decode(reader: Reader, length: i32): poll_definition {
@@ -2806,6 +2988,13 @@ export namespace publications {
             message.closes_at = reader.uint64();
             break;
 
+          case 4:
+            message.forecast = forecast_definition.decode(
+              reader,
+              reader.uint32()
+            );
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -2818,15 +3007,366 @@ export namespace publications {
     question: string | null;
     options: Array<string>;
     closes_at: u64;
+    forecast: forecast_definition | null;
 
     constructor(
       question: string | null = null,
       options: Array<string> = [],
-      closes_at: u64 = 0
+      closes_at: u64 = 0,
+      forecast: forecast_definition | null = null
     ) {
       this.question = question;
       this.options = options;
       this.closes_at = closes_at;
+      this.forecast = forecast;
+    }
+  }
+
+  export class forecast_definition {
+    static encode(message: forecast_definition, writer: Writer): void {
+      if (message.confirms_at != 0) {
+        writer.uint32(8);
+        writer.uint64(message.confirms_at);
+      }
+
+      if (message.expires_at != 0) {
+        writer.uint32(16);
+        writer.uint64(message.expires_at);
+      }
+
+      const unique_name_parent_id = message.parent_id;
+      if (unique_name_parent_id !== null) {
+        writer.uint32(26);
+        writer.bytes(unique_name_parent_id);
+      }
+
+      const unique_name_resolver = message.resolver;
+      if (unique_name_resolver !== null) {
+        writer.uint32(34);
+        writer.bytes(unique_name_resolver);
+      }
+
+      if (message.voting_days != 0) {
+        writer.uint32(40);
+        writer.uint32(message.voting_days);
+      }
+
+      if (message.rules_version != 0) {
+        writer.uint32(48);
+        writer.uint32(message.rules_version);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): forecast_definition {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new forecast_definition();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.confirms_at = reader.uint64();
+            break;
+
+          case 2:
+            message.expires_at = reader.uint64();
+            break;
+
+          case 3:
+            message.parent_id = reader.bytes();
+            break;
+
+          case 4:
+            message.resolver = reader.bytes();
+            break;
+
+          case 5:
+            message.voting_days = reader.uint32();
+            break;
+
+          case 6:
+            message.rules_version = reader.uint32();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    confirms_at: u64;
+    expires_at: u64;
+    parent_id: Uint8Array | null;
+    resolver: Uint8Array | null;
+    voting_days: u32;
+    rules_version: u32;
+
+    constructor(
+      confirms_at: u64 = 0,
+      expires_at: u64 = 0,
+      parent_id: Uint8Array | null = null,
+      resolver: Uint8Array | null = null,
+      voting_days: u32 = 0,
+      rules_version: u32 = 0
+    ) {
+      this.confirms_at = confirms_at;
+      this.expires_at = expires_at;
+      this.parent_id = parent_id;
+      this.resolver = resolver;
+      this.voting_days = voting_days;
+      this.rules_version = rules_version;
+    }
+  }
+
+  export class forecast_result {
+    static encode(message: forecast_result, writer: Writer): void {
+      const unique_name_post_id = message.post_id;
+      if (unique_name_post_id !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_post_id);
+      }
+
+      if (message.outcome != 0) {
+        writer.uint32(16);
+        writer.uint32(message.outcome);
+      }
+
+      const unique_name_evidence_ref = message.evidence_ref;
+      if (unique_name_evidence_ref !== null) {
+        writer.uint32(26);
+        writer.string(unique_name_evidence_ref);
+      }
+
+      if (message.admin_correction != false) {
+        writer.uint32(32);
+        writer.bool(message.admin_correction);
+      }
+
+      if (message.expected_revision != 0) {
+        writer.uint32(40);
+        writer.uint64(message.expected_revision);
+      }
+
+      if (message.expected_outcome != 0) {
+        writer.uint32(48);
+        writer.uint32(message.expected_outcome);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): forecast_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new forecast_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.post_id = reader.bytes();
+            break;
+
+          case 2:
+            message.outcome = reader.uint32();
+            break;
+
+          case 3:
+            message.evidence_ref = reader.string();
+            break;
+
+          case 4:
+            message.admin_correction = reader.bool();
+            break;
+
+          case 5:
+            message.expected_revision = reader.uint64();
+            break;
+
+          case 6:
+            message.expected_outcome = reader.uint32();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    post_id: Uint8Array | null;
+    outcome: u32;
+    evidence_ref: string | null;
+    admin_correction: bool;
+    expected_revision: u64;
+    expected_outcome: u32;
+
+    constructor(
+      post_id: Uint8Array | null = null,
+      outcome: u32 = 0,
+      evidence_ref: string | null = null,
+      admin_correction: bool = false,
+      expected_revision: u64 = 0,
+      expected_outcome: u32 = 0
+    ) {
+      this.post_id = post_id;
+      this.outcome = outcome;
+      this.evidence_ref = evidence_ref;
+      this.admin_correction = admin_correction;
+      this.expected_revision = expected_revision;
+      this.expected_outcome = expected_outcome;
+    }
+  }
+
+  export class set_claims_contract_arguments {
+    static encode(
+      message: set_claims_contract_arguments,
+      writer: Writer
+    ): void {
+      const unique_name_address = message.address;
+      if (unique_name_address !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_address);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): set_claims_contract_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new set_claims_contract_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.address = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    address: Uint8Array | null;
+
+    constructor(address: Uint8Array | null = null) {
+      this.address = address;
+    }
+  }
+
+  @unmanaged
+  export class set_claims_contract_result {
+    static encode(message: set_claims_contract_result, writer: Writer): void {}
+
+    static decode(reader: Reader, length: i32): set_claims_contract_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new set_claims_contract_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    constructor() {}
+  }
+
+  @unmanaged
+  export class get_claims_contract_arguments {
+    static encode(
+      message: get_claims_contract_arguments,
+      writer: Writer
+    ): void {}
+
+    static decode(reader: Reader, length: i32): get_claims_contract_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_claims_contract_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    constructor() {}
+  }
+
+  export class get_claims_contract_result {
+    static encode(message: get_claims_contract_result, writer: Writer): void {
+      if (message.version != 0) {
+        writer.uint32(8);
+        writer.uint32(message.version);
+      }
+
+      const unique_name_address = message.address;
+      if (unique_name_address !== null) {
+        writer.uint32(18);
+        writer.bytes(unique_name_address);
+      }
+
+      if (message.admin_version != 0) {
+        writer.uint32(24);
+        writer.uint32(message.admin_version);
+      }
+    }
+
+    static decode(reader: Reader, length: i32): get_claims_contract_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new get_claims_contract_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.version = reader.uint32();
+            break;
+
+          case 2:
+            message.address = reader.bytes();
+            break;
+
+          case 3:
+            message.admin_version = reader.uint32();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    version: u32;
+    address: Uint8Array | null;
+    admin_version: u32;
+
+    constructor(
+      version: u32 = 0,
+      address: Uint8Array | null = null,
+      admin_version: u32 = 0
+    ) {
+      this.version = version;
+      this.address = address;
+      this.admin_version = admin_version;
     }
   }
 
@@ -3831,6 +4371,21 @@ export namespace publications {
         writer.uint32(40);
         writer.uint32(message.quote_reference_version);
       }
+
+      if (message.post_visibility_version != 0) {
+        writer.uint32(48);
+        writer.uint32(message.post_visibility_version);
+      }
+
+      if (message.media_collection_version != 0) {
+        writer.uint32(56);
+        writer.uint32(message.media_collection_version);
+      }
+
+      if (message.max_collection_items != 0) {
+        writer.uint32(64);
+        writer.uint32(message.max_collection_items);
+      }
     }
 
     static decode(reader: Reader, length: i32): get_library_version_result {
@@ -3860,6 +4415,18 @@ export namespace publications {
             message.quote_reference_version = reader.uint32();
             break;
 
+          case 6:
+            message.post_visibility_version = reader.uint32();
+            break;
+
+          case 7:
+            message.media_collection_version = reader.uint32();
+            break;
+
+          case 8:
+            message.max_collection_items = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -3874,19 +4441,28 @@ export namespace publications {
     content_reference_version: u32;
     hosted_manifest_version: u32;
     quote_reference_version: u32;
+    post_visibility_version: u32;
+    media_collection_version: u32;
+    max_collection_items: u32;
 
     constructor(
       version: u32 = 0,
       external_media_version: u32 = 0,
       content_reference_version: u32 = 0,
       hosted_manifest_version: u32 = 0,
-      quote_reference_version: u32 = 0
+      quote_reference_version: u32 = 0,
+      post_visibility_version: u32 = 0,
+      media_collection_version: u32 = 0,
+      max_collection_items: u32 = 0
     ) {
       this.version = version;
       this.external_media_version = external_media_version;
       this.content_reference_version = content_reference_version;
       this.hosted_manifest_version = hosted_manifest_version;
       this.quote_reference_version = quote_reference_version;
+      this.post_visibility_version = post_visibility_version;
+      this.media_collection_version = media_collection_version;
+      this.max_collection_items = max_collection_items;
     }
   }
 

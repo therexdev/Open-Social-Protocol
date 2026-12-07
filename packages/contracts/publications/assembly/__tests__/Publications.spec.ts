@@ -2526,3 +2526,51 @@ describe("publications: public quote references", () => {
     expect(authorState(ALICE).next_sequence).toBe(2);
   });
 });
+
+describe("Media collection relationships", () => {
+  beforeEach(setupConfigured);
+  it("records a root with no upload and verifies its child membership and owner", () => {
+
+    const child=firstPost(ALICE,2,filled(20,42));
+    const root=firstPost(ALICE,1,filled(20,41)); root.media_items=[child.post_id!];
+    asOwner(ALICE); contract.publish(root); MockVM.commitTransaction();
+    child.media_parent=root.post_id;child.media_follow_parent=true;child.media_kind=1;
+    asOwner(ALICE);contract.publish(child);MockVM.commitTransaction();
+    const item=contract.get_post(new publications.get_post_arguments(child.post_id)).value!;
+    expect(Arrays.equal(item.media_parent,root.post_id)).toBe(true);
+    expect(item.media_follow_parent).toBe(true);
+    const event=publishedData(lastEvent());expect(Arrays.equal(event.media_parent,root.post_id)).toBe(true);
+    const impostor=firstPost(BOB,1,filled(20,43));impostor.media_parent=root.post_id;impostor.media_kind=1;
+    asOwner(BOB);PUBLISH=impostor; expect(callPublish).toThrow();expectRevert("media parent must be your active collection");
+  });
+  it("rejects duplicate references and a 51-item collection",()=>{
+    const root=firstPost(ALICE,1,filled(20,44));
+    root.media_items=[filled(32,1),filled(32,1)];asOwner(ALICE);PUBLISH=root; expect(callPublish).toThrow();expectRevert("duplicate media item");
+    const many=new Array<Uint8Array>();for(let i=0;i<51;i++)many.push(filled(32,<u8>i));
+    root.media_items=many;asOwner(ALICE);PUBLISH=root; expect(callPublish).toThrow();expectRevert("at most 50");
+  });
+  it("does not allow a following attachment to become public under a private root",()=>{
+    const child=firstPost(ALICE,2,filled(20,47));
+    const root=firstPost(ALICE,1,filled(20,46),FRIENDS);root.media_items=[child.post_id!];
+    asOwner(ALICE);contract.publish(root);MockVM.commitTransaction();
+    child.media_parent=root.post_id;child.media_kind=1;child.media_follow_parent=true;
+    asOwner(ALICE);PUBLISH=child; expect(callPublish).toThrow();expectRevert("media audience must follow collection");
+  });
+});
+
+describe("Editing collection permissions and order",()=>{
+ beforeEach(setupConfigured);
+ it("retains child identities when reordering and changing following media access",()=>{
+  const first=firstPost(ALICE,2,filled(20,51)), second=firstPost(ALICE,3,filled(20,52)), root=firstPost(ALICE,1,filled(20,50));
+  root.media_items=[first.post_id!,second.post_id!];doPublish(root);
+  first.media_parent=root.post_id;first.media_follow_parent=true;first.media_kind=1;doPublish(first);
+  second.media_parent=root.post_id;second.media_follow_parent=true;second.media_kind=2;doPublish(second);
+  const update=edit(ALICE,root.post_id!,root.content_hash!,filled(20,53),FRIENDS);update.media_items=[second.post_id!,first.post_id!];
+  asOwner(ALICE);contract.publish(update);MockVM.commitTransaction();
+  const childEdit=edit(ALICE,first.post_id!,first.content_hash!,filled(20,54),FRIENDS);childEdit.media_parent=root.post_id;childEdit.media_follow_parent=true;childEdit.media_kind=1;
+  asOwner(ALICE);contract.publish(childEdit);MockVM.commitTransaction();
+  const record=contract.get_post(new publications.get_post_arguments(root.post_id)).value!;
+  expect(Arrays.equal(record.media_items[0],second.post_id)).toBe(true);expect(record.audience).toBe(publications.audience_kind.friends);
+  expect(contract.get_post(new publications.get_post_arguments(first.post_id)).value!.version_count).toBe(2);
+ });
+});

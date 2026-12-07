@@ -10,7 +10,7 @@ export async function loadImagePage(load: (query: FeedQuery) => Promise<Page<Pos
   let cursor = query.cursor;
   for (let pageNumber = 0; pageNumber < 5; pageNumber++) {
     visited.add(cursor);
-    const page = await load({ ...query, cursor, limit: 60, deferContent: true });
+    const page = await load({ ...query, media: "image", cursor, limit: 60, deferContent: true });
     for (const post of page.items) {
       if (post.state !== LIFECYCLE.ACTIVE || post.replyTo) continue;
       if (post.audience === 0 ? post.media.some(isImageMedia) : !!query.viewer) items.set(post.postId, post);

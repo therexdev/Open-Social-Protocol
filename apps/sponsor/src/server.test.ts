@@ -18,7 +18,7 @@ import {
   type TransactionJson,
 } from "@osp/sdk";
 import { ABIS } from "@osp/proto";
-import { createServer } from "./server.js";
+import { createServer, SponsorService } from "./server.js";
 import type { SponsorConfig } from "./config.js";
 import { fakeProvider, fixtureDeployment, HARBINGER_CHAIN_ID, injectFetch, nonceValue, testConfig, type FakeProvider, type FakeProviderOptions } from "./__tests__/helpers.js";
 
@@ -847,4 +847,19 @@ it('sponsors a full archive chunk only for its owning payee',async()=>{
     expect(denied.status).toBe(400);
     expect(denied.body.error.category).toBe("invalid_transaction");
   } finally {await h.app.close();}
+});
+
+describe("durable publication authorization",()=>{
+ it("rejects financial or unrelated operations even in an otherwise signed publication",async()=>{
+  const h=await start();try{
+   const publication=await h.client.ops.publications.publish({author:user.getAddress(),post_id:postId,sequence:"1",envelope:new Uint8Array([1]),content_hash:contentHash(new Uint8Array([1])),idempotency_key:new Uint8Array(16)});
+   const service=(h.app as unknown as {sponsorService:SponsorService}).sponsorService;
+   const valid=await userTx(h,[publication]);expect(await service.publicationJobs().validate(valid)).toEqual({account:user.getAddress()});
+   const mixed=await userTx(h,[publication,await reactOp(h.client)]);
+   await expect(service.publicationJobs().validate(mixed)).rejects.toThrow("only exact publication");
+   const unsigned=await userTx(h,[publication],{sign:false});await expect(service.publicationJobs().validate(unsigned)).rejects.toThrow();
+   const altered={...valid,operations:[await h.client.ops.publications.publish({author:other.getAddress(),post_id:postId,envelope:new Uint8Array([1]),content_hash:new Uint8Array(32)})]};
+   await expect(service.publicationJobs().validate(altered)).rejects.toThrow();
+  }finally{await h.app.close();}
+ });
 });

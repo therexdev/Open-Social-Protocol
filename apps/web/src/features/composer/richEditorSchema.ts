@@ -1,3 +1,4 @@
+import { mediaMarker } from "./mediaPlacement";
 import { Node, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
@@ -25,9 +26,23 @@ export const OspMention = Node.create({
   parseMarkdown: token => ({ type: "ospMention", attrs: { account: token.account, label: token.label } }),
   renderMarkdown: node => encodeMention(node.attrs!.label, node.attrs!.account),
 });
+export const OspMedia = Node.create({
+  name: "ospMedia", group: "block", atom: true, draggable: true,
+  addAttributes: () => ({ id: { default: "" }, label: { default: "Media" }, preview: { default: "" } }),
+  parseHTML: () => [{ tag: "figure[data-osp-media]", getAttrs: element => /^[a-f0-9]{32}(?:[a-f0-9]{32})?$/.test(element.getAttribute("data-osp-media") ?? "") ? { id: element.getAttribute("data-osp-media") } : false }],
+  renderHTML: ({ node }) => ["figure", { "data-osp-media": node.attrs.id, class: "editor-media-block", contenteditable: "false" },
+    ...(typeof node.attrs.preview === "string" && node.attrs.preview.startsWith("blob:") ? [["img", {src:node.attrs.preview,alt:""}]] : []), ["figcaption", {}, node.attrs.label]],
+  renderText: ({ node }) => node.attrs.label,
+  markdownTokenizer: { name: "ospMedia", level: "block", start: source => source.indexOf("[[osp-media:"), tokenize: source => {
+    const match = /^\[\[osp-media:([a-f0-9]{32}(?:[a-f0-9]{32})?)\]\](?:\n|$)/.exec(source);
+    return match ? {type:"ospMedia",raw:match[0],id:match[1]} : undefined;
+  } },
+  parseMarkdown: token => ({type:"ospMedia",attrs:{id:token.id}}),
+  renderMarkdown: node => mediaMarker(node.attrs!.id) + "\n\n",
+});
 export function richEditorExtensions() {
   return [StarterKit.configure({ underline: false, link: { openOnClick: false, autolink: false, linkOnPaste: false, isAllowedUri: safeEditorLink }, trailingNode: false }),
-    TableKit.configure({ table: { resizable: false } }), TaskList, TaskItem.configure({ nested: true }), OspMention,
+    TableKit.configure({ table: { resizable: false } }), TaskList, TaskItem.configure({ nested: true }), OspMention, OspMedia,
     Markdown.configure({ markedOptions: { gfm: true, breaks: true } })];
 }
 export const emptyRichDocument = (): JSONContent => ({ type: "doc", content: [{ type: "paragraph" }] });

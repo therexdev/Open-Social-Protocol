@@ -31,11 +31,12 @@ async function readPhoto(media: PhotoSource, protocol: ProtocolClient, indexer: 
 /** Copy authenticated original bytes into new storage with the requested encryption.
  * Never publish private keys or reuse a public thumbnail in a private version. */
 export async function mediaForVisibility(media: MediaAttachment[], privateVersion: boolean, ctx: SubmitContext,
-  indexer: Partial<Pick<IndexerClient, "photoChunks">>, owner: string, assertActive: () => void = () => {}): Promise<MediaAttachment[]> {
+  indexer: Partial<Pick<IndexerClient, "photoChunks">>, owner: string, assertActive: () => void = () => {}, localSources?: Map<string,Blob>): Promise<MediaAttachment[]> {
   const signal = new AbortController().signal;
   const photo = async (source: PhotoSource): Promise<MediaAttachment> => {
     assertActive();
-    const bytes = await readPhoto(source, ctx.client, indexer, signal); assertActive();
+    const local=localSources?.get(source.url);
+    const bytes = local ? new Uint8Array(await local.arrayBuffer()) : await readPhoto(source, ctx.client, indexer, signal); assertActive();
     return { ...prepareArchivedPhoto(bytes, ctx.client, privateVersion), mime: source.mime };
   };
   const converted: MediaAttachment[] = [];
@@ -44,7 +45,7 @@ export async function mediaForVisibility(media: MediaAttachment[], privateVersio
     if (!!item.encryption !== privateVersion) {
       if (item.mime.startsWith("image/")) next = { ...await photo(item), altText: item.altText };
       else if (item.mime.startsWith("video/") || item.mime.startsWith("audio/")) {
-        const blob = await loadClipBlob(item, ctx.client, signal); assertActive();
+        const blob = localSources?.get(item.url) ?? await loadClipBlob(item, ctx.client, signal); assertActive();
         const hosted = usesExternalMedia(ctx.client), kind = item.mime.startsWith("video/") ? "video" : "voice";
         const file = new File([blob], `attachment.${item.mime.split("/")[1]}`, { type: item.mime });
         const recording = item.durationMs ? { file, mime: item.mime, durationMs: item.durationMs }
@@ -63,7 +64,8 @@ export async function mediaForVisibility(media: MediaAttachment[], privateVersio
       const poster = !!source.encryption === privateVersion ? source : await photo(source);
       next = { ...next, videoPoster: { ...poster, contentHash: toBase64url(poster.contentHash) } };
     }
-    assertActive(); converted.push(next);
+    assertActive(); converted.push(next === item ? item : {child:item.child,id:item.id,caption:item.caption,audience:item.audience,selectedAccounts:item.selectedAccounts,followParent:item.followParent,...next,
+      encryption:next.encryption,hostedUri:next.hostedUri,stagedUpload:next.stagedUpload});
   }
   return converted;
 }

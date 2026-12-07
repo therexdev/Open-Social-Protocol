@@ -97,7 +97,7 @@ export const usesExternalMedia = (client: ProtocolClient) => storage.has(client)
 /** Upload long recordings as small resumable requests. The server verifies the
  * complete fingerprint and finishes R2 multipart storage before giving a receipt. */
 export async function uploadStoredBlob(ctx: SubmitContext, owner: string, blob: Blob, digest: Uint8Array,
-  assertActive: () => void = () => {}, progress: (received: number, total: number) => void = () => {}, signal?: AbortSignal): Promise<string> {
+  assertActive: () => void = () => {}, progress: (received: number, total: number) => void = () => {}, signal?: AbortSignal, stageOnly?: (staged: { id: string; token: string; hash: string; size: number }) => void): Promise<string> {
   const settings = storage.get(ctx.client);
   if (!settings?.endpoint) throw Error("Configure content hosting before uploading.");
   const options = { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" } as const;
@@ -105,11 +105,11 @@ export async function uploadStoredBlob(ctx: SubmitContext, owner: string, blob: 
   const response = await settings.fetch(settings.endpoint, { ...options, signal: timeout(15_000) });
   if (!response.ok) throw Error("The hosting service is temporarily unavailable.");
   const service = await response.json() as { enabled: boolean; provider: string; chainId: string; contract: string; publicUrl: string; maxFileBytes: number;
-    multipart?: { version: number; partBytes: number; maxFileBytes: number } };
+    publicationJobs?: number; multipart?: { version: number; durable?: number; partBytes: number; maxFileBytes: number } };
   if (!service.enabled || service.provider !== "r2" || service.chainId !== ctx.client.chainId || service.contract !== ctx.client.deployment.contracts.identity.address)
     throw Error("Content hosting is not enabled for this network.");
   const origin = https(service.publicUrl), hash = toBase64url(digest);
-  if (digest.length !== 32 || !blob.size || blob.size > HOSTED_FILE_MAX_BYTES) throw Error("Choose a recording up to 2 GiB.");
+  if (digest.length !== 32 || !blob.size || blob.size > HOSTED_FILE_MAX_BYTES) throw Error("Choose a recording up to 4 GB.");
   const check = () => { if (signal?.aborted) throw Error("Upload cancelled."); assertActive(); };
   check();
   if (!service.multipart) {
@@ -128,7 +128,7 @@ export async function uploadStoredBlob(ctx: SubmitContext, owner: string, blob: 
     return toBase64url(utf8(JSON.stringify({ ...statement, signature })));
   };
   type Receipt = { url: string; hash: string; size: number };
-  type State = { id?: string; token?: string; received?: number; partBytes?: number; receipt?: Receipt; processing?: boolean; error?: string | { message?: string } };
+  type State = { id?: string; token?: string; received?: number; partBytes?: number; receipt?: Receipt; processing?: boolean; staged?: boolean; url?: string; error?: string | { message?: string } };
   const request = async (url: string, init: RequestInit): Promise<State> => {
     check();
     const result = await settings.fetch(url, { ...options, ...init, signal: timeout(180_000), cache: "no-store" });
@@ -137,15 +137,16 @@ export async function uploadStoredBlob(ctx: SubmitContext, owner: string, blob: 
     if (!result.ok) throw Error(typeof body.error === "string" ? body.error : body.error?.message ?? "Hosting is busy. Select the same recording to resume the upload.");
     return body;
   };
-  const retryRequest = async (url: string, init: RequestInit) => {
+  const retryRequest = async (url: string, init: RequestInit, renewProof?: () => Promise<string>) => {
     // Repeating a part at the same offset and completing the same session are
     // idempotent. Never apply this transport retry to a chain transaction.
     for (let attempt = 0; ; attempt++) {
-      try { return await request(url, init); }
+      try { return await request(url, renewProof ? {...init,headers:{...init.headers,"x-osp-media-proof":await renewProof()}} : init); }
       catch (error) {
         check();
-        if (attempt >= 2 || !(error instanceof Error) || !/failed to fetch|network|timeout|busy|unavailable|retry|try again/i.test(error.message)) throw error;
-        await new Promise<void>(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+        const capacity=error instanceof Error && /finishing other files|staging space/i.test(error.message);
+        if (attempt >= (capacity ? 240 : 2) || !(error instanceof Error) || !/failed to fetch|network|timeout|busy|unavailable|retry|try again/i.test(error.message)) throw error;
+        await new Promise<void>(resolve => setTimeout(resolve, capacity ? 5000 : 1000 * (attempt + 1)));
       }
     }
   };
@@ -158,7 +159,7 @@ export async function uploadStoredBlob(ctx: SubmitContext, owner: string, blob: 
     if (!delivered.ok || Number(delivered.headers.get("content-length")) !== blob.size) throw Error("The recording is stored but public delivery is not ready. Select the same file to retry.");
     check(); progress(blob.size, blob.size); return receipt.url;
   };
-  const state = await request(`${settings.endpoint}/uploads`, { method: "POST", headers: { "x-osp-media-proof": await proof() } });
+  const state = await retryRequest(`${settings.endpoint}/uploads`, { method: "POST" }, proof);
   if (state.receipt) return validateReceipt(state.receipt);
   if (!state.id || !/^[a-f0-9]{32}$/.test(state.id) || !state.token || !/^[a-f0-9]{64}$/.test(state.token) || state.partBytes !== MEDIA_UPLOAD_PART_BYTES ||
     !Number.isSafeInteger(state.received) || state.received! < 0 || state.received! > blob.size) throw Error("Invalid upload session.");
@@ -171,6 +172,12 @@ export async function uploadStoredBlob(ctx: SubmitContext, owner: string, blob: 
     received = end; progress(received, blob.size);
   }
   let result = await retryRequest(`${endpoint}/complete`, { method: "POST", headers: { ...headers, "x-osp-media-proof": await proof() } });
+  if (stageOnly && service.publicationJobs === 1 && service.multipart?.durable === 1 && result.staged && result.url) {
+    const target = https(result.url);
+    if (target.origin !== origin.origin || !target.pathname.endsWith(`/${hash}`)) throw Error("Invalid staged upload location.");
+    stageOnly({ id: state.id, token: state.token, hash, size: blob.size });
+    return result.url;
+  }
   const deadline = Date.now() + 60 * 60_000;
   while (!result.receipt) {
     if (typeof result.error === "string") throw Error(result.error);
@@ -239,3 +246,5 @@ export async function fetchStoredMedia(location: string, digest: Uint8Array, siz
     return openMedia(bytes, digest);
   } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
 }
+
+export function mediaStorageEndpoint(client: ProtocolClient): string | undefined { return storage.get(client)?.endpoint; }

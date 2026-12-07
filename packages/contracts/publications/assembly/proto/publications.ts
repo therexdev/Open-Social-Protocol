@@ -164,6 +164,30 @@ export namespace publications {
         writer.uint32(106);
         writer.bytes(unique_name_quote_version);
       }
+
+      const unique_name_media_parent = message.media_parent;
+      if (unique_name_media_parent !== null) {
+        writer.uint32(114);
+        writer.bytes(unique_name_media_parent);
+      }
+
+      const unique_name_media_items = message.media_items;
+      if (unique_name_media_items.length !== 0) {
+        for (let i = 0; i < unique_name_media_items.length; ++i) {
+          writer.uint32(122);
+          writer.bytes(unique_name_media_items[i]);
+        }
+      }
+
+      if (message.media_follow_parent != false) {
+        writer.uint32(128);
+        writer.bool(message.media_follow_parent);
+      }
+
+      if (message.media_kind != 0) {
+        writer.uint32(136);
+        writer.uint32(message.media_kind);
+      }
     }
 
     static decode(reader: Reader, length: i32): post_record {
@@ -225,6 +249,22 @@ export namespace publications {
             message.quote_version = reader.bytes();
             break;
 
+          case 14:
+            message.media_parent = reader.bytes();
+            break;
+
+          case 15:
+            message.media_items.push(reader.bytes());
+            break;
+
+          case 16:
+            message.media_follow_parent = reader.bool();
+            break;
+
+          case 17:
+            message.media_kind = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -247,6 +287,10 @@ export namespace publications {
     gallery_only: bool;
     quote_post_id: Uint8Array | null;
     quote_version: Uint8Array | null;
+    media_parent: Uint8Array | null;
+    media_items: Array<Uint8Array>;
+    media_follow_parent: bool;
+    media_kind: u32;
 
     constructor(
       author: Uint8Array | null = null,
@@ -261,7 +305,11 @@ export namespace publications {
       collection_id: Uint8Array | null = null,
       gallery_only: bool = false,
       quote_post_id: Uint8Array | null = null,
-      quote_version: Uint8Array | null = null
+      quote_version: Uint8Array | null = null,
+      media_parent: Uint8Array | null = null,
+      media_items: Array<Uint8Array> = [],
+      media_follow_parent: bool = false,
+      media_kind: u32 = 0
     ) {
       this.author = author;
       this.sequence = sequence;
@@ -276,6 +324,10 @@ export namespace publications {
       this.gallery_only = gallery_only;
       this.quote_post_id = quote_post_id;
       this.quote_version = quote_version;
+      this.media_parent = media_parent;
+      this.media_items = media_items;
+      this.media_follow_parent = media_follow_parent;
+      this.media_kind = media_kind;
     }
   }
 
@@ -742,6 +794,30 @@ export namespace publications {
         forecast_result.encode(unique_name_forecast_resolution, writer);
         writer.ldelim();
       }
+
+      const unique_name_media_parent = message.media_parent;
+      if (unique_name_media_parent !== null) {
+        writer.uint32(178);
+        writer.bytes(unique_name_media_parent);
+      }
+
+      const unique_name_media_items = message.media_items;
+      if (unique_name_media_items.length !== 0) {
+        for (let i = 0; i < unique_name_media_items.length; ++i) {
+          writer.uint32(186);
+          writer.bytes(unique_name_media_items[i]);
+        }
+      }
+
+      if (message.media_follow_parent != false) {
+        writer.uint32(192);
+        writer.bool(message.media_follow_parent);
+      }
+
+      if (message.media_kind != 0) {
+        writer.uint32(200);
+        writer.uint32(message.media_kind);
+      }
     }
 
     static decode(reader: Reader, length: i32): publish_arguments {
@@ -838,6 +914,22 @@ export namespace publications {
             );
             break;
 
+          case 22:
+            message.media_parent = reader.bytes();
+            break;
+
+          case 23:
+            message.media_items.push(reader.bytes());
+            break;
+
+          case 24:
+            message.media_follow_parent = reader.bool();
+            break;
+
+          case 25:
+            message.media_kind = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -868,6 +960,10 @@ export namespace publications {
     quote_post_id: Uint8Array | null;
     quote_version: Uint8Array | null;
     forecast_resolution: forecast_result | null;
+    media_parent: Uint8Array | null;
+    media_items: Array<Uint8Array>;
+    media_follow_parent: bool;
+    media_kind: u32;
 
     constructor(
       author: Uint8Array | null = null,
@@ -890,7 +986,11 @@ export namespace publications {
       reply_friends_epoch: u32 = 0,
       quote_post_id: Uint8Array | null = null,
       quote_version: Uint8Array | null = null,
-      forecast_resolution: forecast_result | null = null
+      forecast_resolution: forecast_result | null = null,
+      media_parent: Uint8Array | null = null,
+      media_items: Array<Uint8Array> = [],
+      media_follow_parent: bool = false,
+      media_kind: u32 = 0
     ) {
       this.author = author;
       this.post_id = post_id;
@@ -913,6 +1013,10 @@ export namespace publications {
       this.quote_post_id = quote_post_id;
       this.quote_version = quote_version;
       this.forecast_resolution = forecast_resolution;
+      this.media_parent = media_parent;
+      this.media_items = media_items;
+      this.media_follow_parent = media_follow_parent;
+      this.media_kind = media_kind;
     }
   }
 
@@ -2042,6 +2146,30 @@ export namespace publications {
         writer.uint32(154);
         writer.bytes(unique_name_quote_version);
       }
+
+      const unique_name_media_parent = message.media_parent;
+      if (unique_name_media_parent !== null) {
+        writer.uint32(162);
+        writer.bytes(unique_name_media_parent);
+      }
+
+      const unique_name_media_items = message.media_items;
+      if (unique_name_media_items.length !== 0) {
+        for (let i = 0; i < unique_name_media_items.length; ++i) {
+          writer.uint32(170);
+          writer.bytes(unique_name_media_items[i]);
+        }
+      }
+
+      if (message.media_follow_parent != false) {
+        writer.uint32(176);
+        writer.bool(message.media_follow_parent);
+      }
+
+      if (message.media_kind != 0) {
+        writer.uint32(184);
+        writer.uint32(message.media_kind);
+      }
     }
 
     static decode(reader: Reader, length: i32): published_event {
@@ -2127,6 +2255,22 @@ export namespace publications {
             message.quote_version = reader.bytes();
             break;
 
+          case 20:
+            message.media_parent = reader.bytes();
+            break;
+
+          case 21:
+            message.media_items.push(reader.bytes());
+            break;
+
+          case 22:
+            message.media_follow_parent = reader.bool();
+            break;
+
+          case 23:
+            message.media_kind = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -2155,6 +2299,10 @@ export namespace publications {
     gallery_only: bool;
     quote_post_id: Uint8Array | null;
     quote_version: Uint8Array | null;
+    media_parent: Uint8Array | null;
+    media_items: Array<Uint8Array>;
+    media_follow_parent: bool;
+    media_kind: u32;
 
     constructor(
       author: Uint8Array | null = null,
@@ -2175,7 +2323,11 @@ export namespace publications {
       collection_id: Uint8Array | null = null,
       gallery_only: bool = false,
       quote_post_id: Uint8Array | null = null,
-      quote_version: Uint8Array | null = null
+      quote_version: Uint8Array | null = null,
+      media_parent: Uint8Array | null = null,
+      media_items: Array<Uint8Array> = [],
+      media_follow_parent: bool = false,
+      media_kind: u32 = 0
     ) {
       this.author = author;
       this.post_id = post_id;
@@ -2196,6 +2348,10 @@ export namespace publications {
       this.gallery_only = gallery_only;
       this.quote_post_id = quote_post_id;
       this.quote_version = quote_version;
+      this.media_parent = media_parent;
+      this.media_items = media_items;
+      this.media_follow_parent = media_follow_parent;
+      this.media_kind = media_kind;
     }
   }
 
@@ -4220,6 +4376,16 @@ export namespace publications {
         writer.uint32(48);
         writer.uint32(message.post_visibility_version);
       }
+
+      if (message.media_collection_version != 0) {
+        writer.uint32(56);
+        writer.uint32(message.media_collection_version);
+      }
+
+      if (message.max_collection_items != 0) {
+        writer.uint32(64);
+        writer.uint32(message.max_collection_items);
+      }
     }
 
     static decode(reader: Reader, length: i32): get_library_version_result {
@@ -4253,6 +4419,14 @@ export namespace publications {
             message.post_visibility_version = reader.uint32();
             break;
 
+          case 7:
+            message.media_collection_version = reader.uint32();
+            break;
+
+          case 8:
+            message.max_collection_items = reader.uint32();
+            break;
+
           default:
             reader.skipType(tag & 7);
             break;
@@ -4268,6 +4442,8 @@ export namespace publications {
     hosted_manifest_version: u32;
     quote_reference_version: u32;
     post_visibility_version: u32;
+    media_collection_version: u32;
+    max_collection_items: u32;
 
     constructor(
       version: u32 = 0,
@@ -4275,7 +4451,9 @@ export namespace publications {
       content_reference_version: u32 = 0,
       hosted_manifest_version: u32 = 0,
       quote_reference_version: u32 = 0,
-      post_visibility_version: u32 = 0
+      post_visibility_version: u32 = 0,
+      media_collection_version: u32 = 0,
+      max_collection_items: u32 = 0
     ) {
       this.version = version;
       this.external_media_version = external_media_version;
@@ -4283,6 +4461,8 @@ export namespace publications {
       this.hosted_manifest_version = hosted_manifest_version;
       this.quote_reference_version = quote_reference_version;
       this.post_visibility_version = post_visibility_version;
+      this.media_collection_version = media_collection_version;
+      this.max_collection_items = max_collection_items;
     }
   }
 

@@ -7,7 +7,7 @@ const media = [{ mime: "video/mp4", locations: ["osp-file:https://media.example/
 it("skips text/image-only pages and returns video posts without opening their content", async () => {
   const load = vi.fn().mockResolvedValueOnce({ items: [post("text")], nextCursor: "older" }).mockResolvedValueOnce({ items: [post("video", { media }), post("deleted", { media, state: LIFECYCLE.DELETED }), post("reply", { media, replyTo: "parent" })], nextCursor: null });
   expect(await loadVideoPage(load, { scope: "public" })).toEqual({ items: [post("video", { media })], nextCursor: null });
-  expect(load).toHaveBeenLastCalledWith({ scope: "public", cursor: "older", limit: 60, deferContent: true });
+  expect(load).toHaveBeenLastCalledWith({ scope: "public", media:"video", cursor: "older", limit: 60, deferContent: true });
 });
 it("only considers private envelopes with an unlocked viewer and does not request a locked friends feed", async () => {
   const load = vi.fn().mockResolvedValue({ items: [post("private", { audience: 1 })], nextCursor: null });

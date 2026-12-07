@@ -1,3 +1,4 @@
+import { withoutMediaMarkers } from "../composer/mediaPlacement";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
@@ -30,7 +31,7 @@ export default function ConversationSheet({ target, onClose }: { target: Convers
   const dialog = useRef<HTMLDialogElement>(null), dragged = useRef(false), title = useId();
   const drag = useRef<{ x: number; y: number; at: number; pointerId: number } | undefined>(undefined);
   const opened = usePostContent(post);
-  const snippet = opened ? "content" in opened ? opened.content.text : "message" in opened ? opened.message : "This post is unavailable." : "Opening the original post…";
+  const snippet = opened ? "content" in opened ? withoutMediaMarkers(opened.content.text) : "message" in opened ? opened.message : "This post is unavailable." : "Opening the original post…";
   const pending = publishing.posts.filter(draft => draft.replyTo === post.postId && !draft.edit);
   const replies = usePagedPosts(cursor => indexer.replies(post.postId, { viewer, ...(cursor && { cursor }), limit: 10 }), [indexer, post.postId, viewer], { indexer });
   useEffect(() => {

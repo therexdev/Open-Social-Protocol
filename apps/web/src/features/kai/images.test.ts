@@ -32,3 +32,12 @@ it("recovers the exact edit size, reference and approved price after a lost resp
  await client.generateImage("Different prompt",false,{size:"1024x1024"});
  const {id,...request}=original;expect(call.mock.calls[1]).toEqual(["/images/generations",request,id]);expect(request.maxCharge).toBe("2250000");expect(client.state.lastImage?.size).toBe(options.size);
 });
+it("recovers an image completed before a local journal save failed without generating or charging again",async()=>{
+ const client=new KaiClient({} as never,{} as never,{save:vi.fn().mockResolvedValue(undefined)} as never,{deviceId:"device",messages:[],usePurchased:false,search:false});
+ const call=vi.spyOn(client,"call").mockResolvedValue({id:"a".repeat(64),model:"akash-flux2-klein-4b",data:[{b64_json:"iVBORw0KGgo="}],kai:{credits_atoms:"1750000"}});
+ const save=vi.spyOn(client,"save"),original=save.getMockImplementation();let failed=false;
+ save.mockImplementation(async()=>{if(client.state.lastImage&&!failed){failed=true;throw Error("local save interrupted");}return original?.();});
+ await expect(client.chatImage("A picture of a robot")).rejects.toThrow("local save interrupted");
+ expect(client.state.pendingChatImage?.imageId).toBe("a".repeat(64));await client.chatImage("A picture of a robot");
+ expect(call.mock.calls.filter(args=>args[0]==="/images/generations")).toHaveLength(1);expect(client.state.messages[1]?.image?.id).toBe("a".repeat(64));client.close();
+});

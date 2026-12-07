@@ -13,3 +13,6 @@ Licensed under the Apache License, Version 2.0.
 
 These notices describe the messaging dependency. They do not replace the licenses
 of the other packages distributed with Open Social Protocol.
+
+fflate 0.8.2 — MIT License; see fflate-mit.txt.
+pdfjs-dist 5.4.394 — Apache License 2.0; see pdfjs-apache-2.0.txt.

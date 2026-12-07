@@ -103,6 +103,11 @@ export type TimelineItem = PostView | MusicFeedView;
 export const isMusicFeedItem = (item: TimelineItem): item is MusicFeedView => "kind" in item && item.kind === "music";
 
 export interface PostView {
+  mediaParent?: string;
+  mediaItems?: string[];
+  mediaFollowParent?: boolean;
+  mediaKind?: number;
+
   appreciationEarned?: string;
   quotePostId?: string;
   quoteVersion?: string;
@@ -228,6 +233,7 @@ export interface StateHashView {
 export type FeedScope = "public" | "friends" | "all";
 
 export interface FeedQuery {
+  media?: "image" | "video";
   viewer?: string;
   scope?: FeedScope;
   cursor?: string;
@@ -388,11 +394,11 @@ export class IndexerClient {
   }
 
   feed(query: FeedQuery = {}): Promise<Page<PostView>> {
-    return this.get<Page<PostView>>(`/v1/feed${qs({ viewer: query.viewer, scope: query.scope, cursor: query.cursor, limit: query.limit, content: query.deferContent ? "deferred" : undefined })}`, !query.deferContent);
+    return this.get<Page<PostView>>(`/v1/feed${qs({ viewer: query.viewer, scope: query.scope, media: query.media, cursor: query.cursor, limit: query.limit, content: query.deferContent ? "deferred" : undefined })}`, !query.deferContent);
   }
 
   async timeline(query: FeedQuery = {}): Promise<Page<TimelineItem>> {
-    try { return await this.get(`/v2/feed${qs({ viewer: query.viewer, scope: query.scope, cursor: query.cursor, limit: query.limit, content: query.deferContent ? "deferred" : undefined })}`, !query.deferContent); }
+    try { return await this.get(`/v2/feed${qs({ viewer: query.viewer, scope: query.scope, media: query.media, cursor: query.cursor, limit: query.limit, content: query.deferContent ? "deferred" : undefined })}`, !query.deferContent); }
     catch (error) { if (error instanceof IndexerError && error.notFound) return this.feed(query); throw error; }
   }
 
@@ -400,7 +406,7 @@ export class IndexerClient {
   collections(query: { owner?: string; viewer?: string; kind: number; after?: string }): Promise<{items: Array<{id: string}>; next?: string}> { return this.get(`/v1/collections${qs(query)}`); }
   albumItems(id: string, after?: string): Promise<{items: Array<{id: string}>; next?: string}> { return this.get(`/v1/collections/${encodeURIComponent(id)}/items${qs({after})}`); }
   collectionPosts(id: string, query: PageQuery = {}): Promise<Page<PostView>> { return this.get(`/v1/collections/${encodeURIComponent(id)}/posts${qs({...query})}`); }
-  accountPosts(account: string, query: PageQuery & { media?: "video" } = {}): Promise<Page<PostView>> {
+  accountPosts(account: string, query: PageQuery & { media?: "image" | "video" } = {}): Promise<Page<PostView>> {
     return this.get<Page<PostView>>(`/v1/accounts/${encodeURIComponent(account)}/posts${qs({ cursor: query.cursor, limit: query.limit, viewer: query.viewer, media: query.media })}`);
   }
 

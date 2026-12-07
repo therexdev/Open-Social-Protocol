@@ -28,7 +28,7 @@ const clock = (ms: number) => {
 const fileSize = (bytes: number) => bytes >= 1073741824 ? `${(bytes / 1073741824).toFixed(2)} GiB` : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MiB` : `${(bytes / 1024).toFixed(0)} KiB`;
 
 export function checkClipDuration(kind: ClipKind, ms: number, hosted = false) {
-  if (hosted) { if (!Number.isSafeInteger(ms) || ms <= 0) throw Error("The recording duration is unavailable."); return; }
+  if (hosted) { if (kind === "video" && ms > 240 * 60_000) throw Error("Choose a video up to 240 minutes."); if (!Number.isSafeInteger(ms) || ms <= 0) throw Error("The recording duration is unavailable."); return; }
   if (kind === "video" && (!Number.isFinite(ms) || ms < 10_000 || ms > videoLimit)) {
     throw new Error("Choose a video between 10 and 30 seconds long.");
   }

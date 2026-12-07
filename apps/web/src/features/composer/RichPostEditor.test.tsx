@@ -108,3 +108,11 @@ it("inserts a visible link at the cursor and applies it with Enter without submi
   expect(editor.getText()).toBe("https://example.com/story");
   expect(editor.getMarkdown()).toContain("https://example.com/story");
 });
+it("keeps authored media placement as a visible movable block between paragraphs",async()=>{
+ const id="a".repeat(32);await render(`Opening paragraph\n\n[[osp-media:${id}]]\n\nClosing paragraph`);
+ expect(host.querySelector('figure[data-osp-media]')?.getAttribute("data-osp-media")).toBe(id);
+ expect(host.querySelector(".tiptap")?.textContent).not.toContain("[[osp-media:");
+ expect(editor.getMarkdown()).toContain(`[[osp-media:${id}]]`);
+ expect(editor.getMarkdown().indexOf("Opening paragraph")).toBeLessThan(editor.getMarkdown().indexOf("[[osp-media:"));
+ expect(editor.getMarkdown().indexOf("Closing paragraph")).toBeGreaterThan(editor.getMarkdown().indexOf("[[osp-media:"));
+});

@@ -1801,3 +1801,6 @@ select, .quick-composer select, .conversation-list select, .composer-identity se
   .quick-composer .compose-prompt { padding-inline:.55rem; }
 }
 @media (prefers-reduced-motion:reduce) { .feed-switch-position { transition:none; } }
+
+/* Keep the chat backdrop flush with the viewport edge. */
+html:has(.app-chat){scrollbar-gutter:auto}

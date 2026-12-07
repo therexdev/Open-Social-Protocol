@@ -1,0 +1,17 @@
+FROM node:22-bookworm-slim
+WORKDIR /app
+COPY . .
+RUN npm ci --include=dev --no-audit --no-fund \
+    && node scripts/build.mjs packages/proto packages/sdk apps/indexer apps/sponsor apps/chat \
+    && mkdir -p /app/data && chown node:node /app/data
+# Release artifacts are compiled and tested in the delivery environment. They are
+# copied separately because the repository's generic dockerignore omits build/.
+COPY media-contract-artifacts/publications.wasm packages/contracts/build/release/publications.wasm
+COPY media-contract-artifacts/publications.abi packages/contracts/build/release/publications.abi
+# The installer creates a private checkout with umask 077. COPY preserves its
+# modes; allow the runtime user to read code/artifacts and traverse directories.
+RUN chmod -R a+rX /app
+USER node
+ENV NODE_ENV=production
+RUN node --experimental-sqlite scripts/verify-media-collections-build.mjs
+CMD ["node", "--experimental-sqlite", "apps/sponsor/dist/main.js"]

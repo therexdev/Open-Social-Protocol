@@ -39,6 +39,11 @@ export interface LabelView {
 }
 
 export interface PostView {
+  mediaParent?: string;
+  mediaItems?: string[];
+  mediaFollowParent?: boolean;
+  mediaKind?: number;
+
   appreciationEarned?: string;
   quotePostId?: string;
   quoteVersion?: string;
@@ -113,6 +118,10 @@ export function decodeCursor(cursor: string): PositionCursor | undefined {
 // ---------------------------------------------------------------------------
 
 interface PostRow extends Row {
+  media_parent: string;
+  media_items: string;
+  media_follow_parent: number;
+  media_kind: number;
   post_id: string;
   author: string;
   sequence: string;
@@ -212,6 +221,10 @@ function postView(db: IndexerDb, row: PostRow, viewer?: string): PostView {
     previousVersion: row.previous_version,
     audience: row.audience,
     audienceId: row.audience_id,
+    mediaParent: row.media_parent,
+    mediaItems: JSON.parse(row.media_items || "[]"),
+    mediaFollowParent: !!row.media_follow_parent,
+    mediaKind: row.media_kind,
     collectionId: row.collection_id,
     galleryOnly: !!row.gallery_only,
     epoch: row.epoch,
@@ -264,6 +277,7 @@ function pagePosts(db: IndexerDb, where: string, params: unknown[], cursor: Posi
 export type FeedScope = "public" | "friends" | "all";
 
 export interface FeedQuery {
+  media?: "image" | "video";
   viewer?: string;
   scope: FeedScope;
   cursor?: PositionCursor;
@@ -278,6 +292,8 @@ const FRIENDS_OF_VIEWER = `p.author IN (
 export function feed(db: IndexerDb, query: FeedQuery): Page<PostView> {
   const conditions = ["p.reply_to = ''", "p.state NOT IN (1, 2)", "p.gallery_only = 0", "p.collection_id = ''"];
   const params: unknown[] = [];
+  if (!query.media) conditions.push("p.media_parent = ''");
+  else conditions.push(`(p.media_kind = ${query.media === "image" ? 1 : 2} OR (p.media_parent = '' AND (p.audience <> 0 OR EXISTS (SELECT 1 FROM json_each(p.media_json) a WHERE json_extract(a.value,'$.mime') LIKE '${query.media}/%'))))`);
   const viewer = query.viewer;
   const friendsCondition = viewer ? `(p.author = ? OR ${FRIENDS_OF_VIEWER})` : undefined;
   const friendsParams = viewer ? [viewer, viewer, viewer, viewer] : [];
@@ -306,25 +322,25 @@ export function feed(db: IndexerDb, query: FeedQuery): Page<PostView> {
 }
 
 /** Posts (including replies) by one account, newest first, excluding deleted/hidden ones. */
-export function accountPosts(db: IndexerDb, account: string, cursor: PositionCursor | undefined, limit: number, viewer?: string, media?: "video"): Page<PostView> {
+export function accountPosts(db: IndexerDb, account: string, cursor: PositionCursor | undefined, limit: number, viewer?: string, media?: "image" | "video"): Page<PostView> {
   let where = "p.author = ? AND p.state NOT IN (1, 2)";
   const params = [account];
-  if (media === "video") {
+  if (media) {
     // Public refs are indexed. Private media types stay inside the audience's envelope:
     // return only candidate posts for which the viewer may hold a reading key.
     const publicVideo = `(p.audience = 0 AND EXISTS (
       SELECT 1 FROM json_each(p.media_json) AS attachment
-      WHERE json_extract(attachment.value, '$.mime') LIKE 'video/%'
-      AND (json_extract(attachment.value, '$.locations[0]') LIKE 'osp-clip://%'
-        OR json_extract(attachment.value, '$.locations[0]') LIKE 'osp-file:https://%')
+      WHERE json_extract(attachment.value, '$.mime') LIKE '${media}/%'
+
     ))`;
     const privateCandidate = `(p.audience <> 0 AND (p.author = ? OR EXISTS (
       SELECT 1 FROM key_packages k WHERE k.author = p.author AND k.audience_id = p.audience_id
       AND k.epoch = p.epoch AND k.recipient = ?
     )))`;
-    where += ` AND p.reply_to = '' AND p.gallery_only = 0 AND (${publicVideo}${viewer ? " OR " + privateCandidate : ""})`;
+    where += ` AND p.reply_to = '' ${media === "video" ? "AND p.gallery_only = 0" : ""} AND (${publicVideo}${viewer ? " OR " + privateCandidate : ""})`;
     if (viewer) params.push(viewer, viewer);
   }
+  if (!media) where += " AND p.media_parent = ''";
   return pagePosts(db, where, params, cursor, limit, viewer);
 }
 
@@ -869,5 +885,5 @@ export function dueSettlements(db: IndexerDb, afterEpoch: string, afterId: strin
 }
 
 export function collectionPosts(db: IndexerDb, collectionId: string, cursor: PositionCursor | undefined, limit: number, viewer?: string): Page<PostView> {
-  return pagePosts(db, "p.collection_id = ? AND p.state NOT IN (1,2)", [collectionId], cursor, limit, viewer);
+  return pagePosts(db, "p.collection_id = ? AND p.media_parent = '' AND p.state NOT IN (1,2)", [collectionId], cursor, limit, viewer);
 }

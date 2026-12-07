@@ -15,7 +15,7 @@ import { findMentionQuery } from "./mentionText";
 import { emptyRichDocument, richEditorExtensions, safeEditorLink } from "./richEditorSchema";
 import { cleanPastedHtml } from "./richPaste";
 
-export interface RichPostEditorProps { id: string; account?: string; value: string; onValueChange: (value: string) => void; maxLength: number; label: string; placeholder: string; disabled?: boolean; required?: boolean; invalid?: boolean; compact?: boolean; formattingVisible?: boolean; formattingId?: string }
+export interface RichPostEditorProps { media?: Array<{ id: string; label: string; mime: string; preview?: string }>; id: string; account?: string; value: string; onValueChange: (value: string) => void; maxLength: number; label: string; placeholder: string; disabled?: boolean; required?: boolean; invalid?: boolean; compact?: boolean; formattingVisible?: boolean; formattingId?: string }
 interface Person { account: string; name: string }
 type Query = { from: number; to: number; text: string };
 export function RichPostEditor(props: RichPostEditorProps) {
@@ -76,6 +76,17 @@ export function RichPostEditor(props: RichPostEditorProps) {
       latest.current.onValueChange(markdown); setError(""); setTick(n => n + 1); updateQuery(editor);
     },
   }, [props.account]);
+  useEffect(() => {
+    if (!editor || !props.media) return;
+    const changes: Array<{pos:number;attrs:Record<string,unknown>}> = [];
+    editor.state.doc.descendants((node,pos) => {
+      if (node.type.name !== "ospMedia") return;
+      const item = props.media!.find(value => value.id === node.attrs.id);
+      const attrs = {...node.attrs,label:item?.label ?? "Removed attachment",preview:item?.mime.startsWith("image/") ? item.preview ?? "" : ""};
+      if (attrs.label !== node.attrs.label || attrs.preview !== node.attrs.preview) changes.push({pos,attrs});
+    });
+    if (changes.length) { const transaction = editor.state.tr; for (const change of changes) transaction.setNodeMarkup(change.pos,undefined,change.attrs); transaction.setMeta("preventUpdate",true); editor.view.dispatch(transaction); }
+  }, [editor, props.media]);
   useEffect(() => {
     if (!editor || props.value === emitted.current) return;
     external.current = true;
@@ -148,7 +159,11 @@ export function RichPostEditor(props: RichPostEditorProps) {
       <button type="button" aria-label="Redo" title="Redo" disabled={props.disabled || !editor?.can().redo()} onMouseDown={e => e.preventDefault()} onClick={() => run(() => { editor?.chain().focus().redo().run(); })}>↷</button>
     </div>
     {link !== undefined && props.formattingVisible !== false && <div className="editor-link-tools"><label>Link URL<input type="url" value={link} placeholder="https://…" onChange={event => setLink(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); applyLink(); } if (event.key === "Escape") { event.preventDefault(); setLink(undefined); } }}/></label><button type="button" className="btn" onClick={applyLink}>Apply</button><button type="button" className="btn btn-ghost" onClick={() => setLink(undefined)}>Cancel link</button>{linkError && <p role="status">{linkError}</p>}</div>}
-    <EditorContent editor={editor}/>
+    {props.media?.length ? <details className="insert-media-picker"><summary>Insert media</summary><div className="row">{props.media.map(item => <button type="button" className="btn btn-ghost" key={item.id} onClick={event => {
+        editor?.chain().focus().insertContent([{type:"ospMedia",attrs:{id:item.id,label:item.label,preview:item.mime.startsWith("image/") ? item.preview ?? "" : ""}},{type:"paragraph"}]).run();
+        (event.currentTarget.closest("details") as HTMLDetailsElement).open = false;
+      }}>{item.label}</button>)}</div></details> : null}
+      <EditorContent editor={editor}/>
     {error && <p className="hint" role="status">{error}</p>}
     {query && <div className="mention-dropdown" data-placement={above ? "above" : "below"}>
       <p className="hint">Friends first · type a name or address to filter</p>

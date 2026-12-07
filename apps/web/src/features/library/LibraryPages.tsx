@@ -1,3 +1,4 @@
+import { PostText } from "../feed/PostText";
 import { GroupMusic } from "../music/GroupMusic";
 import { PendingPosts } from "../composer/PendingPosts";
 import { usePublishing } from "../composer/PublishingProvider";
@@ -390,8 +391,7 @@ function PhotoTile({
           />
           <Button onClick={() => setAdding(false)}>Close albums</Button>
           <p className="hint">
-            {ctx.services.protocol?.deployment?.economy === "token-free" ? "Adding an existing photo records the album entry without uploading the file again." : "Adding an existing photo costs 1 usage unit for the album entry; storage is not charged again."} Sharing the album also shares this
-            copy.
+            {ctx.services.protocol?.deployment?.economy === "token-free" ? "Adding an existing photo records the album entry without uploading the file again." : "Adding an existing photo costs 1 usage unit for the album entry; storage is not charged again."} {media.sourcePostId ? "Each photo keeps its own access, caption, comments and appreciation." : "Sharing the album also shares this copy."}
           </p>
         </div>
       )}
@@ -414,7 +414,7 @@ function PostPhotos({
         m.mime.startsWith("image/") ? (
           <div key={`${post.postId}:${i}`}>
             <PhotoTile
-              media={attachmentFromContent(opened.content, i)}
+              media={{...attachmentFromContent(opened.content, i),sourcePostId:post.postId}}
               owner={post.author}
               select={select}
             />
@@ -444,7 +444,7 @@ export function PhotoGallery({
   const posts = usePagedPosts(
     (cursor) =>
       indexer.accountPosts(owner, {
-        viewer,
+        viewer, media: "image",
         limit: 30,
         ...(cursor && { cursor }),
       }),
@@ -751,13 +751,16 @@ function AlbumPhotos({
       <div className="photo-gallery">
         {items.map((item) => (
           <div key={item.id}>
+            {item.locked&&<div className="photo-placeholder">Private media</div>}
+            {item.sourcePostId&&!item.locked&&item.content.text&&<PostText text={item.content.text}/>}
             {item.content.media.map((_, index) => (
               <PhotoTile
                 key={index}
-                media={attachmentFromContent(item.content, index)}
+                media={{...attachmentFromContent(item.content, index),sourcePostId:item.sourcePostId}}
                 owner={collection.record.owner}
               />
             ))}
+            {item.sourcePostId&&<Link className="gallery-source" to={`/post/${item.sourcePostId}`}>Open original media · comments and appreciation</Link>}
             {mine && (
               <Button
                 disabled={busy}

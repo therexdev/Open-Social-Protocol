@@ -1,3 +1,4 @@
+import { CollectionMedia } from "./CollectionMedia";
 import {StoredLinkPreview} from "../links/LinkPreview";
 import { ShareMenu, type ShareControl } from "./ShareMenu";
 import { PostActionMenu, POST_CONTROL } from "./PostActionMenu";
@@ -238,7 +239,8 @@ export function OpenedPostCard({ post: original, onChanged, expanded = false, co
           Reply to <Link to={`/post/${post.replyTo}`}>a post</Link>
         </p>
       )}
-      {presentation === "image" && readable ? <ImagePostBody content={content.content} eagerMedia={eagerMedia}/> : post.poll && post.state === LIFECYCLE.ACTIVE && !reel ? <>{((content?.status === "plain" || content?.status === "decrypted") && content.content.external_ref === CLAIM_MARKER || post.poll.definition.forecast) ? <Suspense fallback={<p role="status">Opening claim…</p>}><InlineClaim postId={post.postId}/></Suspense> : <PollCard post={post} onChanged={onChanged}/>}{(content?.status === "plain" || content?.status === "decrypted") && <MediaList content={content.content}/>}</> : <PostBody content={content} expanded={expanded} reel={reel && { ...reel, active: reel.active && !kaiOpen && !experience?.conversationOpen }}/>}
+      {post.mediaParent && <Link className="media-source-link" to={`/post/${post.mediaParent}`}>View original collection post</Link>}
+      {post.mediaItems?.length && readable ? <CollectionMedia post={post} content={content.content} expanded={expanded}/> : presentation === "image" && readable ? <ImagePostBody content={content.content} eagerMedia={eagerMedia}/> : post.poll && post.state === LIFECYCLE.ACTIVE && !reel ? <>{((content?.status === "plain" || content?.status === "decrypted") && content.content.external_ref === CLAIM_MARKER || post.poll.definition.forecast) ? <Suspense fallback={<p role="status">Opening claim…</p>}><InlineClaim postId={post.postId}/></Suspense> : <PollCard post={post} onChanged={onChanged}/>}{(content?.status === "plain" || content?.status === "decrypted") && <MediaList content={content.content}/>}</> : <PostBody content={content} expanded={expanded} reel={reel && { ...reel, active: reel.active && !kaiOpen && !experience?.conversationOpen }}/>}
       {post.quotePostId && post.quoteVersion && (content?.status === "plain" || content?.status === "decrypted") && <QuotePreview quote={{ postId: post.quotePostId, version: post.quoteVersion }}/>}
       {post.promoted && <p className="promotion-label"><Icon name="spark" size={14}/> Promoted · paid for by the author</p>}
       </div>

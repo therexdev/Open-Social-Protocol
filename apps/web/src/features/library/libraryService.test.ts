@@ -280,3 +280,12 @@ it("retries an interrupted banner upload with the same ciphertext and archive id
   expect(vi.mocked(archivePhoto).mock.calls.map(call => call[0])).toEqual([input.banner, input.banner]);
   expect((await readCollection(ctx, id)).banner?.encryption).toEqual(input.banner.encryption);
 });
+it("organizes a canonical private media item in a public album without copying its key or granting access",async()=>{
+ await saveCollection(ctx,{id,name:"Art collection",kind:1,audience:AUDIENCE.EVERYONE,members:[]});const collection=await readCollection(ctx,id);
+ const sourcePostId=toBase64url(new Uint8Array(32).fill(92)),photo=prepareArchivedPhoto(utf8("private original"),ctx.services.protocol!,true);
+ vi.spyOn(ctx.services.protocol!.reads.publications,"get_post").mockResolvedValue({value:{author:ctx.session!.identity.account} as never});
+ await putAlbumPhoto(ctx,collection,{...photo,sourcePostId},itemId);
+ const content=decryptContent({envelope:decodeEnvelope(item!.envelope)});
+ expect(content.external_ref).toBe(`osp-media-post:${sourcePostId}`);expect(content.media).toHaveLength(0);
+ const locked=await readAlbumPhoto(ctx,collection,itemId);expect(locked.locked).toBe(true);expect(locked.content.media).toHaveLength(0);expect(locked.content.text).toBe("Private media");
+});

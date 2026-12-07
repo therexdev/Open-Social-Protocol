@@ -96,6 +96,11 @@ export async function openPost(post: PostView, ctx: OpenContext): Promise<PostCo
       const publications = ctx.chain.reads.publications;
       const record = (await verifyTogether(publications, `post:${post.postId}`, () => publications.get_post({ post_id: bytesOf(post.postId) })))?.value;
       if (!record) return { status: "error", message: "This post is awaiting network confirmation. Checking again automatically." };
+      if(record.media_parent?.length && record.media_follow_parent){
+        const parent=(await verifyTogether(publications,`post:${toBase64url(record.media_parent)}`,()=>publications.get_post({post_id:record.media_parent!})))?.value;
+        if(!parent || parent.state!==LIFECYCLE.ACTIVE || parent.author!==record.author || parent.audience!==record.audience || !parent.media_items?.some(id=>bytesEqual(id,bytesOf(post.postId))))
+          return {status:"no-key",message:"This media follows a collection that is unavailable or has changed access."};
+      }
       const collectionId = record.collection_id?.length ? record.collection_id : undefined;
       if (collectionId) {
         const collection = (await verifyTogether(publications, `group:${toBase64url(collectionId)}`, () => publications.get_collection({ id: collectionId })))?.value;
@@ -104,6 +109,9 @@ export async function openPost(post: PostView, ctx: OpenContext): Promise<PostCo
       if (record.state === LIFECYCLE.DELETED) return { status: "tombstone" };
       if (record.state === LIFECYCLE.AUTHOR_HIDDEN) return { status: "hidden" };
       if (record.state === LIFECYCLE.UNAVAILABLE) return { status: "unavailable" };
+      if (!bytesEqual(record.media_parent ?? new Uint8Array(), bytesOf(post.mediaParent ?? "")) ||
+        (record.media_items?.length ?? 0) !== (post.mediaItems?.length ?? 0) || (record.media_items ?? []).some((id,index) => !bytesEqual(id,bytesOf(post.mediaItems![index]!))))
+        return {status:"error",message:"This collection's media references could not be verified."};
       if (!bytesEqual(record.quote_post_id ?? new Uint8Array(), bytesOf(post.quotePostId ?? "")) || !bytesEqual(record.quote_version ?? new Uint8Array(), bytesOf(post.quoteVersion ?? "")) || record.author !== post.author || !bytesEqual(record.reply_to ?? new Uint8Array(), bytesOf(post.replyTo)) || !bytesEqual(record.collection_id ?? new Uint8Array(), bytesOf(post.collectionId ?? "")) || record.audience !== post.audience || record.version_count !== post.versionNumber || !bytesEqual(record.latest_version, bytesOf(post.contentHash))) {
         return { status: "error", message: "The feed has not supplied the current verified version of this post. Refresh the feed to check again." };
       }

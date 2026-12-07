@@ -94,7 +94,7 @@ try {
   const appearanceCategory = [...doc.querySelectorAll('.settings-nav button')].find(button => button.textContent.includes("Appearance"));
   assert.ok(appearanceCategory, "Settings must expose the theme picker");
   appearanceCategory.click(); await settle();
-  assert.equal(doc.querySelectorAll('input[name="appearance-theme"]').length, 11);
+  assert.equal(doc.querySelectorAll('input[name="appearance-theme"]').length, 22);
   assert.equal(doc.querySelector('input[name="appearance-theme"]:checked')?.value, "black");
   assert.ok(!doc.body.textContent.includes("Prism Glass"));
   for (const theme of ["green", "blue", "indigo", "purple", "rose", "coral", "amber", "olive", "slate", "white", "black"]) {

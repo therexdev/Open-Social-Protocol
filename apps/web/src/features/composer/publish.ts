@@ -80,6 +80,12 @@ export interface PublishIdentity {
 }
 
 export interface PublishInput {
+  friendsKey?: { epoch: number; key: Uint8Array };
+  sequenceOverride?: string;
+  mediaParent?: Uint8Array;
+  mediaItems?: Uint8Array[];
+  mediaFollowParent?: boolean;
+  mediaKind?: number;
   externalRef?: string;
   forecastResolution?: import("@osp/sdk").PublishArgs["forecast_resolution"];
   linkPreview?: import("../links/LinkPreview").LinkMetadata | null;
@@ -111,8 +117,19 @@ export interface PublishInput {
 }
 
 export interface MediaAttachment {
+  sourcePostId?: string;
+  child?: { postId:string;previousVersion:string;versionNumber:number;audience:number;caption:string;selectedAccounts:string[];followParent:boolean;mediaKind:number;mediaHash:string;altText?:string };
+
+  id?: string;
+  caption?: string;
+  audience?: number;
+  selectedAccounts?: string[];
+  followParent?: boolean;
+  hostedUri?: string;
+  stagedUpload?: { id: string; token: string; hash: string; size: number };
+
   /** Preview is archived with the clip; its key stays in the enclosing post. */
-  videoPoster?: { url: string; mime: string; size: number; contentHash: string; archiveBytes?: string; encryption?: { key: string; nonce: string } };
+  videoPoster?: { hostedUri?: string; stagedUpload?: MediaAttachment["stagedUpload"]; url: string; mime: string; size: number; contentHash: string; archiveBytes?: string; encryption?: { key: string; nonce: string } };
   /** Prepared ciphertext persisted only inside the encrypted publication draft. */
   archiveBytes?: string;
   durationMs?: number;
@@ -142,6 +159,7 @@ export interface PublishPlan {
   epochKey?: Uint8Array;
   /** Friends who receive a sealed copy of the epoch key in this transaction (self excluded). */
   recipients: string[];
+  children?: PublishPlan[];
   /** Friends without a registered encryption key (they cannot receive the key). */
   skipped: string[];
 }
@@ -261,7 +279,7 @@ export async function buildPublishPlan(input: PublishInput): Promise<PublishPlan
   }
   validatePostText(input.text);
   const content = buildContent(input, contentKey);
-  if (!content.text?.trim() && !input.media?.length && !input.quote) throw new PublishError("Write something or add a photo first.");
+  if (!content.text?.trim() && !input.media?.length && !input.quote && !input.mediaItems?.length) throw new PublishError("Write something or add a photo first.");
   if ((input.media?.length ?? 0) > LIMITS.maxMediaRefs) throw new PublishError(`At most ${LIMITS.maxMediaRefs} media attachments per post.`);
   const operations: OperationJson[] = [];
   const isEdit = input.edit !== undefined;
@@ -275,7 +293,8 @@ export async function buildPublishPlan(input: PublishInput): Promise<PublishPlan
   let newKey: Uint8Array | undefined;
   let recipients: string[] = [];
   let skipped: string[] = [];
-  if (input.audience === AUDIENCE.FRIENDS) {
+  if (input.audience === AUDIENCE.FRIENDS && input.friendsKey) { epoch = input.friendsKey.epoch; epochKey = input.friendsKey.key; }
+  if (input.audience === AUDIENCE.FRIENDS && !input.friendsKey) {
     epoch = await currentEpoch(input.chain, input.me.account);
     const ref = { author: input.me.account, audienceId: new Uint8Array(0), epoch };
     // The key this account already uses for the epoch: cached and trusted here, or recovered from
@@ -358,7 +377,7 @@ export async function buildPublishPlan(input: PublishInput): Promise<PublishPlan
     postId = editPostId;
   } else {
     const state = await input.chain.reads.publications.get_author_state({ author: input.me.account });
-    sequence = state?.value?.next_sequence ?? "1";
+    sequence = input.sequenceOverride ?? state?.value?.next_sequence ?? "1";
     if (sequence === "0") sequence = "1";
     postId = computePostId({ chainId: input.chain.chainId, author: input.me.account, sequence, contentHash: hash });
   }
@@ -366,6 +385,8 @@ export async function buildPublishPlan(input: PublishInput): Promise<PublishPlan
   operations.push(
     await input.chain.ops.publications.publish({
       author: input.me.account,
+      ...(input.mediaParent && { media_parent: input.mediaParent, media_follow_parent: input.mediaFollowParent !== false, media_kind: input.mediaKind }),
+      ...(input.mediaItems?.length && { media_items: input.mediaItems }),
       ...(input.forecastResolution && { forecast_resolution: input.forecastResolution }),
       ...(input.quote && { quote_post_id: bytesOf(input.quote.postId), quote_version: bytesOf(input.quote.version) }),
       ...(input.poll && { poll: input.poll }),
@@ -438,4 +459,69 @@ export async function attachMediaFromUrl(url: string, fetchFn: typeof fetch = fe
   const digest = sha256Envelope(buffer);
   const mime = (response.headers.get("content-type") ?? "application/octet-stream").split(";")[0]?.trim() || "application/octet-stream";
   return { url, mime, size: buffer.length, contentHash: digest };
+}
+
+/** Precompute child envelopes before the parent. Parent linkage lives in signed
+ * operation arguments, avoiding a circular hash. All records publish atomically. */
+export async function buildCollectionPlan(input: PublishInput): Promise<PublishPlan> {
+  const media = input.media ?? [];
+  if(input.edit && input.mediaItems?.length) return buildCollectionEditPlan(input);
+  if ((media.length < 2 && !media.some(item=>item.caption?.trim()) && !input.text.includes("[[osp-media:")) || input.replyTo || input.edit || input.galleryOnly) return buildPublishPlan(input);
+  if (media.length > LIMITS.maxCollectionItems) throw new PublishError("Choose at most 50 attachments.");
+  if (input.poll || input.quote) throw new PublishError("Publish this collection separately from a poll or shared post.");
+  const support = await (input.chain.reads.publications as PublishChain["reads"]["publications"] & { get_library_version?(): Promise<{ media_collection_version?: number }> }).get_library_version?.();
+  if (support?.media_collection_version !== 1) throw new PublishError("Collections are waiting for the Publications network upgrade. Your draft is saved.");
+  const state = await input.chain.reads.publications.get_author_state({ author: input.me.account });
+  const first = BigInt(state?.value?.next_sequence || "1");
+  const children: PublishPlan[] = [];
+  let friendsKey = input.friendsKey;
+  for (let index = 0; index < media.length; index++) {
+    const item = media[index]!, follow = item.followParent !== false;
+    const childAudience = follow ? input.audience : item.audience ?? input.audience;
+    if (input.collectionId && !follow) throw new PublishError("Space attachments keep the Space audience.");
+    if ((childAudience !== AUDIENCE.EVERYONE) !== !!item.encryption) throw new PublishError("The attachment audience changed. Remove and re-upload that attachment for its new audience.");
+    children.push(await buildPublishPlan({ ...input, friendsKey, text: item.caption ?? item.altText ?? "", media: [item],
+      externalRef: `osp-media:${item.id ?? index}`, linkPreview: null, audience: childAudience as PublishInput["audience"],
+      selectedAccounts: follow ? input.selectedAccounts : item.selectedAccounts,
+      attemptId: sha256Envelope(utf8(`${typeof input.attemptId === "string" ? input.attemptId : toBase64url(input.attemptId)}:media:${item.id ?? index}`)).slice(0, 16),
+      sequenceOverride: String(first + BigInt(index + 1)),
+    }));
+    const child = children[children.length - 1]!;
+    if (childAudience === AUDIENCE.FRIENDS && child.epochKey) friendsKey = { epoch:child.epoch,key:child.epochKey };
+  }
+  let text = input.text;
+  for (let index=0;index<media.length;index++) if (media[index]!.id) text=text.replaceAll(`[[osp-media:${media[index]!.id}]]`,`[[osp-media:${Array.from(children[index]!.postId,byte=>byte.toString(16).padStart(2,"0")).join("")}]]`);
+  const parent = await buildPublishPlan({ ...input, text, friendsKey, media: [], mediaItems: children.map(c => c.postId), sequenceOverride: String(first), linkPreview: null });
+  const operations = [...parent.operations];
+  for (let index = 0; index < children.length; index++) {
+    const child = children[index]!, publish = child.operations[child.operations.length - 1]!;
+    // Rebuild only the operation arguments, preserving its signed envelope and id.
+    const contracts = input.chain as PublishChain & { contracts: { decodeOperation(op: OperationJson): { args: Record<string, unknown> } } };
+    const args = contracts.contracts.decodeOperation(publish).args;
+    child.operations[child.operations.length - 1] = await input.chain.ops.publications.publish({ ...args, media_parent: parent.postId,
+      media_follow_parent: media[index]!.followParent !== false, media_kind: media[index]!.mime.startsWith("image/") ? 1 : media[index]!.mime.startsWith("video/") ? 2 : 3 } as unknown as PublishArgs);
+    operations.push(...child.operations);
+  }
+  return { ...parent, operations, children };
+}
+
+async function buildCollectionEditPlan(input:PublishInput):Promise<PublishPlan>{
+  const media=input.media ?? [];
+  if(!input.edit || media.length!==input.mediaItems!.length || media.some(item=>!item.child))throw new PublishError("Open all collection media before editing this post.");
+  const parent=await buildPublishPlan({...input,media:[],mediaItems:media.map(item=>bytesOf(item.child!.postId))});
+  const operations=[...parent.operations],children:PublishPlan[]=[];
+  let friendsKey=input.audience===AUDIENCE.FRIENDS&&parent.epochKey?{epoch:parent.epoch,key:parent.epochKey}:undefined;
+  for(const item of media){
+    const previous=item.child!,follow=item.followParent!==false,audience=(follow?input.audience:item.audience ?? previous.audience) as PublishInput["audience"];
+    const selected=follow?input.selectedAccounts ?? []:item.selectedAccounts ?? [];
+    const caption=item.caption ?? "";
+    if(caption===previous.caption && item.altText===previous.altText && audience===previous.audience && follow===previous.followParent && toBase64url(item.contentHash)===previous.mediaHash &&
+      (audience!==AUDIENCE.CUSTOM || JSON.stringify([...selected].sort())===JSON.stringify([...previous.selectedAccounts].sort())))continue;
+    const child=await buildPublishPlan({...input,text:caption,media:[item],mediaItems:undefined,mediaParent:parent.postId,mediaKind:previous.mediaKind,mediaFollowParent:follow,
+      externalRef:`osp-media:${item.id}`,linkPreview:null,audience,selectedAccounts:selected,friendsKey,
+      edit:{postId:previous.postId,previousVersion:previous.previousVersion,versionNumber:previous.versionNumber},
+      attemptId:sha256Envelope(utf8(`${typeof input.attemptId === "string"?input.attemptId:toBase64url(input.attemptId)}:edit:${previous.postId}`)).slice(0,16)});
+    children.push(child);operations.push(...child.operations);if(audience===AUDIENCE.FRIENDS&&child.epochKey)friendsKey={epoch:child.epoch,key:child.epochKey};
+  }
+  return {...parent,operations,children};
 }

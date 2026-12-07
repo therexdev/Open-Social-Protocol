@@ -68,6 +68,11 @@ message post_record {
   bool gallery_only = 11;
   bytes quote_post_id = 12;
   bytes quote_version = 13;
+  // Media grouping is independent of private-space collection_id.
+  bytes media_parent = 14;
+  repeated bytes media_items = 15;
+  bool media_follow_parent = 16;
+  uint32 media_kind = 17;
 }
 
 message author_state {
@@ -148,6 +153,10 @@ message publish_arguments {
   bytes quote_version = 20;
   // An owner-confirmed outcome publication. The configured claims ledger verifies authority and dates.
   forecast_result forecast_resolution = 21;
+  bytes media_parent = 22;
+  repeated bytes media_items = 23;
+  bool media_follow_parent = 24;
+  uint32 media_kind = 25;
 }
 message publish_result {}
 
@@ -287,6 +296,10 @@ message published_event {
   bool gallery_only = 17;
   bytes quote_post_id = 18;
   bytes quote_version = 19;
+  bytes media_parent = 20;
+  repeated bytes media_items = 21;
+  bool media_follow_parent = 22;
+  uint32 media_kind = 23;
 }
 
 message lifecycle_event {
@@ -435,7 +448,7 @@ message get_photo_result { photo_archive_record value = 1; }
 // @description Archive and collections capability version
 // @read-only true
 message get_library_version_arguments {}
-message get_library_version_result { uint32 version = 1; uint32 external_media_version = 2; uint32 content_reference_version = 3; uint32 hosted_manifest_version = 4; uint32 quote_reference_version = 5; uint32 post_visibility_version = 6; }
+message get_library_version_result { uint32 version = 1; uint32 external_media_version = 2; uint32 content_reference_version = 3; uint32 hosted_manifest_version = 4; uint32 quote_reference_version = 5; uint32 post_visibility_version = 6; uint32 media_collection_version = 7; uint32 max_collection_items = 8; }
 message photo_chunk_event { bytes id = 1; uint32 index = 2; bytes data = 3; }
 message photo_started_event { bytes id = 1; photo_archive_record value = 2; }
 

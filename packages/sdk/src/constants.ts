@@ -48,6 +48,7 @@ export const ALL_CAPABILITIES = 255;
 export const LIMITS = {
   maxEnvelopeBytes: 4096,
   maxMediaRefs: 8,
+  maxCollectionItems: 50,
   maxLocationsPerRef: 4,
   maxLocationChars: 256,
   maxIdempotencyKeyBytes: 32,

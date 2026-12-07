@@ -28,19 +28,20 @@ it('keeps existing color choices and cross-tab sync while applying Liquid Glass 
  }finally{stop();stopSync();}
 });
 
-it('restores all eleven color/material combinations before paint and persists their original IDs',()=>{
+it('restores all 22 color/material combinations before paint and persists their original IDs',()=>{
  const storage=memoryStringStorage(),store=createSettingsStore({storage}),stop=startAppearance(store);
  try{
-  expect(APPEARANCE_PALETTES.map(p=>p.id)).toEqual(['green','blue','indigo','purple','rose','coral','amber','olive','slate','white','black']);
+  const colors=['green','blue','indigo','purple','rose','coral','amber','olive','slate','white','black'];
+  expect(APPEARANCE_PALETTES.map(p=>p.id)).toEqual([...colors,...colors.map(id=>'classic-'+id)]);
   for(const p of APPEARANCE_PALETTES){
    store.getState().update({appearanceColor:p.id});
    expect(createSettingsStore({storage}).getState().appearanceColor).toBe(p.id);
    localStorage.setItem(SETTINGS_KEY,storage.getItem(SETTINGS_KEY)!);
    applyAppearance('green');new Function(appearanceBootstrap())();
    expect(document.documentElement.dataset.appearance).toBe(p.id);
-   expect(document.documentElement.dataset.glass).toBe('liquid');
-   expect(document.documentElement.style.colorScheme).toBe(p.id==='black'?'dark':'light');
-   expect(document.documentElement.style.getPropertyValue('--glass-far-end')).not.toBe('');
+   expect(document.documentElement.dataset.glass).toBe(p.glass);
+   expect(document.documentElement.style.colorScheme).toBe(p.mode);
+   if(p.glass)expect(document.documentElement.style.getPropertyValue('--glass-far-end')).not.toBe('');
   }
  }finally{stop();}
 });
@@ -68,7 +69,7 @@ const contrast=(a:string,b:string)=>{const x=luminance(a),y=luminance(b);return 
 const composite=(front:string,back:string,alpha=front.length===9?parseInt(front.slice(7,9),16)/255:1)=>'#'+[1,3,5].map(i=>Math.round(parseInt(front.slice(i,i+2),16)*alpha+parseInt(back.slice(i,i+2),16)*(1-alpha)).toString(16).padStart(2,'0')).join('');
 
 it('keeps text readable through tinted glass, including neutral White and smoked Black',()=>{
- for(const p of APPEARANCE_PALETTES){
+ for(const p of APPEARANCE_PALETTES.filter(p=>p.glass)){
   const v=p.variables,back=composite(v['--glass-wave-shade']!,v['--glass-far-end']!,.24);
   for(const surface of ['--surface','--surface-2','--accent-soft','--glass-panel-start','--glass-panel-mid','--glass-panel-end','--glass-control']){
    const fill=composite(v[surface]!,back);

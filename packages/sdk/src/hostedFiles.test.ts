@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import { contentHash } from "./ids.js";
 import { toBase64url } from "./encoding.js";
-import { hostedFileLocation, hostedFileUrl, HOSTED_FILE_MAX_BYTES, MEDIA_UPLOAD_PART_BYTES, openHostedBlob, prepareHostedBlob, validateHostedFile } from "./hostedFiles.js";
+import { hostedFileLocation, hostedFileUrl, HOSTED_FILE_MAX_BYTES, HOSTED_FILE_MAX_SOURCE_BYTES, VIDEO_MAX_DURATION_MS, MEDIA_UPLOAD_PART_BYTES, openHostedBlob, prepareHostedBlob, validateHostedFile } from "./hostedFiles.js";
 import { validPrivateVoiceNote } from "./crypto/privateMessaging.js";
 
 it("accepts hour-long podcasts and videos and uses only the original File slices", async () => {
   validateHostedFile("audio/mpeg", 500_000_000, 3_600_000);
-  validateHostedFile("video/mp4", HOSTED_FILE_MAX_BYTES, 7_200_000);
-  expect(() => validateHostedFile("video/mp4", HOSTED_FILE_MAX_BYTES + 1, 1)).toThrow("2 GiB");
+  validateHostedFile("video/mp4", HOSTED_FILE_MAX_SOURCE_BYTES, 7_200_000);
+  expect(() => validateHostedFile("video/mp4", HOSTED_FILE_MAX_BYTES + 1, 1)).toThrow("4 GB");
   const file = new Blob([new Uint8Array(MEDIA_UPLOAD_PART_BYTES + 9).fill(71)]);
   file.arrayBuffer = async () => { throw Error("Must not copy the complete file"); };
   const prepared = await prepareHostedBlob(file, false);
@@ -40,4 +40,11 @@ it("keeps recording references small, scoped to a safe URL and bound to the comm
   const note = { url: location, mime: "audio/mpeg", size: 500_000_000, durationMs: 3_600_000, digest: toBase64url(digest), key: toBase64url(new Uint8Array(32)), nonce: toBase64url(new Uint8Array(24)) };
   expect(validPrivateVoiceNote(note)).toBe(true);
   expect(validPrivateVoiceNote({ ...note, url: location.replace("https:", "http:") })).toBe(false);
+});
+
+it("enforces the exact 4 GB and four-hour source video boundaries without allocating a video",()=>{
+ validateHostedFile("video/mp4",4_000_000_000,VIDEO_MAX_DURATION_MS);
+ expect(()=>validateHostedFile("video/mp4",4_000_000_001,1)).toThrow("4 GB");
+ expect(()=>validateHostedFile("video/mp4",1,VIDEO_MAX_DURATION_MS+1)).toThrow("240 minutes");
+ expect(HOSTED_FILE_MAX_BYTES).toBeGreaterThan(HOSTED_FILE_MAX_SOURCE_BYTES);
 });

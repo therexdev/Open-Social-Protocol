@@ -1,0 +1,35 @@
+.composer-media-summary { margin-block: 12px; min-width: 0; }
+.composer-media-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.composer-media-heading > span { color: var(--muted); font-size: .88rem; }
+.composer-media-heading .composer-edit-media { flex: none; white-space: nowrap; }
+.composer-media-summary .composer-media-strip { display: flex; gap: 8px; }
+.composer-media-summary :is(.composer-media-thumb,.composer-media-more) { position: relative; display: grid; place-items: center; width: 62px; height: 56px; flex: 0 0 62px; overflow: hidden; border-radius: 10px; border: 1px solid var(--border); background: color-mix(in srgb,var(--surface) 75%,transparent); color: var(--text); }
+.composer-media-summary .composer-media-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.composer-media-summary .composer-media-more { font-size: 1.05rem; font-weight: 650; }
+
+/* This is a separate viewport above the post, never a list beneath its input. */
+.dialog.media-edit-dialog { position: fixed; inset: 0; width: min(820px,calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow: hidden; }
+.dialog.media-edit-dialog[open] { display: flex; flex-direction: column; }
+.dialog.media-edit-dialog::backdrop { background: #0009; backdrop-filter: blur(9px); }
+.media-edit-dialog .media-edit-header { position: relative; top: auto; display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--border); background: transparent; }
+.media-edit-header h2 { margin: 0 0 3px; font-size: 1.1rem; }
+.media-edit-header .muted { font-size: .84rem; }
+.media-edit-dialog .media-edit-feed { display: grid; gap: 24px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 20px; list-style: none; }
+.media-edit-dialog .media-edit-item { min-width: 0; padding: 0 0 24px; border-bottom: 1px solid var(--border); }
+.media-edit-dialog .media-edit-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.media-edit-item-heading,.media-edit-item-actions { display: flex; align-items: center; gap: 4px; }
+.media-edit-item-heading { justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.media-edit-item-actions .btn { min-width: 34px; min-height: 34px; padding: 6px 9px; }
+.media-edit-dialog .media-edit-visual { margin-bottom: 12px; overflow: hidden; border-radius: 12px; }
+.media-edit-dialog .media-edit-preview { display: block; width: 100%; max-height: 430px; height: auto; object-fit: contain; }
+.media-edit-dialog .media-edit-visual audio { display: block; width: 100%; }
+.media-edit-dialog .media-edit-item textarea { width: 100%; min-height: 70px; resize: vertical; }
+.media-edit-dialog .media-edit-options { margin-block: 10px 0; color: var(--muted); font-size: .86rem; }
+.media-edit-options summary { cursor: pointer; }
+.media-edit-options[open] > :not(summary) { margin-top: 10px; }
+@media(max-width:600px) {
+  .dialog.media-edit-dialog,:root[data-glass] .dialog.media-edit-dialog { inset: 0; width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .media-edit-dialog .media-edit-header { padding: max(12px,env(safe-area-inset-top)) 16px 12px; }
+  .media-edit-dialog .media-edit-feed { padding: 16px 16px max(16px,env(safe-area-inset-bottom)); }
+  .media-edit-dialog .media-edit-preview { max-height: 45dvh; }
+}

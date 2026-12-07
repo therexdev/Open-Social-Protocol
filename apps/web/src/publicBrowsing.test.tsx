@@ -56,6 +56,7 @@ it("lets a fresh visitor read R2 posts, public comments and media, open a post b
     [`/v1/posts/${encodeURIComponent(secret.postId)}/replies`]: { items: [], nextCursor: null },
   }, calls) });
   const services: AppProps["services"] = resolved => ({ resolved: { ...resolved, network: "mainnet", deployed: true, deployment, chainId: deployment.chainId, indexerUrl: "https://indexer.test", sponsorUrls: ["https://sponsor.test"] }, protocol, indexer });
+  vi.stubGlobal("Image",class { naturalWidth=640;naturalHeight=480;src="";decode(){return Promise.resolve();} });
   const vault = createVaultStore({ storage: memoryStorage(), passkey: unsupportedPasskey });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   await act(async () => root.render(<MemoryRouter><App vault={vault} services={services}/></MemoryRouter>));

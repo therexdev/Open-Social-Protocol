@@ -60,3 +60,10 @@ it.each(["video/mp4", "audio/ogg"])("copies %s originals into authenticated priv
     expect(privateCopy!.encryption).toBeDefined(); expect(attachment).not.toHaveProperty("encryption");
   } finally { fetched.mockRestore(); uploaded.mockRestore(); }
 });
+
+it("changes an uncommitted staged photo audience from the local original without waiting for R2 or an archive record",async()=>{
+ const ctx=context(),source=prepareArchivedPhoto(original,ctx.client,false),local=new Map([[source.url,new Blob([new Uint8Array(original)])]]);
+ const pending={...source,archiveBytes:undefined,hostedUri:"https://media.test/staging"};
+ const [privateCopy]=await mediaForVisibility([pending],true,ctx,{},"owner",()=>{},local);
+ expect(privateCopy!.encryption).toBeDefined();expect(privateCopy!.hostedUri).toBeUndefined();expect(privateCopy!.contentHash).not.toEqual(source.contentHash);
+});

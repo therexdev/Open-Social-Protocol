@@ -8,15 +8,15 @@ import {GlassBackdrop} from '../../theme/GlassBackdrop';
 
 afterEach(()=>{useSettings.setState(defaultSettings());applyAppearance('green');localStorage.clear();});
 
-it('offers the original eleven colors and keeps the glass background mounted through light/dark changes',async()=>{
+it('offers the original colors in both glass and classic materials and keeps the glass background mounted through light/dark changes',async()=>{
  useSettings.setState({...defaultSettings(),appearanceColor:'rose'});
  const host=document.createElement('div');document.body.append(host);
  const root=createRoot(host),stop=startAppearance(useSettings);
  try{
   await act(async()=>root.render(<><AppearanceSettings/><GlassBackdrop/></>));
   expect(host.querySelector('h2')?.textContent).toBe('Themes');
-  expect(host.querySelectorAll('input[type=radio]')).toHaveLength(11);
-  expect(host.querySelectorAll('.appearance-theme-preview')).toHaveLength(11);
+  expect(host.querySelectorAll('input[type=radio]')).toHaveLength(22);
+  expect(host.querySelectorAll('.appearance-theme-preview')).toHaveLength(22);
   expect(host.querySelector<HTMLInputElement>('input[value=rose]')?.checked).toBe(true);
   expect(host.textContent).not.toContain('Prism Glass');
   const backdrop=host.querySelector('.glass-backdrop');

@@ -48,6 +48,10 @@ export class Publications {
     // const quote_post_id = args.quote_post_id;
     // const quote_version = args.quote_version;
     // const forecast_resolution = args.forecast_resolution;
+    // const media_parent = args.media_parent;
+    // const media_items = args.media_items;
+    // const media_follow_parent = args.media_follow_parent;
+    // const media_kind = args.media_kind;
 
     // YOUR CODE HERE
 
@@ -340,6 +344,8 @@ export class Publications {
     // res.hosted_manifest_version = ;
     // res.quote_reference_version = ;
     // res.post_visibility_version = ;
+    // res.media_collection_version = ;
+    // res.max_collection_items = ;
 
     return res;
   }

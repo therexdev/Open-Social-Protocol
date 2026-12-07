@@ -2,7 +2,7 @@
  * Cloudflare proxies the sponsor. Temporary files keep VPS RAM bounded. */
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, open, rm, stat, truncate, writeFile } from "node:fs/promises";
+import { mkdir, open, rm, stat, statfs, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { DatabaseSync } from "node:sqlite";
@@ -20,6 +20,7 @@ export async function registerMediaUploads(app: FastifyInstance, db: DatabaseSyn
   putFile: (path: string, hash: string, size: number) => Promise<string>): Promise<() => Promise<void>> {
   const config = options.config!, now = options.now ?? Date.now;
   const maximum = config.maxUploadBytes ?? HOSTED_FILE_MAX_BYTES;
+  let stopped = false;
   const temporary = options.dbPath === ":memory:";
   const directory = temporary ? join(tmpdir(), `osp-uploads-${randomBytes(16).toString("hex")}`) : `${options.dbPath}.uploads`;
   await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -29,7 +30,7 @@ export async function registerMediaUploads(app: FastifyInstance, db: DatabaseSyn
   const file = (id: string) => join(directory, id);
   const clean = async () => {
     const expired = db.prepare("SELECT id FROM media_uploads WHERE expires < ?").all(now()) as Array<{ id: string }>;
-    for (const row of expired) if (!busy.has(row.id)) {
+    for (const row of expired) if (!busy.has(row.id) && !finishing.has(row.id)) {
       await rm(file(row.id), { force: true }); db.prepare("DELETE FROM media_uploads WHERE id=?").run(row.id);
     }
   };
@@ -66,7 +67,7 @@ export async function registerMediaUploads(app: FastifyInstance, db: DatabaseSyn
       const total = db.prepare("SELECT COALESCE(SUM(files),0) AS files, COALESCE(SUM(bytes),0) AS bytes FROM media_attempts").get() as { files: number; bytes: number };
       const daily = db.prepare("SELECT files FROM media_attempts WHERE account=? AND day=?").get(p.account, day) as { files: number } | undefined;
       const pending = db.prepare("SELECT COUNT(*) AS count FROM media_uploads WHERE completed=0").get() as { count: number };
-      if (pending.count >= 16) throw new SponsorRefusal("temporarily_unavailable", "Uploads are busy. Please try again shortly.");
+      if (pending.count >= 200) throw new SponsorRefusal("temporarily_unavailable", "Uploads are busy. Please try again shortly.");
       if ((daily?.files ?? 0) >= config.dailyFiles || total.files >= config.maxFiles || total.bytes + p.size > config.maxBytes)
         throw new SponsorRefusal("quota_exceeded", "This hosting service's upload allowance is full. Try later or choose another hosting service.");
       db.prepare("INSERT INTO media_attempts VALUES (?,?,1,?) ON CONFLICT(account,day) DO UPDATE SET files=files+1,bytes=bytes+excluded.bytes").run(p.account, day, p.size);
@@ -80,7 +81,12 @@ export async function registerMediaUploads(app: FastifyInstance, db: DatabaseSyn
     const previous = db.prepare("SELECT cid,size FROM media_files WHERE hash=?").get(p.hash) as { cid: string; size: number } | undefined;
     if (previous && previous.size === p.size && previous.cid.startsWith(`${config.r2!.publicUrl}/osp/`)) return { receipt: { url: previous.cid, hash: p.hash, size: previous.size } };
     let upload = db.prepare("SELECT * FROM media_uploads WHERE account=? AND hash=?").get(p.account, p.hash) as Upload | undefined;
-    if (!upload) upload = reserve(p);
+    if (!upload) {
+      const disk=options.availableDiskBytes?await options.availableDiskBytes():await statfs(directory).then(value=>Number(value.bavail)*Number(value.bsize));
+      const outstanding=db.prepare("SELECT COALESCE(SUM(size-received),0) AS bytes FROM media_uploads WHERE completed<>1").get() as {bytes:number};
+      if(disk-outstanding.bytes-p.size<512*1024*1024)throw new SponsorRefusal("temporarily_unavailable","Storage is finishing other files. Waiting for staging space; retry shortly.");
+      upload = reserve(p);
+    }
     if (upload.size !== p.size) throw refusal("The file does not match the upload session.");
     if (busy.has(upload.id)) throw new SponsorRefusal("temporarily_unavailable", "This upload is busy. Retry shortly.");
     busy.add(upload.id);
@@ -133,23 +139,17 @@ export async function registerMediaUploads(app: FastifyInstance, db: DatabaseSyn
   };
   app.get("/v1/media/uploads/:id", async request => {
     const upload = get(request);
-    return { received: upload.received, receipt: receipt(upload), processing: finishing.has(upload.id), error: errors.get(upload.id) };
+    return { received: upload.received, receipt: receipt(upload), processing: finishing.has(upload.id) || upload.completed === 2, error: errors.get(upload.id) };
   });
-  app.post("/v1/media/uploads/:id/complete", { bodyLimit: 1024 }, async request => {
-    const upload = get(request), p = proof(request);
-    if (p.account !== upload.account || p.hash !== upload.hash || p.size !== upload.size) throw refusal("The upload proof does not match this file.");
-    await authorize(p);
-    const previous = receipt(upload); if (previous) return { receipt: previous };
-    if (finishing.has(upload.id)) return { processing: true };
-    if (busy.has(upload.id) || completing >= 2) throw new SponsorRefusal("temporarily_unavailable", "Storage is finishing another upload. Retry shortly.");
-    if (upload.received !== upload.size) throw refusal("Finish sending this file before publishing it.");
+  const finish = (upload: Upload) => {
+    if (stopped || finishing.has(upload.id) || busy.has(upload.id) || completing >= 2) return;
     busy.add(upload.id); completing++; errors.delete(upload.id);
     const task = (async () => {
       await truncate(file(upload.id), upload.size);
       const hash = createHash("sha256"); let size = 0;
       for await (const chunk of createReadStream(file(upload.id))) { hash.update(chunk); size += chunk.length; }
       if (size !== upload.size || hash.digest("base64url") + "=" !== upload.hash) {
-        db.prepare("UPDATE media_uploads SET received=0 WHERE id=?").run(upload.id); await truncate(file(upload.id), 0);
+        db.prepare("UPDATE media_uploads SET received=0,completed=0 WHERE id=?").run(upload.id); await truncate(file(upload.id), 0);
         throw refusal("The uploaded file does not match its signed fingerprint. Select the original file again.");
       }
       let url: string;
@@ -161,7 +161,23 @@ export async function registerMediaUploads(app: FastifyInstance, db: DatabaseSyn
     })().catch(error => { errors.set(upload.id, error instanceof SponsorRefusal ? error.message : "Storage could not finish this upload. Select the same file to resume."); })
       .finally(() => { busy.delete(upload.id); completing--; finishing.delete(upload.id); });
     finishing.set(upload.id, task);
-    return { processing: true };
+  };
+  const pump = () => {
+    if (stopped) return;
+    const queued = db.prepare("SELECT * FROM media_uploads WHERE completed=2 AND received=size AND expires>=? LIMIT 200").all(now()) as Upload[];
+    for (const upload of queued) finish(upload);
+  };
+  app.post("/v1/media/uploads/:id/complete", { bodyLimit: 1024 }, async request => {
+    const upload = get(request), p = proof(request);
+    if (p.account !== upload.account || p.hash !== upload.hash || p.size !== upload.size) throw refusal("The upload proof does not match this file.");
+    await authorize(p);
+    const previous = receipt(upload); if (previous) return { receipt: previous };
+    if (upload.received !== upload.size) throw refusal("Finish sending this file before publishing it.");
+    db.prepare("UPDATE media_uploads SET completed=2 WHERE id=? AND completed<>1").run(upload.id);
+    finish(upload);
+    const namespace = Buffer.from(options.chainId, "utf8").toString("base64url");
+    return { processing: true, staged: true, url: `${config.r2!.publicUrl}/osp/${namespace}/${options.contract}/${upload.hash}` };
   });
-  return async () => { await Promise.allSettled(finishing.values()); if (temporary) await rm(directory, { recursive: true, force: true }); };
+  const timer = setInterval(pump, 10_000); timer.unref(); pump();
+  return async () => { stopped = true; clearInterval(timer); await Promise.allSettled(finishing.values()); if (temporary) await rm(directory, { recursive: true, force: true }); };
 }

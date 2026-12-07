@@ -1,5 +1,7 @@
 import { archiveClip } from "../media/clipArchive";
-import { archivePhoto } from "./archivePhoto";
+import { acceptPublication, readPublicationJob, handoffPublication } from "../../api/publicationJobs";
+import { mediaStorageEndpoint } from "../../api/mediaStorage";
+import { stagePhoto, stagedPhotoOperation, archivePhoto } from "./archivePhoto";
 import { usesExternalMedia } from "../../api/mediaStorage";
 import { uploadPostText } from "../../api/postText";
 /** Publication transport; UI may wait for it or run it in the background. */
@@ -10,7 +12,7 @@ import { ActionError, submitAction, type SubmitContext, type SubmitOptions } fro
 import { bytesOf, toBase64url } from "../../util/bytes";
 import type { DraftRecord, Session } from "../../vault/store";
 import { removeDraft, saveDraft } from "./drafts";
-import { PublishError, buildPublishPlan, currentEpoch, findExistingPost, type MediaAttachment, type PublishIndexer, type PublishPlan } from "./publish";
+import { PublishError, buildCollectionPlan, currentEpoch, findExistingPost, type MediaAttachment, type PublishIndexer, type PublishPlan } from "./publish";
 import type { IndexerClient } from "../../api/indexer";
 import { mediaForVisibility } from "./mediaVisibility";
 export interface PublishOutcome {
@@ -39,7 +41,7 @@ export interface PublishDeps {
   onProgress?: (draftId: string, progress: PublishProgress | undefined) => void;
 }
 export interface PublishProgress {
-  stage: "preparing" | "uploading" | "publishing";
+  stage: "preparing" | "uploading" | "publishing" | "server";
   uploadedBytes: number;
   totalBytes: number;
 }
@@ -57,7 +59,7 @@ export async function planDraft(deps: PublishDeps, request: PublishRequest): Pro
     if (toBase64url(source.latest_version) !== request.draft.quote.version) throw new PublishError("The shared post changed. Open it again to review its latest version before sharing.");
   }
   const audience = request.draft.audience === AUDIENCE.CUSTOM ? AUDIENCE.CUSTOM : request.draft.audience === AUDIENCE.FRIENDS ? AUDIENCE.FRIENDS : AUDIENCE.EVERYONE;
-  return buildPublishPlan({
+  const plan = await buildCollectionPlan({
     ...(usesExternalMedia(deps.protocol) && { hostText: (text: string, encrypted: boolean) => uploadPostText(
       { client: deps.protocol, signer: deps.session.identity.signer, payment: deps.payment }, deps.session.identity.account, text, encrypted, deps.assertActive) }),
     chain: deps.protocol,
@@ -73,6 +75,8 @@ export async function planDraft(deps: PublishDeps, request: PublishRequest): Pro
     replyGuard: request.draft.replyGuard,
     collectionId: request.draft.collectionId,
     galleryOnly: request.draft.galleryOnly,
+    ...(request.draft.edit?.mediaParent && {mediaParent:bytesOf(request.draft.edit.mediaParent),mediaKind:request.draft.edit.mediaKind,mediaFollowParent:request.draft.edit.mediaFollowParent}),
+    ...(request.draft.edit?.mediaItems?.length && {mediaItems:request.draft.edit.mediaItems.map(bytesOf)}),
     ...((request.media ?? request.draft.media) && { media: request.media ?? request.draft.media!.map(m => ({ ...m, contentHash: bytesOf(m.contentHash) })) }),
     ...(request.draft.replyTo && { replyTo: request.draft.replyTo }),
     ...(request.draft.edit && { edit: request.draft.edit }),
@@ -80,10 +84,20 @@ export async function planDraft(deps: PublishDeps, request: PublishRequest): Pro
     createdAt: request.draft.createdAt,
     ...(deps.verify && { verify: deps.verify }),
   });
+  const attachments = request.media ?? request.draft.media?.map(m => ({ ...m, contentHash:bytesOf(m.contentHash) })) ?? [];
+  const archiveOps = [];
+  for (const item of attachments) {
+    for (const media of [ ...(item.videoPoster ? [{...item.videoPoster,contentHash:bytesOf(item.videoPoster.contentHash)}] : []), item ]) {
+      const operation = await stagedPhotoOperation(media,deps.protocol,deps.session.identity.account);
+      if (operation) archiveOps.push(operation);
+    }
+  }
+  return { ...plan,operations:[...archiveOps,...plan.operations] };
 }
 
 async function completeDraft(deps: PublishDeps, draft: DraftRecord, outcome: PublishOutcome): Promise<PublishOutcome> {
   const p = draft.publication;
+  for (const child of p?.childKeys ?? []) await deps.session.keys.put({author:draft.account,audienceId:child.audienceId ? bytesOf(child.audienceId) : new Uint8Array(0),epoch:child.epoch},bytesOf(child.key),{recipients:child.recipients});
   if (draft.audience !== AUDIENCE.EVERYONE && p) {
     const ref = { author: draft.account, audienceId: p.audienceId ? bytesOf(p.audienceId) : new Uint8Array(0), epoch: p.epoch };
     if (p.epochKey) await deps.session.keys.put(ref, bytesOf(p.epochKey), { recipients: [draft.account, ...p.recipients] });
@@ -95,10 +109,26 @@ async function completeDraft(deps: PublishDeps, draft: DraftRecord, outcome: Pub
   return outcome;
 }
 
-/** Read-only recovery, including edits: an uncertain outcome never resends itself. */
+/** Reconcile ledger outcomes and exact signed handoffs without rebuilding content. */
 export async function reconcileDraft(deps: PublishDeps, draft: DraftRecord): Promise<PublishOutcome | undefined> {
   const existing = await findExistingPost(deps.protocol, draft.account, draft.attemptId);
   if (existing) return completeDraft(deps, draft, { postId: toBase64url(existing), reconciled: true });
+  if (!draft.serverJob && draft.publication?.signedTransaction && draft.media?.some(item => item.stagedUpload || item.videoPoster?.stagedUpload)) {
+    const endpoint=mediaStorageEndpoint(deps.protocol)?.replace(/\/v1\/media\/?$/, "") + "/v1/publication-jobs";
+    if (endpoint.startsWith("https://")) {
+      const uploads=draft.media.flatMap(item=>[item.stagedUpload,item.videoPoster?.stagedUpload]).filter(Boolean);
+      const serverJob=await acceptPublication(endpoint,draft.publication.signedTransaction,uploads);
+      draft={...draft,serverJob};await saveDraft(deps.session,draft);
+    }
+  }
+  if (draft.serverJob) {
+    const state = await readPublicationJob(draft.serverJob);
+    if (state.state === "review") {
+      await saveDraft(deps.session,{...draft,state:"failed",serverJob:undefined,publication:{...draft.publication!,operations:undefined,signedTransaction:undefined,txId:undefined},lastError:state.error});
+      throw new PublicationRejectedError(state.error ?? "Review this saved publication before retrying.");
+    }
+    if (state.state !== "published") return undefined;
+  }
   const txId = draft.publication?.txId;
   if (txId && (draft.state === "unknown" || draft.state === "submitting")) {
     const provider = deps.protocol.provider;
@@ -162,8 +192,13 @@ export async function publishDraft(deps: PublishDeps, request: PublishRequest, p
   await checkThread();
   if (audienceChanged && !draft.publication?.operations) {
     const media = request.media ?? draft.media?.map(m => ({ ...m, contentHash: bytesOf(m.contentHash) })) ?? [];
-    const converted = await mediaForVisibility(media, draft.audience !== AUDIENCE.EVERYONE,
-      { client: protocol, signer: me.signer, payment: deps.payment }, deps.indexer, draft.account, deps.assertActive);
+    const context={client:protocol,signer:me.signer,payment:deps.payment};
+    const converted:MediaAttachment[]=[];
+    for(const item of media){
+      let next=draft.edit?.mediaItems?.length&&item.followParent===false?item:(await mediaForVisibility([item],draft.audience!==AUDIENCE.EVERYONE,context,deps.indexer,draft.account,deps.assertActive))[0]!;
+      if(next.archiveBytes&&next.url.startsWith("osp-photo://")&&usesExternalMedia(protocol))next=await stagePhoto(next,context,draft.account,deps.assertActive ?? (()=>{}));
+      converted.push(next);
+    }
     draft = { ...draft, media: converted.map(m => ({ ...m, contentHash: toBase64url(m.contentHash) })), updatedAt: Date.now() };
     await saveDraft(session, draft);
     request = { ...request, draft, media: converted };
@@ -177,6 +212,8 @@ export async function publishDraft(deps: PublishDeps, request: PublishRequest, p
   const label = request.draft.edit ? "Saving your edit" : request.draft.replyTo ? "Posting your reply" : "Publishing your post";
   const submit = deps.submit ?? submitAction;
   draft = { ...draft, state: "submitting", updatedAt: Date.now(), publication: {
+    ...(saved?.childKeys && {childKeys:saved.childKeys}),
+    ...("children" in built && built.children && { childKeys: built.children.filter(child => child.epochKey).map(child => ({audienceId:child.audienceId ? toBase64url(child.audienceId) : undefined,epoch:child.epoch,key:toBase64url(child.epochKey!),recipients:[draft.account,...child.recipients]})) }),
     ...(built.audienceId && { audienceId: toBase64url(built.audienceId) }),
     postId: toBase64url(built.postId), contentHash: toBase64url(built.contentHash), epoch: built.epoch,
     ...(built.epochKey && { epochKey: toBase64url(built.epochKey) }), recipients: built.recipients, operations: built.operations,
@@ -198,13 +235,22 @@ export async function publishDraft(deps: PublishDeps, request: PublishRequest, p
     deps.onProgress?.(draft.id, { stage: "publishing", uploadedBytes: totalBytes, totalBytes });
     const result = await submit({ client: protocol, signer: me.signer, payment: deps.payment }, built.operations, {
       label,
+      ...(mediaStorageEndpoint(protocol) && (request.media ?? draft.media)?.some(item => item.stagedUpload || item.videoPoster?.stagedUpload) && { signedTransport: async (transaction, sponsorEndpoint) => {
+        const endpoint = mediaStorageEndpoint(protocol)!.replace(/\/v1\/media\/?$/, "") + "/v1/publication-jobs";
+        if (sponsorEndpoint && new URL(sponsorEndpoint).origin !== new URL(endpoint).origin) throw new PublishError("Select this hosting service's sponsor to finish the publication in the background.");
+        const uploads = (request.media ?? draft.media ?? []).flatMap(item => [item.stagedUpload,item.videoPoster?.stagedUpload]).filter(Boolean);
+        return handoffPublication(endpoint,transaction,uploads,async job => {
+          draft = {...draft,serverJob:job,lastError:undefined}; await saveDraft(session,draft);
+          deps.onProgress?.(draft.id,{stage:"server",uploadedBytes:totalBytes,totalBytes});
+        });
+      } }),
       success: request.draft.edit ? "Edit saved" : request.draft.replyTo ? "Reply posted" : "Post published",
       quietProgress: deps.background,
       deferUnsentRetry: deps.background,
       beforeBroadcast: async transaction => {
         deps.assertActive?.();
         if (!transaction.id) throw new PublishError("Could not save this post's transaction ID.");
-        draft = { ...draft, publication: { ...draft.publication!, txId: transaction.id } };
+        draft = { ...draft, publication: { ...draft.publication!, txId: transaction.id, signedTransaction: transaction } };
         await saveDraft(session, draft);
       },
       beforeSubmit: async () => {
@@ -228,8 +274,8 @@ export async function publishDraft(deps: PublishDeps, request: PublishRequest, p
     await saveDraft(session, {
       ...draft,
       updatedAt: Date.now(),
-      state: unknown ? "unknown" : "failed",
-      ...(!unknown && { publication: { ...draft.publication!, operations: undefined } }),
+      state: unknown || draft.serverJob ? "unknown" : "failed",
+      ...(!unknown && !draft.serverJob && { publication: { ...draft.publication!, operations: undefined } }),
       lastError: error instanceof Error ? error.message : String(error),
     });
     throw error;

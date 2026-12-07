@@ -34,7 +34,7 @@ import { chainKeyVerifier } from "../../api/keyProvenance";
 import { IndexerClient, type SealedKeyView } from "../../api/indexer";
 import { decodeCallArgs, fakeBlockReceipt, fakeIndexerFetch, fakeProvider, fixtureDeployment, readResult, type FakeProviderOptions } from "../../testing/fixtures";
 import { bytesOf } from "../../util/bytes";
-import { buildPublishPlan, findExistingPost } from "./publish";
+import { buildCollectionPlan, buildPublishPlan, findExistingPost } from "./publish";
 import { openPost } from "../../api/decrypt";
 import { prepareClip } from "../media/clipArchive";
 import type { PostView } from "../../api/indexer";
@@ -79,6 +79,7 @@ function setup(options: SetupOptions = {}) {
         if (!friends.includes(peer)) return undefined;
         return readResult("relationships.get_relationship_result", { value: { a, b, status: RELATIONSHIP_STATUS.ACTIVE, requester: peer, nonce: "2", updated_at: "1" } });
       }
+      if (op.entry_point === entry("publications", "get_library_version")) return readResult("publications.get_library_version_result", {media_collection_version:1,max_collection_items:50});
       if (op.entry_point === entry("publications", "get_author_state")) return readResult("publications.get_author_state_result", { value: { next_sequence: options.nextSequence ?? "1", post_count: "0" } });
       if (op.entry_point === entry("publications", "get_post_by_idempotency_key")) {
         return options.existingPost ? readResult("publications.get_post_by_idempotency_key_result", { value: { post_id: options.existingPost } }) : undefined;
@@ -535,4 +536,56 @@ it("builds a quote-only top-level publication with no copied source content or m
   expect((args.reply_to as Uint8Array)?.length??0).toBe(0);
   expect(decryptContent({envelope:args.envelope as Uint8Array}).text).toBe('');
   expect(args.media).toEqual([]);
+});
+
+describe("media collections", () => {
+  const attachment = (index: number, encrypted = false) => {
+    const bytes = utf8(`image ${index}`), protectedMedia = encrypted ? encryptMedia(bytes) : undefined;
+    return {id:index.toString(16).padStart(32,"0"),caption:`Caption ${index}`,mime:"image/jpeg",size:protectedMedia?.ciphertext.length ?? bytes.length,
+      url:`osp-photo://${deployment.contracts.publications.address}/${toBase64url(new Uint8Array(32).fill(index))}`,contentHash:hashStoredText(protectedMedia?.ciphertext ?? bytes),
+      ...(protectedMedia && {encryption:{key:toBase64url(protectedMedia.key),nonce:toBase64url(protectedMedia.nonce)}})};
+  };
+  it("atomically groups 50 independent media records under a parent with no media upload", async () => {
+    const {chain,indexer}=setup({nextSequence:"17"});
+    const media=Array.from({length:50},(_,index)=>attachment(index+1));
+    const plan=await buildCollectionPlan({chain,indexer,me,keys:new KeyStore(),text:`An exhibition\n\n[[osp-media:${media[2]!.id}]]`,audience:0,attemptId:new Uint8Array(16).fill(9),media});
+    const ops=plan.operations.map(op=>chain.contracts.decodeOperation(op)).filter(op=>op?.method==="publish");
+    expect(ops).toHaveLength(51);const parent=ops[0]!.args;
+    expect(parent.media).toEqual([]);expect(parent.media_items).toHaveLength(50);expect(parent.sequence).toBe("17");
+    const ids=parent.media_items as Uint8Array[];
+    for(let i=0;i<50;i++){
+      expect(ops[i+1]!.args.post_id).toEqual(ids[i]);expect(ops[i+1]!.args.media_parent).toEqual(plan.postId);
+      expect(ops[i+1]!.args.sequence).toBe(String(i+18));
+      expect(ops[i+1]!.args.media_follow_parent).toBe(true);
+      expect(decryptContent({envelope:decodeEnvelope(ops[i+1]!.args.envelope as Uint8Array),aad:{chainId:chain.chainId,author:me.account,audience:0,epoch:0,versionNumber:1}}).text).toBe(`Caption ${i+1}`);
+    }
+    const root=decryptContent({envelope:decodeEnvelope(parent.envelope as Uint8Array),aad:{chainId:chain.chainId,author:me.account,audience:0,epoch:0,versionNumber:1}});
+    expect(root.text).toContain(toHex(ids[2]!));expect(root.text).not.toContain(media[2]!.id);
+  });
+  it("uses one friends epoch key for every following item, rather than overwriting earlier reading keys", async () => {
+    const {chain,indexer}=setup();
+    const plan=await buildCollectionPlan({chain,indexer,me,keys:new KeyStore(),text:"Private exhibition",audience:1,attemptId:new Uint8Array(16).fill(8),media:[attachment(1,true),attachment(2,true)]});
+    const keys=plan.operations.map(op=>chain.contracts.decodeOperation(op)).filter(op=>op?.method==="distribute_keys");
+    expect(keys).toHaveLength(1);expect(plan.children?.filter(child=>child.epochKey)).toHaveLength(1);
+    const key=plan.children![0]!.epochKey!;
+    for(const publication of plan.operations.map(op=>chain.contracts.decodeOperation(op)).filter(op=>op?.method==="publish")){
+      const args=publication!.args;
+      const opened=decryptContent({envelope:decodeEnvelope(args.envelope as Uint8Array),epochKey:key,aad:{chainId:chain.chainId,author:me.account,audience:1,epoch:0,versionNumber:1}});
+      expect(opened.text).toBeTruthy();expect(args.media).toEqual([]);
+    }
+  });
+  it("rejects item 51 before producing operations",async()=>{
+    const {chain,indexer}=setup();
+    await expect(buildCollectionPlan({chain,indexer,me,keys:new KeyStore(),text:"Too many",audience:0,attemptId:new Uint8Array(16),media:Array.from({length:51},(_,i)=>attachment(i+1))})).rejects.toThrow("50");
+  });
+});
+
+it("edits only changed collection captions and retains the original media ids and engagement targets",async()=>{
+ const {chain,indexer}=setup();const media=Array.from({length:2},(_,index)=>({id:(index+1).toString(16).padStart(32,"0"),url:`https://media.test/${index}.jpg`,mime:"image/jpeg",size:100,contentHash:new Uint8Array(32).fill(index+7),caption:`Caption ${index}`}));
+ const original=await buildCollectionPlan({chain,indexer,me,keys:new KeyStore(),text:"Collection",audience:0,attemptId:new Uint8Array(16).fill(5),media});
+ const edited=media.map((item,index)=>({...item,child:{postId:toBase64url(original.children![index]!.postId),previousVersion:toBase64url(original.children![index]!.contentHash),versionNumber:2,audience:0,caption:item.caption,selectedAccounts:[],followParent:true,mediaKind:1,mediaHash:toBase64url(item.contentHash)}}));
+ edited[1]!.caption="Updated caption";
+ const plan=await buildCollectionPlan({chain,indexer,me,keys:new KeyStore(),text:"Updated collection",audience:0,attemptId:new Uint8Array(16).fill(6),media:edited,mediaItems:original.children!.map(child=>child.postId),edit:{postId:toBase64url(original.postId),previousVersion:toBase64url(original.contentHash),versionNumber:2}});
+ const ops=plan.operations.map(op=>chain.contracts.decodeOperation(op)).filter(op=>op?.method==="publish");
+ expect(ops).toHaveLength(2);expect(ops[0]!.args.post_id).toEqual(original.postId);expect(ops[1]!.args.post_id).toEqual(original.children![1]!.postId);expect(ops[1]!.args.media_parent).toEqual(original.postId);
 });
