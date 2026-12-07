@@ -49,7 +49,15 @@ export function registerDiscovery(app:FastifyInstance,ctx:{base:string;store:Cha
     access(g,s.account,value);return {group:preview(g,s.account)};
   });
   app.get(`${base}/groups/:id/invite`,async req=>{
-    available();const {g}=owner(req);if(!g.discovery?.links)return {token:null};return {token:store.get("SELECT token FROM group_invites WHERE grp=?",g.id)?.token??null};
+    available();const s=auth(req),g=store.group((req.params as any).id);
+    if(!g||g.kind!=="group"||g.closed)fail(404,"not_found","This group is unavailable.");
+    const group=g!;
+    if(group.owner!==s.account&&(!visible(group,s.account)||!group.discovery?.listed||!group.discovery.links
+      ||!group.members.some(member=>member.account===s.account)
+      ||store.get("SELECT 1 FROM left_groups WHERE grp=? AND account=?",group.id,s.account)))fail(404,"not_found","This group is unavailable.");
+    // Members may share an existing public invitation. Link administration stays owner-only.
+    if(!group.discovery?.links||store.pending(group.id))return {token:null};
+    return {token:store.get("SELECT token FROM group_invites WHERE grp=?",group.id)?.token??null};
   });
   app.post(`${base}/groups/:id/invite`,async req=>{
     available();const {s,g}=owner(req);limit(`invite:${s.account}`,30);

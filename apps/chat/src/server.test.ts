@@ -160,6 +160,27 @@ test("discoverable automatic joins require both signatures, preserve live chat a
   assert.equal((await b.api(`/groups/${g.id}/channels/${privateRoom.id}/events`)).statusCode,403);assert.equal((await b.api(`/groups/${g.id}/channels/${g.channels[0]!.id}/events`)).json().events.length,0);
  }finally{release();await new Promise(r=>setImmediate(r));await f.close();}
 });
+test("members can read an existing public join link while private links and invitation controls stay owner-only",async()=>{
+ const f=await fixture();try{
+  const a=f.alice,b=f.bob,outsider=await f.login(signers[2]!);
+  const g=newChatGroup(a.signer.getAddress(),"Public builders",[b.signer.getAddress()]);g.discovery={listed:true,links:true,approval:"manual"};seed(f,g);
+  const path=`/groups/${g.id}/invite`;
+  assert.equal((await b.api(path)).json().token,null,"reading never creates a join link");
+  const original=(await a.api(path,{})).json().token;
+  assert.equal((await b.api(path)).json().token,original);
+  assert.equal((await outsider.api(path)).statusCode,404);
+  assert.equal((await b.api(path,{})).statusCode,404,"only the owner rotates links");
+  assert.equal((await b.api(path,undefined,"DELETE")).statusCode,404,"only the owner revokes links");
+  assert.equal((await a.api(path)).json().token,original);
+  g.discovery.listed=false;seed(f,g);
+  assert.equal((await b.api(path)).statusCode,404);assert.equal((await a.api(path)).json().token,original);
+  g.discovery.listed=true;g.discovery.links=false;seed(f,g);
+  assert.equal((await b.api(path)).statusCode,404);assert.equal((await a.api(path)).json().token,null);
+  g.discovery.links=true;g.members=g.members.filter(member=>member.account!==b.signer.getAddress());seed(f,g);
+  assert.equal((await b.api(path)).statusCode,404,"removed members cannot read invitations");
+  g.closed=true;seed(f,g);assert.equal((await a.api(path)).statusCode,404);
+ }finally{await f.close();}
+});
 test("hidden invite links are revocable; manual requests are owner-controlled, blocked accounts are excluded",async()=>{
  const f=await fixture();try{
   const a=f.alice,b=f.bob,g=newChatGroup(a.signer.getAddress(),"Hidden",[]);g.discovery={listed:false,links:true,approval:"manual"};seed(f,g);

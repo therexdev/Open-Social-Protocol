@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AUDIENCE } from "@osp/sdk";
 import { Button, Card, Empty, Notice } from "../../components/ui";
@@ -14,6 +14,7 @@ import { RichText } from "../../components/RichText";
 import { clearStagedUploads, getStagedUploads } from "./uploadSelection";
 import { usePublishing } from "./PublishingProvider";
 import { PendingPosts } from "./PendingPosts";
+import {clearStagedChatPost,getStagedChatPost} from "../chat/shareMessage";
 
 export function ComposerPage() {
   const session = useSession();
@@ -21,6 +22,8 @@ export function ComposerPage() {
   const { start } = usePublish();
   const { posts } = usePublishing();
   const [params, setParams] = useSearchParams();
+  const shareId = params.get("chatShare");
+  const sharedPost = useMemo(() => getStagedChatPost(shareId, session?.identity.account), [shareId, session?.identity.account]);
   const [initialFiles] = useState(() => getStagedUploads(params.get("upload")));
   useEffect(() => { clearStagedUploads(params.get("upload")); }, [params]);
   const [drafts, setDrafts] = useState<DraftRecord[]>([]);
@@ -59,15 +62,18 @@ export function ComposerPage() {
   return (
     <div className="page composer-page">
       <Card className="composer-card">
+        {shareId && !sharedPost && !resume && <Notice>This shared message is no longer available. Open the chat and choose “Post to Open Social” again.</Notice>}
         <ComposerForm
-          key={resume?.id ?? `${params.get("quote") ?? "new"}:${params.get("version") ?? ""}`}
+          key={resume?.id ?? `${params.get("quote") ?? "new"}:${params.get("version") ?? ""}:${shareId ?? ""}:${session?.identity.account ?? ""}`}
           quote={params.get("quote") && params.get("version") ? { postId: params.get("quote")!, version: params.get("version")! } : undefined}
-          onClose={() => navigate("/")}
+          onClose={() => { clearStagedChatPost(shareId); navigate("/"); }}
           initialMode={params.get("mode") === "video" ? "video" : params.get("mode") === "voice" ? "voice" : "post"}
           draft={resume}
-          initialFiles={resume ? undefined : initialFiles}
+          initialFiles={resume ? undefined : sharedPost?.files ?? initialFiles}
+          initialText={resume ? undefined : sharedPost?.text}
           defaultAudience={params.get("audience") === "friends" ? AUDIENCE.FRIENDS : AUDIENCE.EVERYONE}
           onSubmitted={(draft) => {
+            clearStagedChatPost(shareId);
             void reload();
             navigate(draft.audience === AUDIENCE.FRIENDS ? "/?feed=friends" : "/");
           }}

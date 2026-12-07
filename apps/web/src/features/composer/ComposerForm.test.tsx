@@ -84,6 +84,19 @@ async function click(label: string) {
 }
 
 describe("ComposerForm direct publishing", () => {
+  it("opens a shared chat message as editable text and publishes only after Post is selected", async () => {
+    transport.hosted = true;
+    container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
+    const text = "A chat message\n\nPosted in Builders Chat.";
+    transport.start.mockImplementation(async (request: PublishRequest) => request.draft);
+    await act(async () => root.render(<ComposerForm initialText={text}/>));
+    expect(richInput().textContent).toContain("A chat message");
+    expect(richInput().textContent).toContain("Posted in Builders Chat.");
+    expect(transport.start).not.toHaveBeenCalled();
+    await act(async () => setPostText(richInput(), `My comment\n\n${text}`));
+    await click("Post");
+    expect(transport.start.mock.calls[0]![0].draft.text).toBe(`My comment\n\n${text}`);
+  });
   it("accepts a full short story in a hosted post and keeps all its text through direct publishing", async () => {
     transport.hosted = true;
     container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);

@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "classic-palettes-0.16.3",
+  "release": "chat-message-sharing-0.16.4",
   "claimsFeedLoading": 3,
   "reactionManaPreference": 1,
   "claimsShareMenu": 1,
@@ -246,5 +246,9 @@
   "individualMediaCaptions": 1,
   "chatsBackgroundEdge": 1,
   "classicColorPalettes": 1,
-  "classicPaletteCount": 11
+  "classicPaletteCount": 11,
+  "chatMessageSharingVersion": 1,
+  "chatMessageMediaSharing": 1,
+  "publicChatJoinAttribution": 1,
+  "chatShareChannelTargets": 1
 }

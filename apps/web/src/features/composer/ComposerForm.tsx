@@ -47,6 +47,7 @@ export interface ComposerFormProps {
   edit?: DraftRecord["edit"] & { text: string; audience: number; media?: MediaAttachment[]; linkPreview?: DraftRecord["linkPreview"] };
   initialMode?: "post" | ClipKind;
   initialFiles?: File[];
+  initialText?: string;
   defaultAudience?: number;
   selectedAccounts?: string[];
   collectionId?: string;
@@ -57,7 +58,7 @@ export interface ComposerFormProps {
   onCancel?: () => void;
 }
 
-export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, replyGuard, edit, initialMode = "post", initialFiles, defaultAudience = AUDIENCE.EVERYONE, selectedAccounts = [], collectionId: fixedCollectionId, galleryOnly = false, audienceLocked = false, compact = false, onSubmitted, onCancel }: ComposerFormProps) {
+export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, replyGuard, edit, initialMode = "post", initialFiles, initialText = "", defaultAudience = AUDIENCE.EVERYONE, selectedAccounts = [], collectionId: fixedCollectionId, galleryOnly = false, audienceLocked = false, compact = false, onSubmitted, onCancel }: ComposerFormProps) {
   const account = useVault((s) => s.account) ?? "";
   const session = useVault(s => s.session), vault = useVaultStore();
   const { resolved, protocol, indexer } = useServices();
@@ -77,7 +78,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
   const [pollEnabled, setPollEnabled] = useState(!!draft?.poll);
   const [pollOptions, setPollOptions] = useState(draft?.poll?.options ?? ["", ""]);
   const [pollHours, setPollHours] = useState(24);
-  const [text, setText] = useState(draft?.text ?? edit?.text ?? "");
+  const [text, setText] = useState(draft?.text ?? edit?.text ?? initialText);
   const [audience, setAudience] = useState<number>(draft?.audience ?? edit?.audience ?? defaultAudience);
   const [groupAudience, setGroupAudience] = useState(false);
   const [chosenGroup, setChosenGroup] = useState("");

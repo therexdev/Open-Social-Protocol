@@ -6,7 +6,7 @@ import { placePostActionArc, postActionArc } from "./postActionArc";
 import { hapticFeedback } from "../../util/haptics";
 import { AppreciationHeart } from "./AppreciationBurst";
 
-export interface PostAction { id: string; label: string; icon?: IconName; content?: ReactNode; group?: "reaction"; run: () => void; disabled?: boolean }
+export interface PostAction { id: string; label: string; shortLabel?: string; icon?: IconName; content?: ReactNode; group?: "reaction"; run: () => void; disabled?: boolean }
 export interface ActionMenuControl { open: (anchor?: HTMLElement) => void }
 export const POST_CONTROL = "a,button,input,textarea,select,video,audio,[contenteditable],[role=button],[data-post-control]";
 type Gesture = { source: "pointer" | "touch"; id: number; x: number; y: number; held: boolean };
@@ -211,12 +211,12 @@ export function PostActionMenu({ actions, host, disabled = false, variant = "pos
   return position && createPortal(<div ref={menu} id={id} role="menu" aria-label={label} className={`post-action-orbit${variant==="message"?" chat-action-orbit":""}`} style={position} data-hand={hand} data-no-swipe>
     {actions.map((action, index) => {
       const offset = arc[index]!;
-      return <button key={action.id} role="menuitem" type="button" aria-label={action.label} data-post-action={action.id} data-action-group={action.group} disabled={action.disabled}
+      return <button key={action.id} role="menuitem" type="button" aria-label={action.label} title={action.shortLabel ? action.label : undefined} data-post-action={action.id} data-action-group={action.group} disabled={action.disabled}
         className={`post-action-bubble${hovered === action.id ? " is-target" : ""}`} style={{ "--bubble-x": `${offset.x}px`, "--bubble-y": `${offset.y}px`, "--bubble-index": index } as CSSProperties}
         onPointerEnter={event => { if (event.pointerType !== "mouse") target(action.id); }}
         onPointerLeave={() => target(undefined)}
         onClick={event => { event.stopPropagation(); close(true); action.run(); }}>
-        <span className="post-action-disc">{action.content??(action.icon === "heart" ? <AppreciationHeart/> : action.icon&&<Icon name={action.icon} size={25}/>)}</span><span className="post-action-label">{action.label}</span>
+        <span className="post-action-disc">{action.content??(action.icon === "heart" ? <AppreciationHeart/> : action.icon&&<Icon name={action.icon} size={25}/>)}</span><span className="post-action-label">{action.shortLabel ?? action.label}</span>
       </button>;
     })}
   </div>, host.current?.closest("dialog[open]") ?? document.body);

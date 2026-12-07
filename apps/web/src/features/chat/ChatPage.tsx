@@ -1,6 +1,6 @@
 import {useLinkPreview,LinkPreview,StoredLinkPreview} from "../links/LinkPreview";
 import {useEffect,useRef,useState} from "react";
-import {Link,useSearchParams} from "react-router-dom";
+import {Link,useNavigate,useSearchParams} from "react-router-dom";
 import {channelCan,chatCan,type ChatAttachment,type ChatChannel,type ChatGroup,type ChatMessage} from "@osp/sdk";
 import {Avatar,Icon,type IconName} from "../../components/Icon";
 import {useMe} from "../session";
@@ -17,6 +17,7 @@ import {PostActionMenu,type ActionMenuControl,type PostAction} from "../feed/Pos
 import "./chat.css";
 import {useConversationViewport,keepComposerFocus} from "../conversation/viewport";
 import {captureSendOrigin,revealSentMessage,type SendOrigin} from "../conversation/sendMotion";
+import {canShareChatMessage,prepareChatPost,stageChatPost} from "./shareMessage";
 
 const time=(ms:number)=>new Date(ms).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
 const date=(ms:number)=>new Date(ms).toLocaleDateString([],{month:"short",day:"numeric"});
@@ -61,11 +62,19 @@ function MessageText({text}:{text:string}){
 export function MessageBubble({message:m,group,channel,people,service,onReply,onEdit,pinned,joinedBefore=false,joinedAfter=false}:{message:ChatMessage;group:ChatGroup;channel:ChatChannel;people:People;service:ChatService;onReply:(m:ChatMessage)=>void;onEdit:(m:ChatMessage)=>void;pinned:boolean;joinedBefore?:boolean;joinedAfter?:boolean}){
   const me=service.me.account,mine=m.sender===me,[menuOpen,setMenuOpen]=useState(false),[error,setError]=useState(""),[confirmDelete,setConfirmDelete]=useState(false),start=useRef<{x:number;y:number}|undefined>(undefined);
   const article=useRef<HTMLElement>(null),menu=useRef<ActionMenuControl>(null);
+  const navigate=useNavigate(),[sharing,setSharing]=useState(false),shareBusy=useRef(false),active=useRef(true);
+  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+  const share=async()=>{
+    if(shareBusy.current)return;shareBusy.current=true;setSharing(true);setError("");
+    try{const post=await prepareChatPost(service,group,channel,m,people.name);if(active.current)navigate(`/compose?chatShare=${encodeURIComponent(stageChatPost(me,post))}`);}
+    catch(e){if(active.current)setError((e as Error).message);}finally{shareBusy.current=false;if(active.current)setSharing(false);}
+  };
   const action=async(kind:"reaction"|"delete"|"pin",body:any)=>{try{await service.send(group.id,channel.id,body,kind,m.id);setConfirmDelete(false);}catch(e){setError((e as Error).message);}};
   const canSend=channelCan(group,channel,me,"send"),canReact=channelCan(group,channel,me,"react"),canModerate=channelCan(group,channel,me,"moderate");
   const actions:PostAction[]=[
     ...(canReact?["❤️","👍","😂","🔥","🎉","👀"].map(emoji=>({id:`reaction-${emoji}`,label:`React ${emoji}`,group:"reaction" as const,content:<span aria-hidden="true">{emoji}</span>,run:()=>void action("reaction",{reaction:emoji,active:!m.reactions[emoji]?.includes(me)})})):[]),
     ...(canSend?[{id:"reply",label:"Reply",icon:"back" as const,run:()=>onReply(m)}]:[]),
+    ...(canShareChatMessage(group,channel,m,me)?[{id:"post-open-social",label:"Post to Open Social",shortLabel:"Post",icon:"share" as const,disabled:sharing,run:()=>void share()}]:[]),
     ...(mine&&canSend?[{id:"edit",label:"Edit",icon:"edit" as const,run:()=>onEdit(m)}]:[]),
     ...(canModerate?[{id:"pin",label:pinned?"Unpin":"Pin",icon:"layers" as const,run:()=>void action("pin",{active:!pinned})}]:[]),
     ...(mine||canModerate?[{id:"remove",label:"Remove",icon:"close" as const,run:()=>setConfirmDelete(true)}]:[]),
@@ -79,7 +88,7 @@ export function MessageBubble({message:m,group,channel,people,service,onReply,on
     {!m.deleted&&<StoredLinkPreview raw={m.linkPreview} text={m.text} hasMedia={!!m.attachments?.length}/>}
     {!m.deleted&&Object.keys(m.reactions).length>0&&<div className="chat-reactions">{Object.entries(m.reactions).map(([emoji,accounts])=><button key={emoji} className={accounts.includes(me)?"selected":""} disabled={!canReact} title={accounts.map(people.name).join(", ")} onClick={()=>void action("reaction",{reaction:emoji,active:!accounts.includes(me)})}>{emoji}<span>{accounts.length}</span></button>)}</div>}
     </div>{!m.deleted&&actions.length>0&&<button className="chat-bubble-menu" aria-label={`Actions for message from ${people.name(m.sender)}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={e=>menu.current?.open(e.currentTarget)}><Icon name="more" size={18}/></button>}
-    {m.state==="failed"&&<button className="chat-send-status" onClick={()=>void service.retry(m.id)}>Not sent · retry</button>}{error&&<p role="alert" className="chat-error">{error}</p>}</div>
+    {m.state==="failed"&&<button className="chat-send-status" onClick={()=>void service.retry(m.id)}>Not sent · retry</button>}{sharing&&<p role="status" className="chat-muted">Preparing post…</p>}{error&&<p role="alert" className="chat-error">{error}</p>}</div>
     <PostActionMenu host={article} control={menu} actions={actions} disabled={m.deleted||!actions.length} variant="message" label="Message actions" onOpenChange={setMenuOpen}/>
     {confirmDelete&&<ChatModal title="Remove this message?" onClose={()=>setConfirmDelete(false)}><div className="chat-form"><p>The message will disappear from this conversation. Recipients may already have saved it.</p><footer><button className="btn btn-ghost" onClick={()=>setConfirmDelete(false)}>Cancel</button><button className="btn btn-danger" onClick={()=>void action("delete",{})}>Remove message</button></footer></div></ChatModal>}
   </article>;
@@ -172,7 +181,7 @@ export function ChatPage(){
     {modal==="new"&&service&&<ChatModal title="Start a conversation" onClose={()=>setModal(undefined)}><div className="chat-form"><button className="chat-new-group" onClick={()=>setModal("group")}><span><Icon name="people"/></span><div><strong>New group chat</strong><small>Bring your people together</small></div><Icon name="arrow"/></button><PickPerson people={people} me={me.account} blocked={[...snapshot.blocked,...people.blocked]} onPick={peer=>void run(async()=>{const g=await service.direct(peer);setModal(undefined);open(g);})}/>{error&&<p className="chat-error" role="alert">{error}</p>}</div></ChatModal>}
     {(modal==="group"||modal==="settings"&&group)&&service&&<GroupEditor group={modal==="settings"?group:undefined} service={service} people={people} blocked={[...snapshot.blocked,...people.blocked]} onClose={()=>setModal(undefined)} onSaved={g=>open(g,g.id===group?.id?g.channels.find(c=>c.id===channel?.id):undefined)}/>}
     {modal==="channel"&&group&&service&&<ChannelEditor group={group} channel={channelEdit} service={service} people={people} onClose={()=>setModal(undefined)}/>}
-    {(modal==="discover"||params.has("join"))&&service&&snapshot.ready&&<DiscoverGroups service={service} invite={params.get("join")??undefined} onClose={()=>{setModal(undefined);if(params.has("join"))setParams({});}} onOpen={g=>{setModal(undefined);open(g);}}/>}
+    {(modal==="discover"||params.has("join"))&&service&&snapshot.ready&&<DiscoverGroups service={service} invite={params.get("join")??undefined} onClose={()=>{setModal(undefined);if(params.has("join"))setParams({});}} onOpen={g=>{setModal(undefined);open(g,g.channels.find(c=>c.id===params.get("channel")));}}/>}
     {modal==="admissions"&&group&&service&&<GroupAdmissions group={group} service={service} people={people} onClose={()=>setModal(undefined)}/>}
     {modal==="devices"&&service&&<DeviceSettings service={service} blocked={snapshot.blocked} people={people} onClose={()=>setModal(undefined)}/>}
     {(modal==="block"||modal==="leave")&&group&&service&&<ChatModal title={modal==="block"?"Block this person?":"Leave this group?"} onClose={()=>setModal(undefined)}><div className="chat-form"><p>{modal==="block"?"They will not be able to send you direct messages or add you to groups. Shared groups remain visible.":"You will stop receiving messages here and cannot be added back automatically."}</p><footer><button className="btn btn-ghost" onClick={()=>setModal(undefined)}>Cancel</button><button className="btn btn-danger" onClick={()=>void run(async()=>{if(modal==="block")await service.block(group.members.find(m=>m.account!==me.account)!.account);else await service.leave(group);setModal(undefined);setParams({});})}>{modal==="block"?"Block":"Leave group"}</button></footer>{error&&<p role="alert" className="chat-error">{error}</p>}</div></ChatModal>}
