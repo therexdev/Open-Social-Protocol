@@ -1,0 +1,603 @@
+From 1b0dd041ac3df6723aa0fe94e07724827e0e2ba7 Mon Sep 17 00:00:00 2001
+From: Open Social Release <release@opensocial.online>
+Date: Sun, 6 Dec 2026 23:40:35 -0600
+Subject: [PATCH] Keep post uploads compact and move per-media fields into Edit
+ Media
+
+---
+ apps/web/public/release.json                  |  10 +-
+ .../src/features/composer/ComposerForm.tsx    |  15 +-
+ .../web/src/features/composer/MediaEditor.tsx |  35 +++--
+ .../src/features/composer/MediaSummary.tsx    |  30 ++++
+ .../features/composer/UnifiedUploads.test.tsx |  93 +++++++++++-
+ .../src/features/composer/media-editor.css    |  35 +++++
+ apps/web/validation/composer.html             |   1 +
+ apps/web/validation/composer.tsx              |  20 +++
+ apps/web/validation/run-composer-browser.mjs  | 140 ++++++++++++++++++
+ docs/media-composer-0.16.1.md                 |  32 ++++
+ 10 files changed, 381 insertions(+), 30 deletions(-)
+ create mode 100644 apps/web/src/features/composer/MediaSummary.tsx
+ create mode 100644 apps/web/src/features/composer/media-editor.css
+ create mode 100644 apps/web/validation/composer.html
+ create mode 100644 apps/web/validation/composer.tsx
+ create mode 100644 apps/web/validation/run-composer-browser.mjs
+ create mode 100644 docs/media-composer-0.16.1.md
+
+diff --git a/apps/web/public/release.json b/apps/web/public/release.json
+index f3ef590..c758d28 100644
+--- a/apps/web/public/release.json
++++ b/apps/web/public/release.json
+@@ -5,7 +5,7 @@
+   "backgroundPublishing": 2,
+   "privateMessaging": 2,
+   "messagingContacts": 1,
+-  "release": "mobile-notification-details-0.15.17",
++  "release": "media-composer-edit-media-0.16.1",
+   "claimsFeedLoading": 3,
+   "reactionManaPreference": 1,
+   "claimsShareMenu": 1,
+@@ -237,5 +237,11 @@
+   "spacesNavigation": 1,
+   "legacyGroupsRedirect": 301,
+   "notificationDetailsVersion": 1,
+-  "phonePushEventQueue": 1
++  "phonePushEventQueue": 1,
++  "mediaCollectionVersion": 1,
++  "maxMediaAttachments": 50,
++  "separateMediaEditor": 1,
++  "compactMediaComposer": 2,
++  "inlineMediaPlacement": 1,
++  "individualMediaCaptions": 1
+ }
+diff --git a/apps/web/src/features/composer/ComposerForm.tsx b/apps/web/src/features/composer/ComposerForm.tsx
+index adc6611..a0ba036 100644
+--- a/apps/web/src/features/composer/ComposerForm.tsx
++++ b/apps/web/src/features/composer/ComposerForm.tsx
+@@ -1,4 +1,5 @@
+ import { MediaEditor } from "./MediaEditor";
++import { MediaSummary } from "./MediaSummary";
+ import { mediaForVisibility } from "./mediaVisibility";
+ import {useLinkPreview,LinkPreview} from "../links/LinkPreview";
+ import { QuotePreview } from "../feed/QuotePreview";
+@@ -97,10 +98,11 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
+   const [busy, setBusy] = useState(false);
+ 
+   useEffect(() => () => { uploadController.current?.abort(); for (const url of previews.current.values()) URL.revokeObjectURL(url); previews.current.clear(); localSources.current.clear(); },[session]);
+-  useEffect(() => { setAttaching(false); setUploadStatus(""); if (!session) { setMedia([]); setRecordingKind(undefined); } },[session]);
++  useEffect(() => { setAttaching(false); setUploadStatus(""); setEditingMedia(false); if (!session) { setMedia([]); setRecordingKind(undefined); } },[session]);
+ 
+   useEffect(() => {
+     if (draft) {
++      setEditingMedia(false);
+       setText(draft.text);
+       setPollEnabled(!!draft.poll);
+       setPollOptions(draft.poll?.options ?? ["", ""]);
+@@ -212,6 +214,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
+     if (preview) { URL.revokeObjectURL(preview); previews.current.delete(item!.url); }
+     if(item){localSources.current.delete(item.url);if(item.videoPoster)localSources.current.delete(item.videoPoster.url);}
+     setMedia(list => list.filter((_,i) => i !== index));
++    if (media.length === 1) setEditingMedia(false);
+   };
+ 
+   const prepare = async () => {
+@@ -323,6 +326,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
+       </Field>
+       </div>
+       <details className="composer-privacy"><summary><Icon name={encrypted ? "lock" : "globe"} size={16}/>{encrypted ? collectionId || groupAudience ? "Only space members can read this post." : audience === AUDIENCE.CUSTOM ? "Only selected people can read this post." : "Only your friends can read this post." : "Anyone can read this post."}</summary><p>{audience === AUDIENCE.CUSTOM ? "Encrypted for selected accounts. Removing access creates a new version; earlier copies and keys cannot be taken back." : encrypted ? friendsExplanation : everyoneExplanation}</p></details>
++      <MediaSummary media={media} previews={previews.current} disabled={busy} onEdit={() => setEditingMedia(true)}/>
+       <div className="composer-tools">
+         <Button disabled={attaching || capturing || busy || needsGroup || !can.ok || media.length >= maxAttachments || !!edit?.mediaItems?.length || !!draft?.edit?.mediaItems?.length} onClick={() => fileInput.current?.click()}><Icon name="upload" size={18}/>Upload</Button>
+         {!galleryOnly && !collectionId && !edit && !draft?.edit && !replyTo && <Button variant={pollEnabled ? "primary" : "default"} disabled={encrypted || busy || attaching || capturing || !!draft?.publication} aria-pressed={pollEnabled} onClick={() => setPollEnabled(v => !v)}><Icon name="poll" size={18}/>Poll</Button>}
+@@ -347,14 +351,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
+         {attaching && uploadStatus && <Button variant="ghost" onClick={() => { uploadController.current?.abort(); uploadController.current = undefined; setAttaching(false); setUploadStatus(""); }}>Cancel upload</Button>}
+ 
+       </div>
+-      {media.length > 0 && <div className="composer-media-summary">
+-        <div className="row row-between"><span>{media.length} / {maxAttachments} attachments</span><Button variant="ghost" onClick={() => setEditingMedia(true)}>Edit Media</Button></div>
+-        <div className="composer-media-strip">{media.slice(0, 4).map((m,i) => <button type="button" key={m.id ?? m.url} onClick={() => setEditingMedia(true)} aria-label={`Edit media ${i + 1}`}>
+-          {m.mime.startsWith("image/") && previews.current.get(m.url) ? <img src={previews.current.get(m.url)} alt=""/> : <Icon name={m.mime.startsWith("video/") ? "camera" : "photo"}/>}
+-          {i === 3 && media.length > 4 && <span>+{media.length - 3}</span>}
+-        </button>)}</div>
+-      </div>}
+-      {editingMedia && <MediaEditor media={media} previews={previews.current} disabled={busy || attaching} parentAudience={audience} parentSelected={selected} space={!!collectionId}
++      {editingMedia && media.length > 0 && <MediaEditor media={media} previews={previews.current} disabled={busy || attaching} parentAudience={audience} parentSelected={selected} space={!!collectionId}
+         onChange={setMedia} onRemove={removeMedia} onClose={() => setEditingMedia(false)} onVisibility={async (index, next) => {
+           if (!protocol || !session) return;
+           const original = media[index]!;
+diff --git a/apps/web/src/features/composer/MediaEditor.tsx b/apps/web/src/features/composer/MediaEditor.tsx
+index 6485e9b..066578d 100644
+--- a/apps/web/src/features/composer/MediaEditor.tsx
++++ b/apps/web/src/features/composer/MediaEditor.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useRef } from "react";
++import { useEffect, useId, useRef } from "react";
+ import { createPortal } from "react-dom";
+ import { AUDIENCE } from "@osp/sdk";
+ import { Button, Field } from "../../components/ui";
+@@ -7,27 +7,40 @@ import { ClipPlayer } from "../media/ClipPlayer";
+ import { AccountPicker } from "../library/AccountPicker";
+ import { toBase64url } from "../../util/bytes";
+ import type { MediaAttachment } from "./publish";
++import "./media-editor.css";
+ export function MediaEditor({ media, previews, disabled, parentAudience, parentSelected, space, onChange, onRemove, onClose, onVisibility }: {
+   media: MediaAttachment[]; previews: Map<string,string>; disabled: boolean; parentAudience: number; parentSelected: string[]; space: boolean;
+   onChange: (media: MediaAttachment[]) => void; onRemove: (index: number) => void; onClose: () => void;
+   onVisibility: (index: number, change: Partial<MediaAttachment>) => Promise<void>;
+ }) {
+   const dialog = useRef<HTMLDialogElement>(null);
+-  useEffect(() => { const el = dialog.current, previous = document.activeElement as HTMLElement | null; el?.showModal?.(); return () => { el?.close?.(); previous?.focus?.(); }; }, []);
++  const heading = useId();
++  useEffect(() => {
++    const el = dialog.current!, previous = document.activeElement as HTMLElement | null;
++    const overflow = document.body.style.overflow;
++    document.body.style.overflow = "hidden";
++    if (typeof el.showModal === "function") el.showModal();
++    else { el.setAttribute("open", ""); el.querySelector<HTMLButtonElement>("button")?.focus(); }
++    return () => {
++      if (el.open && typeof el.close === "function") el.close();
++      document.body.style.overflow = overflow;
++      previous?.focus?.({ preventScroll: true });
++    };
++  }, []);
+   const patch = (index: number, value: Partial<MediaAttachment>) => onChange(media.map((item,i) => i === index ? { ...item,...value } : item));
+   const move = (index: number, delta: number) => { const next = [...media]; [next[index],next[index + delta]] = [next[index + delta]!,next[index]!]; onChange(next); };
+-  return createPortal(<dialog ref={dialog} className="dialog media-edit-dialog" aria-label="Edit Media" onCancel={event => { event.preventDefault(); if (!disabled) onClose(); }}>
+-    <header className="row row-between"><strong>Edit Media · {media.length}</strong><Button disabled={disabled} onClick={onClose}>Done</Button></header>
+-    <p className="hint">Descriptions are optional. Use Insert media in your post to place an attachment between paragraphs.</p>
+-    <div className="media-edit-feed">{media.map((item,index) => <section className="media-edit-item" key={item.id ?? item.url}>
+-      <div className="row row-between"><strong>Media {index + 1}</strong><div className="row"><Button variant="ghost" disabled={disabled || !index} aria-label={`Move media ${index + 1} earlier`} onClick={() => move(index,-1)}>↑</Button><Button variant="ghost" disabled={disabled || index === media.length - 1} aria-label={`Move media ${index + 1} later`} onClick={() => move(index,1)}>↓</Button><Button variant="ghost" disabled={disabled || !!item.child} onClick={() => onRemove(index)}>Remove</Button></div></div>
+-      {previews.has(item.url) ? item.mime.startsWith("image/") ? <img className="media-edit-preview" src={previews.get(item.url)} alt={item.altText ?? ""}/> : item.mime.startsWith("video/") ? <video className="media-edit-preview" controls playsInline preload="metadata" src={previews.get(item.url)}/> : <audio controls src={previews.get(item.url)}/> : item.mime.startsWith("image/") ? <MediaPhoto location={item.url} hash={toBase64url(item.contentHash)} mime={item.mime} alt={item.altText} encryption={item.encryption}/> : <ClipPlayer media={item}/>}
+-      <details open={!!item.caption || undefined}><summary>{item.caption ? "Description" : "Add description"}</summary><Field label={`Description for media ${index + 1}`}>{id => <textarea id={id} value={item.caption ?? ""} maxLength={10_000} rows={3} disabled={disabled} onChange={event => patch(index,{caption:event.target.value})}/>}</Field>
++  return createPortal(<dialog ref={dialog} className="dialog media-edit-dialog" aria-labelledby={heading} aria-modal="true" onCancel={event => { event.preventDefault(); onClose(); }}>
++    <header className="media-edit-header"><div><h2 id={heading}>Edit Media</h2><span className="muted">{media.length} {media.length === 1 ? "attachment" : "attachments"}</span></div><Button variant="primary" onClick={onClose}>Done</Button></header>
++    <ol className="media-edit-feed" aria-label="Selected media">{media.map((item,index) => <li className="media-edit-item" key={item.id ?? item.url}>
++      <div className="media-edit-item-heading"><strong>Media {index + 1}</strong><div className="media-edit-item-actions"><Button variant="ghost" disabled={disabled || !index} aria-label={`Move media ${index + 1} earlier`} onClick={() => move(index,-1)}>↑</Button><Button variant="ghost" disabled={disabled || index === media.length - 1} aria-label={`Move media ${index + 1} later`} onClick={() => move(index,1)}>↓</Button><Button variant="ghost" disabled={disabled || !!item.child} aria-label={`Remove media ${index + 1}`} onClick={() => onRemove(index)}>Remove</Button></div></div>
++      <div className="media-edit-visual">{previews.has(item.url) ? item.mime.startsWith("image/") ? <img className="media-edit-preview" src={previews.get(item.url)} alt={item.altText ?? ""} loading="lazy" decoding="async"/> : item.mime.startsWith("video/") ? <video className="media-edit-preview" controls playsInline preload="none" src={previews.get(item.url)}/> : <audio controls preload="none" src={previews.get(item.url)}/> : item.mime.startsWith("image/") ? <MediaPhoto location={item.url} hash={toBase64url(item.contentHash)} mime={item.mime} alt={item.altText} encryption={item.encryption} preview={false}/> : <ClipPlayer media={item}/>}</div>
++      <Field label={<span>Caption<span className="visually-hidden"> for media {index + 1}</span></span>}>{id => <textarea id={id} aria-label={`Caption for media ${index + 1}`} placeholder="Add a caption…" value={item.caption ?? ""} maxLength={10_000} rows={2} disabled={disabled} onChange={event => patch(index,{caption:event.target.value})}/>}</Field>
++      <details className="media-edit-options"><summary>Accessibility text</summary>
+         <Field label="Accessibility text (optional)">{id => <input id={id} maxLength={160} value={item.altText ?? ""} disabled={disabled} onChange={event => patch(index,{altText:event.target.value})}/>}</Field>
+       </details>
+-      {!space && media.length > 1 && <details><summary>Who can see this media</summary><select aria-label={`Audience for media ${index + 1}`} disabled={disabled} value={item.followParent === false ? item.audience ?? parentAudience : "follow"} onChange={event => void onVisibility(index,event.target.value === "follow" ? {followParent:true,audience:undefined,selectedAccounts:parentSelected} : {followParent:false,audience:Number(event.target.value),selectedAccounts:item.selectedAccounts ?? parentSelected})}>
++      {!space && media.length > 1 && <details className="media-edit-options"><summary>Who can see this media</summary><select aria-label={`Audience for media ${index + 1}`} disabled={disabled} value={item.followParent === false ? item.audience ?? parentAudience : "follow"} onChange={event => void onVisibility(index,event.target.value === "follow" ? {followParent:true,audience:undefined,selectedAccounts:parentSelected} : {followParent:false,audience:Number(event.target.value),selectedAccounts:item.selectedAccounts ?? parentSelected})}>
+         <option value="follow">Same as post</option><option value={AUDIENCE.EVERYONE}>Public</option><option value={AUDIENCE.FRIENDS}>Private · friends</option><option value={AUDIENCE.CUSTOM}>Private · selected people</option>
+       </select>{item.followParent === false && item.audience === AUDIENCE.CUSTOM && <AccountPicker value={item.selectedAccounts ?? []} disabled={disabled} onChange={accounts => patch(index,{selectedAccounts:accounts})}/>}</details>}
+-    </section>)}</div>
++    </li>)}</ol>
+   </dialog>,document.body);
+ }
+diff --git a/apps/web/src/features/composer/MediaSummary.tsx b/apps/web/src/features/composer/MediaSummary.tsx
+new file mode 100644
+index 0000000..eccebad
+--- /dev/null
++++ b/apps/web/src/features/composer/MediaSummary.tsx
+@@ -0,0 +1,30 @@
++import { Icon } from "../../components/Icon";
++import { Button } from "../../components/ui";
++import type { MediaAttachment } from "./publish";
++import "./media-editor.css";
++
++/** Uploading stays part of the normal post. Per-item fields live in Edit Media. */
++export function MediaSummary({ media, previews, onEdit, disabled }: {
++  media: MediaAttachment[];
++  previews: Map<string, string>;
++  onEdit: () => void;
++  disabled?: boolean;
++}) {
++  if (!media.length) return null;
++  return <section className="composer-media-summary" aria-label="Post attachments">
++    <div className="composer-media-heading">
++      <span>{media.length} {media.length === 1 ? "attachment" : "attachments"}</span>
++      <Button className="composer-edit-media" disabled={disabled} aria-haspopup="dialog" onClick={onEdit}>
++        <Icon name="edit" size={17}/>Edit Media
++      </Button>
++    </div>
++    <div className="composer-media-strip" aria-hidden="true">
++      {media.slice(0, 3).map(item => <span className="composer-media-thumb" key={item.id ?? item.url}>
++        {item.mime.startsWith("image/") && previews.get(item.url)
++          ? <img src={previews.get(item.url)} alt="" decoding="async"/>
++          : <Icon name={item.mime.startsWith("video/") ? "camera" : item.mime.startsWith("audio/") ? "mic" : "photo"} size={24}/>}
++      </span>)}
++      {media.length > 3 && <span className="composer-media-more">+{media.length - 3}</span>}
++    </div>
++  </section>;
++}
+diff --git a/apps/web/src/features/composer/UnifiedUploads.test.tsx b/apps/web/src/features/composer/UnifiedUploads.test.tsx
+index f15bfe5..e61d13e 100644
+--- a/apps/web/src/features/composer/UnifiedUploads.test.tsx
++++ b/apps/web/src/features/composer/UnifiedUploads.test.tsx
+@@ -38,7 +38,7 @@ const file = (name: string, type: string) => new File(["bytes"], name, { type })
+ it("adds images, audio and video together, retaining caption and friends encryption", async () => {
+   await act(async () => root.render(<ComposerForm defaultAudience={AUDIENCE.FRIENDS}/>));
+   await choose([file("photo.jpg", "image/jpeg"), file("song.mp3", "audio/mpeg"), file("movie.mp4", "video/mp4")]);
+-  expect(box.querySelectorAll(".composer-media-strip button")).toHaveLength(3);
++  expect(box.querySelectorAll(".composer-media-thumb")).toHaveLength(3);
+   expect(box.querySelector("audio[controls]")).toBeNull(); expect(box.querySelector("video[controls]")).toBeNull(); // Main composer stays compact.
+   expect(h.upload).toHaveBeenCalledTimes(2);
+   expect(h.read.mock.calls.map(c => c[2])).toEqual(["voice", "video"]);
+@@ -50,26 +50,26 @@ it("adds images, audio and video together, retaining caption and friends encrypt
+   expect(box.querySelector("textarea[rows=3]")).toBeNull();
+   await act(async()=>[...box.querySelectorAll("button")].find(b=>b.textContent==="Edit Media")!.click());
+   expect(document.body.querySelector("audio[controls]")).toBeTruthy();expect(document.body.querySelector("video[controls]")).toBeTruthy();
+-  const remove = document.body.querySelectorAll<HTMLButtonElement>(".media-edit-item button")[5]!;
++  const remove = document.body.querySelector<HTMLButtonElement>('[aria-label="Remove media 2"]')!;
+   await act(async () => remove.click());
+-  expect(box.querySelectorAll(".composer-media-strip button")).toHaveLength(2); expect(box.querySelector("audio")).toBeNull();
++  expect(box.querySelectorAll(".composer-media-thumb")).toHaveLength(2); expect(box.querySelector("audio")).toBeNull();
+ });
+ it("carries a feed selection through StrictMode exactly once", async () => {
+   const initialFiles = [file("podcast.mp3", "audio/mpeg")];
+   await act(async () => root.render(<StrictMode><ComposerForm initialFiles={initialFiles}/></StrictMode>));
+   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+   expect(h.read).toHaveBeenCalledOnce(); expect(h.upload).toHaveBeenCalledOnce();
+-  expect(box.querySelectorAll(".composer-media-strip button")).toHaveLength(1);
++  expect(box.querySelectorAll(".composer-media-thumb")).toHaveLength(1);
+   expect(h.upload.mock.calls[0]![3]).toBe(false);
+ });
+ it("keeps earlier attachments after a failed file, reports the error, and permits retry", async () => {
+   await act(async () => root.render(<ComposerForm/>));
+   h.upload.mockRejectedValueOnce(Error("Upload interrupted"));
+   await choose([file("photo.png", "image/png"), file("movie.mp4", "video/mp4")]);
+-  expect(box.querySelectorAll(".composer-media-strip button")).toHaveLength(1);
++  expect(box.querySelectorAll(".composer-media-thumb")).toHaveLength(1);
+   expect(box.querySelector('[role="alert"]')?.textContent).toContain("Upload interrupted");
+   await choose([file("movie.mp4", "video/mp4")]);
+-  expect(box.querySelectorAll(".composer-media-strip button")).toHaveLength(2);
++  expect(box.querySelectorAll(".composer-media-thumb")).toHaveLength(2);
+ });
+ it("cancels an upload without appending the late result or blocking the next selection", async () => {
+   await act(async () => root.render(<ComposerForm/>));
+@@ -80,14 +80,91 @@ it("cancels an upload without appending the late result or blocking the next sel
+   await act(async () => [...box.querySelectorAll("button")].find(b => b.textContent === "Cancel upload")!.click());
+   await choose([file("second.mp3", "audio/mpeg")]);
+   await act(async () => finish({ url: "osp-file:https://media.test/first.mp3", mime: "audio/mpeg", size: 2, contentHash: new Uint8Array(32) }));
+-  expect(box.querySelectorAll(".composer-media-strip button")).toHaveLength(1);
++  expect(box.querySelectorAll(".composer-media-thumb")).toHaveLength(1);
+   expect(h.upload).toHaveBeenCalledTimes(2);
+ });
+ it("rejects unsupported files without losing existing attachments", async () => {
+   await act(async () => root.render(<ComposerForm/>));
+   await choose([file("photo.png", "image/png")]);
+   await choose([file("document.pdf", "application/pdf")]);
+-  expect(box.querySelectorAll(".composer-media-strip button")).toHaveLength(1);
++  expect(box.querySelectorAll(".composer-media-thumb")).toHaveLength(1);
+   expect(box.querySelector('[role="alert"]')?.textContent).toContain("Choose an image, video, or audio");
+   expect(h.upload).not.toHaveBeenCalled();
+ });
++
++it("keeps fifty uploads in the normal composer with three previews, a remaining count and one Edit Media action", async () => {
++  await act(async () => root.render(<ComposerForm/>));
++  await choose(Array.from({ length: 50 }, (_,i) => file(`photo-${i}.jpg`, "image/jpeg")));
++  expect(box.querySelectorAll(".composer-media-thumb")).toHaveLength(3);
++  expect(box.querySelector(".composer-media-more")?.textContent).toBe("+47");
++  expect(box.querySelector(".composer-media-heading")?.textContent).toContain("50 attachments");
++  expect(document.querySelector(".media-edit-dialog")).toBeNull();
++  expect(box.querySelector("textarea,input[aria-label^='Caption']")).toBeNull();
++  expect(box.textContent).not.toContain("Descriptions are optional");
++  expect(box.querySelectorAll('.composer-media-strip button')).toHaveLength(0);
++  expect([...box.querySelectorAll("button")].filter(button => button.textContent === "Edit Media")).toHaveLength(1);
++  expect(box.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
++});
++
++it("edits individual captions only in the separate media feed and keeps the post text and media identities", async () => {
++  await act(async () => root.render(<ComposerForm/>));
++  await choose([file("first.jpg", "image/jpeg"), file("second.jpg", "image/jpeg")]);
++  const editor = (box.querySelector('.tiptap') as HTMLElement & { editor: import("@tiptap/react").Editor }).editor;
++  await act(async () => { editor.commands.setContent("My collection post", { contentType: "markdown" }); });
++  const editButton = [...box.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Edit Media")!;
++  editButton.focus();
++  await act(async () => editButton.click());
++  const dialog = document.querySelector<HTMLDialogElement>(".media-edit-dialog")!;
++  expect(dialog.open).toBe(true);
++  expect(box.querySelector(".media-edit-item")).toBeNull();
++  expect(dialog.querySelectorAll(".media-edit-item")).toHaveLength(2);
++  const caption = dialog.querySelector<HTMLTextAreaElement>('[aria-label="Caption for media 2"]')!;
++  await act(async () => {
++    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(caption,"The second artwork");
++    caption.dispatchEvent(new Event("input",{bubbles:true}));
++  });
++  await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Move media 2 earlier"]')!.click());
++  expect(dialog.querySelector<HTMLTextAreaElement>('[aria-label="Caption for media 1"]')!.value).toBe("The second artwork");
++  await act(async () => [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Done")!.click());
++  expect(document.querySelector(".media-edit-dialog")).toBeNull();
++  expect(document.activeElement).toBe(editButton);
++  expect(document.body.style.overflow).not.toBe("hidden");
++  expect(editor.getMarkdown()).toBe("My collection post");
++  h.start.mockImplementation(async request => request.draft);
++  await act(async () => box.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
++  const published = h.start.mock.calls[0]![0].draft;
++  expect(published.text).toBe("My collection post");
++  const attachments = h.start.mock.calls[0]![0].media;
++  expect(attachments.map((item: { caption?: string }) => item.caption)).toEqual(["The second artwork",undefined]);
++  expect(attachments[0].id).not.toBe(attachments[1].id);
++});
++
++it("returns to ordinary posting after removing all media and does not open the editor on the next upload", async () => {
++  await act(async () => root.render(<ComposerForm/>));
++  await choose([file("first.jpg", "image/jpeg")]);
++  await act(async () => [...box.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Edit Media")!.click());
++  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Remove media 1"]')!.click());
++  expect(document.querySelector(".media-edit-dialog")).toBeNull();
++  expect(box.querySelector(".composer-media-summary")).toBeNull();
++  await choose([file("next.jpg", "image/jpeg")]);
++  expect(document.querySelector(".media-edit-dialog")).toBeNull();
++  expect(box.querySelectorAll(".composer-media-thumb")).toHaveLength(1);
++});
++
++it("leaves Edit Media without cancelling an upload that is still preparing", async () => {
++  await act(async () => root.render(<ComposerForm/>));
++  await choose([file("first.jpg", "image/jpeg")]);
++  let finish!: (value: unknown) => void;
++  h.upload.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
++  await choose([file("video.mp4", "video/mp4")]);
++  await act(async () => [...box.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Edit Media")!.click());
++  const dialog = document.querySelector<HTMLDialogElement>(".media-edit-dialog")!;
++  expect(dialog.querySelector<HTMLTextAreaElement>("textarea")!.disabled).toBe(true);
++  const done = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Done")!;
++  expect(done.disabled).toBe(false);
++  await act(async () => done.click());
++  expect(document.querySelector(".media-edit-dialog")).toBeNull();
++  await act(async () => finish({ url: "osp-file:https://media.test/video.mp4", mime: "video/mp4", size: 2, contentHash: new Uint8Array(32) }));
++  expect(box.querySelectorAll(".composer-media-thumb")).toHaveLength(2);
++  expect(document.querySelector(".media-edit-dialog")).toBeNull();
++});
+diff --git a/apps/web/src/features/composer/media-editor.css b/apps/web/src/features/composer/media-editor.css
+new file mode 100644
+index 0000000..f359245
+--- /dev/null
++++ b/apps/web/src/features/composer/media-editor.css
+@@ -0,0 +1,35 @@
++.composer-media-summary { margin-block: 12px; min-width: 0; }
++.composer-media-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
++.composer-media-heading > span { color: var(--muted); font-size: .88rem; }
++.composer-media-heading .composer-edit-media { flex: none; white-space: nowrap; }
++.composer-media-summary .composer-media-strip { display: flex; gap: 8px; }
++.composer-media-summary :is(.composer-media-thumb,.composer-media-more) { position: relative; display: grid; place-items: center; width: 62px; height: 56px; flex: 0 0 62px; overflow: hidden; border-radius: 10px; border: 1px solid var(--border); background: color-mix(in srgb,var(--surface) 75%,transparent); color: var(--text); }
++.composer-media-summary .composer-media-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
++.composer-media-summary .composer-media-more { font-size: 1.05rem; font-weight: 650; }
++
++/* This is a separate viewport above the post, never a list beneath its input. */
++.dialog.media-edit-dialog { position: fixed; inset: 0; width: min(820px,calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow: hidden; }
++.dialog.media-edit-dialog[open] { display: flex; flex-direction: column; }
++.dialog.media-edit-dialog::backdrop { background: #0009; backdrop-filter: blur(9px); }
++.media-edit-dialog .media-edit-header { position: relative; top: auto; display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--border); background: transparent; }
++.media-edit-header h2 { margin: 0 0 3px; font-size: 1.1rem; }
++.media-edit-header .muted { font-size: .84rem; }
++.media-edit-dialog .media-edit-feed { display: grid; gap: 24px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 20px; list-style: none; }
++.media-edit-dialog .media-edit-item { min-width: 0; padding: 0 0 24px; border-bottom: 1px solid var(--border); }
++.media-edit-dialog .media-edit-item:last-child { border-bottom: 0; padding-bottom: 0; }
++.media-edit-item-heading,.media-edit-item-actions { display: flex; align-items: center; gap: 4px; }
++.media-edit-item-heading { justify-content: space-between; gap: 12px; margin-bottom: 10px; }
++.media-edit-item-actions .btn { min-width: 34px; min-height: 34px; padding: 6px 9px; }
++.media-edit-dialog .media-edit-visual { margin-bottom: 12px; overflow: hidden; border-radius: 12px; }
++.media-edit-dialog .media-edit-preview { display: block; width: 100%; max-height: 430px; height: auto; object-fit: contain; }
++.media-edit-dialog .media-edit-visual audio { display: block; width: 100%; }
++.media-edit-dialog .media-edit-item textarea { width: 100%; min-height: 70px; resize: vertical; }
++.media-edit-dialog .media-edit-options { margin-block: 10px 0; color: var(--muted); font-size: .86rem; }
++.media-edit-options summary { cursor: pointer; }
++.media-edit-options[open] > :not(summary) { margin-top: 10px; }
++@media(max-width:600px) {
++  .dialog.media-edit-dialog,:root[data-glass] .dialog.media-edit-dialog { inset: 0; width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
++  .media-edit-dialog .media-edit-header { padding: max(12px,env(safe-area-inset-top)) 16px 12px; }
++  .media-edit-dialog .media-edit-feed { padding: 16px 16px max(16px,env(safe-area-inset-bottom)); }
++  .media-edit-dialog .media-edit-preview { max-height: 45dvh; }
++}
+diff --git a/apps/web/validation/composer.html b/apps/web/validation/composer.html
+new file mode 100644
+index 0000000..7749878
+--- /dev/null
++++ b/apps/web/validation/composer.html
+@@ -0,0 +1 @@
++<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Composer validation</title></head><body><div id="root"></div><script type="module" src="./composer.tsx"></script></body></html>
+diff --git a/apps/web/validation/composer.tsx b/apps/web/validation/composer.tsx
+new file mode 100644
+index 0000000..af7466b
+--- /dev/null
++++ b/apps/web/validation/composer.tsx
+@@ -0,0 +1,20 @@
++// Local validation only. The runner substitutes transport/session modules;
++// these are the production composer, editor, modal, controls and styles.
++import { StrictMode } from "react";
++import { createRoot } from "react-dom/client";
++import { MemoryRouter } from "react-router-dom";
++import { ComposerForm } from "../src/features/composer/ComposerForm";
++import { Card } from "../src/components/ui";
++import { applyAppearance } from "../src/theme/appearance";
++import "../src/theme/appearance.css";
++import "../src/styles.css";
++import "../src/glass.css";
++import "../src/theme/refractive.css";
++import "../src/theme/glassReflections.css";
++import "../src/alive.css";
++import "../src/features/feed/collection-media.css";
++
++applyAppearance(new URLSearchParams(location.search).get("theme") ?? "green");
++createRoot(document.getElementById("root")!).render(<StrictMode><MemoryRouter>
++  <main className="main"><div className="page composer-page"><Card className="composer-card"><ComposerForm/></Card></div></main>
++</MemoryRouter></StrictMode>);
+diff --git a/apps/web/validation/run-composer-browser.mjs b/apps/web/validation/run-composer-browser.mjs
+new file mode 100644
+index 0000000..1c89cfe
+--- /dev/null
++++ b/apps/web/validation/run-composer-browser.mjs
+@@ -0,0 +1,140 @@
++import assert from "node:assert/strict";
++import { createRequire } from "node:module";
++import { createServer } from "node:http";
++import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
++import { dirname, extname, join, resolve } from "node:path";
++import { tmpdir } from "node:os";
++import { fileURLToPath } from "node:url";
++
++const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../.."), webRoot = join(repo,"apps/web");
++const require = createRequire(repo + "/package.json");
++const { build } = await import(require.resolve("vite")), react = (await import(require.resolve("@vitejs/plugin-react"))).default;
++const { chromium } = await import(process.env.OSP_PLAYWRIGHT_MODULE ?? "playwright");
++const out = process.env.OSP_COMPOSER_OUTPUT ?? await mkdtemp(join(tmpdir(),"osp-composer-browser-"));
++await mkdir(out,{recursive:true});
++const shared = `import {Signer} from "@osp/sdk";
++export const session={identity:{account:Signer.fromSeed("local composer validation fixture").getAddress(),signer:{}}};
++export const state=window.composerFixture={published:[],count:0};
++export const services={resolved:{network:"mainnet",deployment:{economy:"token-free"},payment:"sponsor-only"},
++ protocol:{deployment:{contracts:{publications:{address:session.identity.account}}},reads:{publications:{get_library_version:async()=>({version:1,external_media_version:1,post_visibility_version:1})}}},indexer:{configured:false}};`;
++const replacements = new Map([
++  ["/src/vault/context", `export const useVault=select=>select({account:session.identity.account,session});export const useVaultStore=()=>({getState:()=>({session})});`],
++  ["/src/api/services", `export const useServices=()=>services;export const useOptionalServices=()=>services;`],
++  ["/src/features/session", `export const useCanAct=()=>({ok:true});export const useSession=()=>session;export const useSubmitContext=()=>undefined;`],
++  ["/src/features/composer/usePublish", `export const usePublish=()=>({ready:true,start:async request=>{state.published.push({...request.draft,media:request.media});return request.draft;}});`],
++  ["/src/api/mediaStorage", `export const usesExternalMedia=()=>true;`],
++  ["/src/features/composer/archivePhoto", `export const stagePhoto=async media=>media;`],
++  ["/src/features/media/MediaCapture", `export const readRecording=async file=>({file,mime:file.type,durationMs:1000});`],
++  ["/src/features/media/hostedRecording", `export const uploadHostedRecording=async value=>({url:"osp-file:https://media.fixture/"+(++state.count),mime:value.mime,size:value.file.size,contentHash:new Uint8Array(32)});`],
++  ["/src/features/media/videoPoster", `export const createVideoPoster=async()=>undefined;`],
++]);
++const originals = new Map();
++const fixture = {
++  name: "local-composer-fixtures",
++  enforce: "pre",
++  resolveId(source, importer) {
++    if (source === "virtual:composer-shared") return "\0composer:shared";
++    if (!importer || source.includes("?fixture-real") || !source.startsWith(".")) return;
++    const absolute = resolve(dirname(importer.split("?")[0]),source).replace(/\.(ts|tsx)$/,"");
++    const key = [...replacements.keys()].find(key => absolute === webRoot + key);
++    if (key) { originals.set(key,absolute); return "\0composer:" + key; }
++  },
++  load(id) {
++    if (id === "\0composer:shared") return shared;
++    const key = id.replace("\0composer:","");
++    if (replacements.has(key)) {
++      const file = key.endsWith("/context") || key.endsWith("/services") || key.endsWith("/MediaCapture") ? ".tsx" : ".ts";
++      return `export * from ${JSON.stringify(originals.get(key) + file + "?fixture-real")};import {session,services,state} from "virtual:composer-shared";` + replacements.get(key);
++    }
++  },
++};
++const bundle = join(out,"harness");
++await build({configFile:false,root:webRoot,plugins:[fixture,react()],build:{outDir:bundle,emptyOutDir:true,rollupOptions:{input:join(webRoot,"validation/composer.html")}}});
++const mime={".html":"text/html",".js":"text/javascript",".css":"text/css",".wasm":"application/wasm",".svg":"image/svg+xml"};
++const server=createServer(async(req,res)=>{const filename=join(bundle,new URL(req.url,"http://localhost").pathname);try{res.writeHead(200,{"content-type":mime[extname(filename)]??"application/octet-stream"});res.end(await readFile(filename));}catch{res.writeHead(404);res.end();}});
++await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
++const url=`http://127.0.0.1:${server.address().port}/validation/composer.html`;
++const runtime=process.env.OSP_CHROMIUM_MODULE?(await import(process.env.OSP_CHROMIUM_MODULE)).default:undefined;
++const browser=await chromium.launch({headless:true,...(runtime?{executablePath:await runtime.executablePath(),args:runtime.args}:process.env.OSP_CHROMIUM_EXECUTABLE?{executablePath:process.env.OSP_CHROMIUM_EXECUTABLE,args:["--no-sandbox"]}:{})});
++const errors=[],checks=[];
++const page=await browser.newPage({viewport:{width:1366,height:950},serviceWorkers:"block"});
++page.on("pageerror",error=>errors.push(error.message));
++page.setDefaultTimeout(20000);
++async function check(name,run){await run();checks.push(name);console.log("PASS",name);}
++async function uploads(count,video=false){
++  const png=await page.evaluate(()=>{const canvas=document.createElement("canvas");canvas.width=640;canvas.height=400;const ctx=canvas.getContext("2d");const fill=ctx.createLinearGradient(0,0,640,400);fill.addColorStop(0,"#1e8c91");fill.addColorStop(1,"#d1dc93");ctx.fillStyle=fill;ctx.fillRect(0,0,640,400);ctx.fillStyle="#ffffff99";ctx.beginPath();ctx.arc(480,110,52,0,Math.PI*2);ctx.fill();ctx.fillStyle="#123c54";ctx.beginPath();ctx.moveTo(0,400);ctx.lineTo(220,140);ctx.lineTo(460,400);ctx.fill();return canvas.toDataURL("image/png").split(",")[1];});
++  const files=Array.from({length:count-(video?1:0)},(_,i)=>({name:`artwork-${i+1}.png`,mimeType:"image/png",buffer:Buffer.from(png,"base64")}));
++  if(video)files.push({name:"studio-video.mp4",mimeType:"video/mp4",buffer:Buffer.from("local fixture")});
++  await page.getByLabel("Choose post attachments").setInputFiles(files);
++  await page.getByText(`${count} attachments`,{exact:true}).waitFor();
++  await page.getByRole("button",{name:"Post",exact:true}).waitFor();
++  await page.waitForFunction(()=>!document.querySelector('button[type="submit"]').disabled);
++}
++try{
++  await page.goto(url);await page.getByRole("textbox",{name:"Write a post",exact:true}).waitFor();
++  await uploads(7,true);
++  await check("mixed uploads leave a compact post composer without media fields",async()=>{
++    assert.equal(await page.locator(".composer-media-thumb").count(),3);
++    assert.equal(await page.locator(".composer-media-more").innerText(),"+4");
++    assert.equal(await page.locator(".media-edit-dialog,textarea[aria-label^='Caption']").count(),0);
++    assert.equal(await page.getByRole("button",{name:"Edit Media",exact:true}).count(),1);
++    await page.screenshot({path:join(out,"composer-desktop.png"),fullPage:true});
++  });
++  await page.getByRole("button",{name:"Edit Media",exact:true}).click();
++  await check("Edit Media opens a native modal with its own scrolling media feed",async()=>{
++    assert(await page.locator(".media-edit-dialog").evaluate(dialog=>dialog.matches(":modal")));
++    assert.equal(await page.locator(".media-edit-dialog .media-edit-item").count(),7);
++    assert.equal(await page.locator("form .media-edit-item").count(),0);
++    assert.equal(await page.evaluate(()=>document.body.style.overflow),"hidden");
++    await page.screenshot({path:join(out,"edit-media-desktop.png")});
++  });
++  await page.getByRole("textbox",{name:"Caption for media 2",exact:true}).fill("My second artwork");
++  await page.getByRole("button",{name:"Move media 2 earlier",exact:true}).click();
++  assert.equal(await page.getByRole("textbox",{name:"Caption for media 1",exact:true}).inputValue(),"My second artwork");
++  await page.getByRole("button",{name:"Done",exact:true}).click();
++  await check("Done preserves captions and ordering while returning to the same normal post",async()=>{
++    assert.equal(await page.locator(".media-edit-dialog").count(),0);
++    assert(await page.getByRole("button",{name:"Edit Media",exact:true}).evaluate(button=>document.activeElement===button));
++    await page.getByRole("textbox",{name:"Write a post",exact:true}).fill("Opening paragraph");
++    await page.keyboard.press("End");await page.keyboard.press("Enter");await page.keyboard.press("Enter");await page.keyboard.type("Closing paragraph");
++  });
++  await check("Insert media places an attachment between authored paragraphs",async()=>{
++    await page.evaluate(()=>{const editor=document.querySelector(".tiptap").editor;editor.commands.setContent("Opening paragraph\n\nClosing paragraph",{contentType:"markdown"});editor.commands.setTextSelection(18);});
++    await page.locator(".insert-media-picker > summary").click();await page.locator(".insert-media-picker").getByRole("button",{name:"Media 1",exact:true}).click();
++    assert.equal(await page.locator(".tiptap [data-osp-media]").count(),1);
++    const text=await page.evaluate(()=>document.querySelector(".tiptap").editor.getMarkdown());
++    assert(text.indexOf("Opening paragraph")<text.indexOf("[[osp-media:"));assert(text.indexOf("[[osp-media:")<text.indexOf("Closing paragraph"));
++  });
++  await page.getByRole("button",{name:"Post",exact:true}).click();
++  await check("publishing retains the post body, inline media and independent captions",async()=>{
++    await page.waitForFunction(()=>window.composerFixture.published.length===1);
++    const record=await page.evaluate(()=>window.composerFixture.published[0]);
++    assert(record.text.includes("Opening paragraph")&&record.text.includes("Closing paragraph")&&record.text.includes("[[osp-media:"));
++    assert.equal(record.media.length,7);assert.equal(record.media[0].caption,"My second artwork");
++    assert.equal(new Set(record.media.map(item=>item.id)).size,7);
++  });
++  await page.setViewportSize({width:390,height:844});await uploads(6);
++  await page.screenshot({path:join(out,"composer-mobile.png"),fullPage:true});
++  await page.getByRole("button",{name:"Edit Media",exact:true}).click();
++  await check("mobile Edit Media occupies the viewport with a fixed Done action and a scrolling feed",async()=>{
++    const rect=await page.locator(".media-edit-dialog").boundingBox();assert(rect&&Math.abs(rect.x)<1&&Math.abs(rect.y)<1&&rect.width===390&&rect.height===844);
++    const before=await page.getByRole("button",{name:"Done",exact:true}).boundingBox();
++    await page.locator(".media-edit-feed").evaluate(feed=>feed.scrollTop=feed.scrollHeight);
++    const after=await page.getByRole("button",{name:"Done",exact:true}).boundingBox();assert.equal(before.y,after.y);
++    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
++    await page.locator(".media-edit-feed").evaluate(feed=>feed.scrollTop=0);
++    await page.screenshot({path:join(out,"edit-media-mobile.png")});
++    await page.keyboard.press("Escape");assert.equal(await page.locator(".media-edit-dialog").count(),0);
++  });
++  await page.reload();await page.getByRole("textbox",{name:"Write a post",exact:true}).waitFor();await uploads(50);
++  await check("fifty uploads never expose fifty fields in the post composer",async()=>{
++    assert.equal(await page.locator(".composer-media-thumb").count(),3);assert.equal(await page.locator(".composer-media-more").innerText(),"+47");
++    assert.equal(await page.locator(".media-edit-dialog,textarea").count(),0);
++    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
++    await page.screenshot({path:join(out,"fifty-uploads-mobile.png"),fullPage:true});
++  });
++  await check("no unhandled browser exceptions",async()=>assert.deepEqual(errors,[]));
++  await writeFile(join(out,"composer-results.json"),JSON.stringify({checks,errors},null,2));
++  console.log("Browser validation artifacts:",out);
++}catch(error){await page.screenshot({path:join(out,"composer-failure.png"),fullPage:true});console.error(error.stack);console.error("Browser exceptions:",errors);process.exitCode=1;}
++finally{await browser.close();server.close();}
+diff --git a/docs/media-composer-0.16.1.md b/docs/media-composer-0.16.1.md
+new file mode 100644
+index 0000000..1900eab
+--- /dev/null
++++ b/docs/media-composer-0.16.1.md
+@@ -0,0 +1,32 @@
++# Media composer 0.16.1
++
++Selecting media keeps the normal post composer visible. Upload accepts up to 50
++mixed attachments. The composer shows a count, at most three small previews and
++a fourth tile with the remaining count. A clearly labelled **Edit Media** button
++is the only action that opens the per-item editing feed. There are no caption or
++description fields beneath the post input.
++
++Edit Media is a separate modal on desktop and a separate full-height view on
++mobile. Its header and **Done** action stay visible while the media feed scrolls.
++Each item has its own caption and reorder/remove controls. Accessibility text and
++individual audiences stay collapsed. Captions remain optional. Done or Escape
++returns to the same post without losing text, captions, ordering or uploads.
++Removing the last attachment closes the editor, and the next upload starts in
++the ordinary composer. Uploads can continue while the media editor is closed.
++
++**Insert media** remains available in the post editor to place attachments at the
++cursor between paragraphs. It retains stable attachment ids through caption and
++order changes. The collection's own text remains separate from each item's
++caption, and the existing per-item engagement/access model is unchanged.
++
++This release updates the frontend only. Upload the frontend ZIP contents to the
++hosting root, including `.htaccess` and every asset, then reload the site/PWA.
++The installed 0.16.0 services and upgraded Publications contract remain valid.
++`release.json` identifies this build as `media-composer-edit-media-0.16.1`.
++
++Validation covers 50 uploads without opening the editor, caption and order
++retention, ordinary posting after all media are removed, and closing the editor
++while an upload is still running. The local browser harness uses the production
++composer, rich editor, modal and styles with an isolated session and transport.
++It exercises desktop/mobile layout, mixed uploads, explicit Edit Media, inline
++placement, publishing payloads and a 50-image selection without live transactions.
+-- 
+2.56.1
+
