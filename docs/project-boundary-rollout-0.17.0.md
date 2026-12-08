@@ -17,14 +17,31 @@ listed. These read-only reports verify the starting point, not an installation.
 
 ## 1. Open Social VPS: install its independent service
 
-On **osp-harbinger**, extract `OpenSocial-Members-Service-0.17.0.zip` into a new
-private operator folder, then run:
+On **osp-harbinger**, run the following complete download, verification and
+installation block. The public package downloads directly onto the server;
+there is no manual file transfer. Signing keys are generated or entered locally.
 
 ```bash
-sudo unzip OpenSocial-Members-Service-0.17.0.zip -d /opt/osp-members-install-0.17.0
+sudo bash <<'OSP_MEMBERS_UPDATE'
+set -Eeuo pipefail
+umask 077
+install -d -m 0700 /opt/osp-members-install-0.17.0
 cd /opt/osp-members-install-0.17.0
-sudo bash install-service.sh
+osp_release_url='https://raw.githubusercontent.com/therexdev/Open-Social-Protocol/codex/project-boundary-audit/releases/0.17.0'
+curl --fail --location --retry 3 "$osp_release_url/OpenSocial-Members-Service-0.17.0.zip" -o OpenSocial-Members-Service-0.17.0.zip.part
+curl --fail --location --retry 3 "$osp_release_url/OpenSocial-Members-Service-0.17.0.zip.sha256" -o archive.sha256
+mv OpenSocial-Members-Service-0.17.0.zip.part OpenSocial-Members-Service-0.17.0.zip
+sha256sum -c archive.sha256
+unzip -oq OpenSocial-Members-Service-0.17.0.zip
+bash install-service.sh
+OSP_MEMBERS_UPDATE
 ```
+
+For a specific reviewed release, use its immutable commit ID in the download URL
+and its published archive SHA-256. Stop on any failed download or checksum.
+All KAI and Open Social server-update handoffs must include the download and
+installation commands; manual transfer is reserved for files the operator must
+populate with sensitive details.
 
 This creates `osp-members.service` on localhost port 8794, its own SQLite state
 under `/var/lib/osp-members`, a new private quote key owned by `osp-members`, and
