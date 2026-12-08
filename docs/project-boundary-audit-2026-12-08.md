@@ -1,9 +1,11 @@
 # Open Social / Koinos AI ownership audit — 2026-12-08
 
-**Source corrections prepared and locally verified; production cutover pending.**
-The old shared-pricing installer has been retired. Source changes and public
-endpoint checks do not certify private installed configuration or a completed
-on-chain signer rotation. Follow [the rollout guide](project-boundary-rollout-0.17.0.md).
+**Backend separation verified live; frontend publication remains pending.**
+The operator's post-install report and live public checks confirm the independent
+membership service, new on-chain signer, KAI issuer retirement and independent
+Open Social RPC configuration. The website still reports frontend 0.16.5 at this
+checkpoint. Publish frontend 0.17.0 to use the new service, following
+[the rollout guide](project-boundary-rollout-0.17.0.md).
 
 The approved connection is the embedded agent and AI-credit purchase/use,
 including an optionally connected existing KAI account. Open Social owns its
@@ -126,6 +128,41 @@ for the shared quote signer, KAI membership issuer or other server. Likewise,
 `KAI_OPEN_SOCIAL_CONFIG` remains necessary for the approved agent/credit adapter;
 deleting that entire configuration would break the permitted integration.
 
+### Verified backend cutover
+
+The operator's subsequent `osp-harbinger` report shows `osp-members.service`
+active as `osp-members`, alongside the existing chat service. Its working
+directory matches the tested corrected package's manifest hash:
+`030093754df9c2aabf7e5332939bc1d1968908664925c190762bccd1968f2110`.
+The quote key is a regular, single-link, non-symlink file with mode 0600 under
+UID 996/GID 986. No private key content was read or reported.
+
+Members, Chats, sponsor and indexer now list only `api.koinos.io` and
+`api.koinosblocks.com`. Both running Docker image IDs match the pre-migration
+IDs above, and the report shows `openSocialUsesKaiRpc: false`. The preserved
+Compose override is
+`/var/backups/osp/independent-rpc-6xXX2TZS/independent-rpc.compose.yml`.
+
+Live checks made after that report returned:
+
+| Check | Observed result |
+| --- | --- |
+| Open Social `/api/members/readiness` | HTTP 200; `ready: true`; `quoteSigningReady: true`; public-pool pricing `state: ready` |
+| Service and configured on-chain quote signer | Both `189NaVJa3Pbzsb6BWPngU8cGSLpWPrBcz4` |
+| Membership config read independently through both public Koinos RPCs | Same new signer; original identity, native token, Open Social treasury, AI-credit treasury and version retained |
+| Open Social `/api/members/capabilities` | Independent service version 1; full service URL `https://sponsor.opensocial.online/api/members` |
+| KAI `/open-social/capabilities` | `membershipQuoteService: open-social`, `membershipQuoteVersion: 0`; no membership plan list; native KAI verifier remains `1HdgLvVRbvrwnF547sbEbmSu5USTu7Gy1K` |
+| Live website `/release.json` | `paid-membership-mana-0.16.5`; independent-members frontend still requires publication |
+
+The redacted environment report intentionally shows URL origins only; its
+Members public-URL value without `/api/members` is not evidence of a missing
+configured path. The full scoped URL was verified through capabilities.
+
+KAI's native credit-price reader still reports its old unavailable KoinDX
+reference. That is a separate AI-credit purchase dependency; Open Social's own
+membership price and signer are ready independently. No live membership payment
+was submitted from this audit session.
+
 ### Remaining verification
 
 The audit covers the inspected Open Social, KAI service, KAI Core and Koin Vault
@@ -136,9 +173,9 @@ origins, selected public config and the dedicated quote key's permissions. Run
 it on both VPSs before and after cutover; it prints no secret key content,
 tokens, database rows or private file hashes.
 
-Pre-migration redacted server reports have been provided as recorded above.
-Service installation, one-time KAI cleanup, the original owner's on-chain upgrade/signer
-rotation and publication of the corrected frontend remain deployment steps.
-Afterward require the independent Open Social `/readiness` response to show
-`ready: true`, matching service/on-chain signer and current verified pricing.
-No production separation is claimed until those steps and reports are verified.
+Pre- and post-migration redacted server reports and the live backend checks are
+recorded above. Frontend publication and a user-authorized real purchase remain
+the final website/payment checks. Never infer that an old browser has switched
+membership clients solely because the backend is ready; verify its release and
+reload it after the frontend update. Private filesystem contents, every private
+plugin and individual account financial histories have not been certified.
