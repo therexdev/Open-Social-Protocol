@@ -57,6 +57,13 @@ unusual/multiple-vhost layout prevents automatic insertion, add
 `include /etc/nginx/snippets/osp-members.conf;` to the correct HTTPS vhost, test
 nginx and reload. No new DNS name is required.
 
+Runtime dependencies are installed with a public-code umask and checked by
+importing them as `osp-members` before marking the release installed or loading
+the quote key. Existing restrictive dependency permissions are repaired only in
+the public runtime directories. Keys, state and private deployment checkpoints
+retain their original permissions. This also supports retrying a partial install
+that reported `ERR_MODULE_NOT_FOUND` for `koilib` after a successful npm install.
+
 `/healthz` confirms the process is serving. `/readiness` remains HTTP 503 until
 its new public signer is selected on-chain and a verified price is available;
 this is expected before step 3. The service key signs only offers, so it needs no

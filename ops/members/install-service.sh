@@ -23,10 +23,23 @@ if [[ ! -f "$osp_release/.installed" ]]; then
   install -m 0644 "$osp_payload/server.mjs" "$osp_payload/package.json" "$osp_payload/package-lock.json" "$osp_release/"
   install -m 0644 "$osp_payload/deployment.json" "$osp_release/deployment.json"
   cp -a "$osp_payload/contract-tools" "$osp_release/"
-  (cd "$osp_release" && npm ci --omit=dev --ignore-scripts)
-  touch "$osp_release/.installed"
-  chmod 0644 "$osp_release/.installed"
+  # npm runs as root, but its public runtime files must be readable by the
+  # dedicated service user. Keep the outer private-state umask unchanged.
+  (cd "$osp_release" && umask 022 && npm ci --omit=dev --ignore-scripts)
 fi
+# Public code only: never traverse the service's key/state folder or the
+# contract operator's private deployment-progress directory.
+osp_readable_runtime() {
+  chmod -R a+rX "$osp_release/node_modules"
+  chmod 0755 "$osp_release/contract-tools"
+  for osp_public in scripts deployments packages; do
+    chmod -R a+rX "$osp_release/contract-tools/$osp_public"
+  done
+}
+osp_readable_runtime
+(cd "$osp_release" && runuser -u osp-members -- "$osp_node" --experimental-sqlite --input-type=module -e 'await Promise.all([import("koilib"),import("fastify"),import("@fastify/cors"),import("node:sqlite")]);console.log("Members runtime imports passed as the service user")')
+touch "$osp_release/.installed"
+chmod 0644 "$osp_release/.installed"
 osp_env=/etc/osp-members/members.env
 if [[ ! -f "$osp_env" ]]; then
   cat > "$osp_env" <<ENV
