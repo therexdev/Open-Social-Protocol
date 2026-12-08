@@ -1,11 +1,12 @@
 # Open Social / Koinos AI ownership audit — 2026-12-08
 
-**Backend separation verified live; frontend publication remains pending.**
+**Backend separation and frontend 0.17.0 verified live.**
 The operator's post-install report and live public checks confirm the independent
 membership service, new on-chain signer, KAI issuer retirement and independent
-Open Social RPC configuration. The website still reports frontend 0.16.5 at this
-checkpoint. Publish frontend 0.17.0 to use the new service, following
-[the rollout guide](project-boundary-rollout-0.17.0.md).
+Open Social RPC configuration. The subsequent frontend upload now serves
+`independent-members-0.17.0`; its index and all 31 checked JavaScript, CSS,
+service-worker, manifest and release files match the tested package. The
+membership backend remains ready with current pricing and matching signers.
 
 The approved connection is the embedded agent and AI-credit purchase/use,
 including an optionally connected existing KAI account. Open Social owns its
@@ -152,7 +153,7 @@ Live checks made after that report returned:
 | Membership config read independently through both public Koinos RPCs | Same new signer; original identity, native token, Open Social treasury, AI-credit treasury and version retained |
 | Open Social `/api/members/capabilities` | Independent service version 1; full service URL `https://sponsor.opensocial.online/api/members` |
 | KAI `/open-social/capabilities` | `membershipQuoteService: open-social`, `membershipQuoteVersion: 0`; no membership plan list; native KAI verifier remains `1HdgLvVRbvrwnF547sbEbmSu5USTu7Gy1K` |
-| Live website `/release.json` | `paid-membership-mana-0.16.5`; independent-members frontend still requires publication |
+| Live website `/release.json` before final frontend upload | `paid-membership-mana-0.16.5`; independent-members frontend still required publication at that checkpoint |
 
 The redacted environment report intentionally shows URL origins only; its
 Members public-URL value without `/api/members` is not evidence of a missing
@@ -162,6 +163,17 @@ KAI's native credit-price reader still reports its old unavailable KoinDX
 reference. That is a separate AI-credit purchase dependency; Open Social's own
 membership price and signer are ready independently. No live membership payment
 was submitted from this audit session.
+
+### Verified frontend publication
+
+After the owner reported uploading the frontend, live `/release.json` returned
+`independent-members-0.17.0` with `paidMembershipMana`,
+`independentMembershipService`, `membershipSignerRotation` and
+`independentMainnetRpc` all set to 1. The live index matched the release byte for
+byte. All 31 checked JavaScript/CSS/service-worker/manifest/release assets
+downloaded successfully and matched the package's SHA-256 values; no checked
+files were missing or changed. `/api/members/readiness` remained ready with
+current public-pool pricing and identical service/on-chain signer addresses.
 
 ### Remaining verification
 
@@ -174,8 +186,8 @@ it on both VPSs before and after cutover; it prints no secret key content,
 tokens, database rows or private file hashes.
 
 Pre- and post-migration redacted server reports and the live backend checks are
-recorded above. Frontend publication and a user-authorized real purchase remain
-the final website/payment checks. Never infer that an old browser has switched
-membership clients solely because the backend is ready; verify its release and
-reload it after the frontend update. Private filesystem contents, every private
-plugin and individual account financial histories have not been certified.
+recorded above, including frontend publication and asset verification. A
+user-authorized real purchase remains the final payment check. Existing browser
+or PWA sessions may need to reload to use the new release. Private filesystem
+contents, every private plugin and individual account financial histories have
+not been certified.
