@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "paid-membership-mana-0.16.5",
+  "release": "shared-pool-pricing-0.16.6",
   "claimsFeedLoading": 3,
   "reactionManaPreference": 1,
   "claimsShareMenu": 1,
@@ -251,5 +251,6 @@
   "chatMessageMediaSharing": 1,
   "publicChatJoinAttribution": 1,
   "chatShareChannelTargets": 1,
-  "paidMembershipMana": 1
+  "paidMembershipMana": 1,
+  "sharedPoolPricingVersion": 1
 }

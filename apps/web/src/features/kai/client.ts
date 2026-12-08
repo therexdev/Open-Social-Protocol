@@ -41,6 +41,7 @@ export interface KaiState {
   historyInitialized?: boolean;
 }
 export interface KaiOverview {
+  purchasePricing?: { source:string; label:string; state:string } | null;
   imageModels?: {model:string;label:string;available:boolean;freeEligible:boolean;creditsPerImage:string;imageEditingVersion?:number;sizes?:{size:string;creditsAtoms:string;creditsPerImage:string}[];referenceCredits?:string}[];
   credits: { free: {available:string;resetAt:number}; membership:{available:string;resetAt:number|null}; purchased:{available:string}; available:string };
   membership: { values: Json[]; pending:string[]; unavailable?:string };
