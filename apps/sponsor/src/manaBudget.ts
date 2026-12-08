@@ -58,7 +58,7 @@ export class ManaBudget {
     return { dailyRc: this.dailyRc, usedRc: String(row.charged - row.reserved), reservedRc: String(row.reserved),
       remainingRc: String(Math.max(0, integer(this.dailyRc) - row.charged)), resetsAt: new Date(Date.parse(day(at)) + 86400000).toISOString() };
   }
-  reserve(id: string, account: string, maximum: string, startBlock: number, at = Date.now(), poolAvailable?: string): void {
+  reserve(id: string, account: string, maximum: string, startBlock: number, at = Date.now(), poolAvailable?: string, unlimited = false): void {
     const amount = integer(maximum);
     if (!id || !account || !Number.isSafeInteger(startBlock) || startBlock < 1 || amount < 1) throw new Error("Invalid Mana reservation");
     this.atomic(() => {
@@ -69,7 +69,7 @@ export class ManaBudget {
         if (pool.pending + amount > integer(poolAvailable)) throw new SponsorRefusal("temporarily_unavailable", "Sponsor Mana pool is busy or depleted; your daily allowance has not been charged");
       }
       const allowance = this.allowance(account, at);
-      if (amount > Number(allowance.remainingRc)) throw new SponsorRefusal("quota_exceeded", "Daily sponsored Mana allowance exhausted; it resets at 00:00 UTC", {
+      if (!unlimited && amount > Number(allowance.remainingRc)) throw new SponsorRefusal("quota_exceeded", "Daily sponsored Mana allowance exhausted; it resets at 00:00 UTC", {
         ...allowance, retryAfterSec: Math.max(1, Math.ceil((Date.parse(allowance.resetsAt) - at) / 1000)),
       });
       this.db.prepare("INSERT INTO mana_transactions(scope,id,account,day,maximum,cursor) VALUES (?,?,?,?,?,?)")

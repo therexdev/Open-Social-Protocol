@@ -10,10 +10,17 @@ const other = Signer.fromSeed("mana-other"), alias1 = Signer.fromSeed("mana-alia
 const account = owner.getAddress(), now = Date.parse("2026-11-23T12:00:00Z"), half = "2500000000";
 const apps: Awaited<ReturnType<typeof createServer>>[] = [];
 afterEach(async () => { for (const app of apps.splice(0)) await app.close(); });
-async function harness() {
-  let currentOwner = account, deviceAllowed = true;
-  const deployment = { ...fixtureDeployment(), economy: "token-free" as const };
+async function harness(memberships = false, dailyOps = Number.MAX_SAFE_INTEGER) {
+  let currentOwner = account, deviceAllowed = true, membershipTier = 0, startsAt = now - 1000, expiresAt = now + 86400000, membershipReadFails = false;
+  const deployment = { ...fixtureDeployment(), economy: "token-free" as const, memberships };
   const provider = fakeProvider({ rc:{ [payer.getAddress()]:"1000000000000" }, onRead: op => {
+    if (op.entry_point === ABIS.token.methods.get_membership!.entry_point) {
+      if (membershipReadFails) throw new Error("Membership RPC unavailable");
+      return encode("token.get_membership_result", { timestamp: String(now), values: membershipTier ? [{
+        quote: { account, contract_id: deployment.contracts.token.address, version: 1, tier: membershipTier },
+        periods: [String(startsAt), String(expiresAt)],
+      }] : [] });
+    }
     if (op.entry_point === ABIS.identity.methods.get_identity!.entry_point)
       return encode("identity.get_identity_result", { value:{ account, owner:currentOwner } });
     if (op.entry_point === ABIS.identity.methods.resolve_actor!.entry_point)
@@ -23,7 +30,7 @@ async function harness() {
   provider.getHeadInfo = async () => ({ head_block_time:String(now), head_topology:{ id:"head", height:"100", previous:"previous" },
     head_state_merkle_root:"root", last_irreversible_block:"90" });
   const app = await createServer({ deployment, signer:payer, provider, now:() => now,
-    config:testConfig({ dailyManaRc:"5000000000", dailyOps:Number.MAX_SAFE_INTEGER, maxRcPerOp:half, autoSettleRewards:false }) });
+    config:testConfig({ dailyManaRc:"5000000000", dailyOps, maxRcPerOp:half, autoSettleRewards:false }) });
   apps.push(app);
   const client = new ProtocolClient({ deployment, rpc:provider });
   let nonce = 0;
@@ -31,8 +38,49 @@ async function harness() {
     { payer:payer.getAddress(), payee:signer.getAddress(), rcLimit:half, nonce:nonceValue(++nonce) }),signer);
   const react = (d?: Signer) => client.ops.publications.react({ actor:account, post_id:new Uint8Array(32).fill(1), reaction:1, ...(d && { device:d.getAddress() }) });
   return { app, provider, client, tx, react, service:app.sponsorService,
+    membership:(tier:number, start = now - 1000, end = now + 86400000) => { membershipTier=tier; startsAt=start; expiresAt=end; },
+    failMembershipRead:() => { membershipReadFails=true; },
     rotate:(next:string) => { currentOwner=next; }, revoke:() => { deviceAllowed=false; } };
 }
+it.each([1,2,3])("removes both daily caps for active tier %i, including devices and private wallets", async tier => {
+  const h=await harness(true, 2);
+  await h.service.sponsor(await h.tx([await h.react()]));
+  await h.service.sponsor(await h.tx([await h.react()]));
+  await expect(h.service.sponsor(await h.tx([await h.react()]))).rejects.toThrow(/daily quota/);
+  h.membership(tier);
+  await h.service.sponsor(await h.tx([await h.react(device)],device));
+  h.service.mana!.bindAlias(alias1.getAddress(),account,account);
+  const packet=await h.client.ops.messaging.post_private_packet({ actor:alias1.getAddress(), packet_id:new Uint8Array(32).fill(3), envelope:new Uint8Array(44).fill(1) });
+  await h.service.sponsor(await h.tx([packet],alias1));
+  expect(h.provider.sent).toHaveLength(4);
+  expect(h.service.mana!.outstanding()).toEqual({transactions:4,reservedRc:"10000000000"});
+  // Membership never removes shared-pool admission or duplicate protection.
+  const signed=await h.tx([await h.react()]);
+  await h.service.sponsor(signed);
+  await expect(h.service.sponsor(signed)).rejects.toThrow(/already submitted/);
+  h.provider.getAccountRc=async()=>"12500000000";
+  await expect(h.service.sponsor(await h.tx([await h.react()]))).rejects.toThrow(/pool is busy or depleted/);
+});
+it("restores free limits at expiry and excludes queued or invalid tiers", async()=>{
+  const h=await harness(true);
+  h.membership(1);
+  for(let i=0;i<3;i++)await h.service.sponsor(await h.tx([await h.react()]));
+  for(const [tier,start,end]of [[1,now-86400000,now],[2,now+1,now+86400000],[4,now-1000,now+86400000]]) {
+    h.membership(tier!,start!,end!);
+    await expect(h.service.sponsor(await h.tx([await h.react()]))).rejects.toThrow(/allowance exhausted/);
+  }
+  h.failMembershipRead();
+  await expect(h.service.sponsor(await h.tx([await h.react()]))).rejects.toThrow(/Membership status is temporarily unavailable/);
+  expect(h.provider.sent).toHaveLength(3);
+});
+it("reports unlimited sponsored Mana only for an authenticated active member",async()=>{
+  const h=await harness(true);h.membership(3);
+  const payload={account,signer:account,endpoint:"https://sponsor.test",expiresAt:now+60000};
+  const signature=await signPrivateStatement({chainId:h.client.chainId,contract:h.client.deployment.contracts.identity.address},"mana-allowance",payload,owner);
+  expect(await h.service.manaAllowance({...payload,signature})).toMatchObject({unlimited:true,dailyRc:null,remainingRc:null,resetsAt:null,membership:{tier:3}});
+  h.membership(0);
+  expect(await h.service.manaAllowance({...payload,signature})).toMatchObject({unlimited:false,dailyRc:"5000000000"});
+});
 it("shares one allowance across owner and device and keeps mempool estimates reserved", async () => {
   const h=await harness();
   await h.service.sponsor(await h.tx([await h.react()]));
@@ -127,8 +175,9 @@ it("refuses a depleted shared pool during preparation without charging the accou
   await expect(h.service.prepare(account,[await h.react()])).rejects.toThrow("pool is busy or depleted");
   expect(h.service.mana!.allowance(account,now).reservedRc).toBe("0");
 });
-it("charges the authenticated parent for a private allocation and keeps its proof off chain", async () => {
-  const h=await harness(), reservationId=toBase64url(new Uint8Array(32).fill(7));
+it.each([false,true])("charges the authenticated parent for private allocation with paid membership %s and keeps its proof off chain", async paid => {
+  const h=await harness(paid), reservationId=toBase64url(new Uint8Array(32).fill(7));
+  if(paid){h.membership(1);for(let i=0;i<2;i++)await h.service.sponsor(await h.tx([await h.react()]));}
   const read=h.provider.readContract.bind(h.provider);
   h.provider.readContract=async op => op.entry_point===ABIS.messaging.methods.get_private_reservation!.entry_point
     ? {result:toBase64url(encode("messaging.get_private_reservation_result",{value:{account,sponsor:payer.getAddress(),reservation_id:new Uint8Array(32).fill(7),units:4,block:"80"}})),logs:""}
@@ -137,9 +186,9 @@ it("charges the authenticated parent for a private allocation and keeps its proo
   const payload={reservationId,actor:alias1.getAddress()};
   const signature=await signPrivateStatement(scope,"allocate",payload,owner);
   await h.service.allocatePrivateUsage({...payload,signature});
-  expect(h.service.mana!.allowance(account,now).reservedRc).toBe(half);
+  expect(h.service.mana!.allowance(account,now).reservedRc).toBe(paid?"7500000000":half);
   expect(h.service.mana!.aliasAccount(alias1.getAddress())).toBe(account);
-  const op=h.client.contracts.decodeOperation(h.provider.sent[0]!.transaction.operations![0]!);
+  const op=h.client.contracts.decodeOperation(h.provider.sent.at(-1)!.transaction.operations![0]!);
   expect(op?.method).toBe("allocate_private_usage");
   expect(op?.args).not.toHaveProperty("account"); expect(op?.args).not.toHaveProperty("reservation_id");
 });

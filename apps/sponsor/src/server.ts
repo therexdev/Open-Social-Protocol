@@ -66,7 +66,7 @@ export interface SponsorServiceOptions {
 }
 
 export interface StatusReport {
-  features: { clipUploads: number; walletTransfers: number; musicUploads: number; musicBatching: number; privateMessaging: 2; messagingNonceOrdering: 1; messagingFastConfirmation: 1; messagingResponsiveAllocation: 1; pendingResourceRefusal: 1 };
+  features: { clipUploads: number; walletTransfers: number; musicUploads: number; musicBatching: number; privateMessaging: 2; messagingNonceOrdering: 1; messagingFastConfirmation: 1; messagingResponsiveAllocation: 1; pendingResourceRefusal: 1; paidMembershipMana: 1 };
   rewardSettlement: RewardSettlementStatus;
   ok: boolean;
   state: ServiceState;
@@ -293,14 +293,16 @@ export class SponsorService {
           const op = await client.ops.messaging.allocate_private_usage({ sponsor, actor, grant_id: fromBase64url(grantId), units: reservation.units });
           const tx = await client.prepare([op], { payer: sponsor, payee: sponsor, rcLimit: this.limits.maxRcPerOp });
           const block = Number((await provider.getHeadInfo()).head_topology.height);
-          this.mana.reserve(tx.id!, reservation.account, String(tx.header!.rc_limit), block, this.now(), await provider.getAccountRc(sponsor));
+          const membership = await this.paidMembership(reservation.account);
+          this.mana.reserve(tx.id!, reservation.account, String(tx.header!.rc_limit), block, this.now(), await provider.getAccountRc(sponsor), !!membership);
           let signed;
           try { signed = await signer.signTransaction(tx); } catch (e) { this.mana.releaseUnsent(tx.id!); throw e; }
           // An uncertain grant remains held; retries keep its durable grant id.
           try { await provider.sendTransaction(signed, true); await provider.wait(tx.id!, "byTransactionId", 20000); } catch { return { grantId, pending: true }; }
           return { grantId, pending: true };
         }
-        const held = this.quota.reserve(reservation.account, 1, this.now());
+        const membership = await this.paidMembership(reservation.account);
+        const held = this.quota.reserve(reservation.account, 1, this.now(), membership ? Number.MAX_SAFE_INTEGER : this.limits.dailyOps);
         if (!held.ok) throw new SponsorRefusal("quota_exceeded", held.message);
         try {
           const op = await client.ops.messaging.allocate_private_usage({ sponsor, actor, grant_id: fromBase64url(grantId), units: reservation.units });
@@ -338,7 +340,7 @@ export class SponsorService {
 
   status(): StatusReport {
     return {
-      features: { clipUploads: this.clipUploads, walletTransfers: this.allowlist?.entries.some(e => e.contract === "native" && e.method === "transfer") && this.allowlist.entries.some(e => e.contract === "token" && e.method === "transfer") ? 1 : 0, musicBatching: 2, musicUploads: this.allowlist?.entries.some(e => e.contract === "native" && e.method === "approve") ? 1 : 0, privateMessaging: 2, messagingNonceOrdering: 1, messagingFastConfirmation: 1, messagingResponsiveAllocation: 1, pendingResourceRefusal: 1 },
+      features: { clipUploads: this.clipUploads, walletTransfers: this.allowlist?.entries.some(e => e.contract === "native" && e.method === "transfer") && this.allowlist.entries.some(e => e.contract === "token" && e.method === "transfer") ? 1 : 0, musicBatching: 2, musicUploads: this.allowlist?.entries.some(e => e.contract === "native" && e.method === "approve") ? 1 : 0, privateMessaging: 2, messagingNonceOrdering: 1, messagingFastConfirmation: 1, messagingResponsiveAllocation: 1, pendingResourceRefusal: 1, paidMembershipMana: 1 },
       rewardSettlement: this.rewards?.status ?? {
         state: this.config.autoSettleRewards ? "degraded" : "disabled",
         lastCheckedAt: null, lastSettledAt: null, lastError: this.config.autoSettleRewards ? stateMessage(this.state, this.options) : null,
@@ -453,10 +455,15 @@ export class SponsorService {
     const { payee, operations, transaction } = validated;
     let budgetAccount: string | undefined;
     if (this.mana) { try { budgetAccount = await this.manaAccount(validated); } catch (error) { this.refuse(error); } }
+    // Only verified account ownership and this deployment's on-chain schedule
+    // can grant membership sponsorship. Wallet balances and HTTP flags cannot.
+    let membership;
+    try { membership = budgetAccount ? await this.paidMembership(budgetAccount) : undefined; }
+    catch (error) { this.refuse(error); }
     let paidMusic;
     try { paidMusic = await musicAllowance(client, sponsor, payee, transaction.operations ?? []); }
     catch (error) { this.refuse(error); }
-    const reservation = this.quota.reserve(budgetAccount ?? paidMusic?.key ?? payee, paidMusic?.units ?? operations.length, at, paidMusic?.limit ?? this.limits.dailyOps);
+    const reservation = this.quota.reserve(budgetAccount ?? paidMusic?.key ?? payee, paidMusic?.units ?? operations.length, at, membership ? Number.MAX_SAFE_INTEGER : paidMusic?.limit ?? this.limits.dailyOps);
     if (!reservation.ok) {
       this.refuse(new SponsorRefusal("quota_exceeded", reservation.message, { retryAfterSec: reservation.retryAfterSec }));
     }
@@ -464,7 +471,7 @@ export class SponsorService {
       try {
         const head = await provider.getHeadInfo();
         if (!Number.isSafeInteger(Number(head.head_block_time)) || Number(head.head_block_time) > this.now() + 60000 || this.now() - Number(head.head_block_time) > 180000) throw new SponsorRefusal("temporarily_unavailable", "Chain RPC is stale");
-        this.mana.reserve(transaction.id!, budgetAccount!, String(transaction.header!.rc_limit), Number(head.head_topology.height), at, await provider.getAccountRc(sponsor));
+        this.mana.reserve(transaction.id!, budgetAccount!, String(transaction.header!.rc_limit), Number(head.head_topology.height), at, await provider.getAccountRc(sponsor), !!membership);
       } catch (error) { reservation.release(); this.refuse(error); }
     }
     // Never touch the user's transaction after it was signed: only append the sponsor signature.
@@ -519,6 +526,25 @@ export class SponsorService {
       throw new SponsorRefusal("invalid_transaction", `transaction reverted${logs.length ? `: ${logs.join("; ")}` : ""}`, { logs, receipt });
     }
     return { transaction: response, receipt };
+  }
+
+  /** Read entitlement from this deployment's schedule using the chain timestamp. */
+  private async paidMembership(account: string): Promise<{ tier: number; expiresAt: string } | undefined> {
+    if (!this.deployment?.memberships) return;
+    try {
+      const result = await this.client!.reads.token.get_membership({ account });
+      const at = Number(result?.timestamp);
+      // The schedule uses chain time. Never reuse a positive entitlement after
+      // expiry, or turn a failed/stale chain read into a misleading free limit.
+      if (!Number.isSafeInteger(at) || at <= 0 || Math.abs(at - this.now()) > 180000) throw new Error("Stale membership response");
+      const active = result?.values.find(value => value.quote.account === account &&
+        value.quote.contract_id === this.deployment!.contracts.token.address && value.quote.version === 1 &&
+        [1, 2, 3].includes(value.quote.tier) && value.periods.length >= 2 &&
+        Number(value.periods[0]) <= at && Number(value.periods.at(-1)) > at);
+      return active ? { tier: active.quote.tier, expiresAt: active.periods.at(-1)! } : undefined;
+    } catch {
+      throw new SponsorRefusal("temporarily_unavailable", "Membership status is temporarily unavailable; retry shortly");
+    }
   }
 
   /** Resolve from verified operation arguments, never from an arbitrary HTTP account. */
@@ -598,7 +624,9 @@ export class SponsorService {
       const resolved = identity && await client.reads.identity.resolve_actor({ account: body.account, device: body.signer, capability: 0 });
       if (!resolved?.ok || resolved.signer !== body.signer) throw new SponsorRefusal("invalid_signature", "Allowance requires the current owner or authorized device");
     }
-    return this.mana.allowance(body.account, this.now());
+    const allowance = this.mana.allowance(body.account, this.now());
+    const membership = await this.paidMembership(body.account);
+    return membership ? { ...allowance, unlimited: true, dailyRc: null, remainingRc: null, resetsAt: null, membership } : { ...allowance, unlimited: false };
   }
   async manaUtilization() {
     const { client, provider, sponsor } = this.serving();

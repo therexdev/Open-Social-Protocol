@@ -29,10 +29,11 @@ export async function kaiRequest(service: string, path: string, init: RequestIni
         return value;
       }
       const message = value?.error?.message || value?.error || "KAI is temporarily unavailable.";
+      const pricing = value?.error?.code === "PURCHASE_PRICE_UNAVAILABLE" || /Validated purchase pricing is unavailable/i.test(String(message));
       const rpc = value?.error?.code === "koin_rpc_unavailable" || message === LEGACY_RPC_ERROR;
       const retryHeader = response.headers.get("Retry-After");
       if (retryHeader && /^\d+$/.test(retryHeader)) retryAfter = Number(retryHeader) * 1000;
-      throw Object.assign(new Error(rpc ? "KAI is taking longer than usual to connect to Koinos. Please try again shortly." : String(message)), {
+      throw Object.assign(new Error(pricing ? "The KOIN purchase price is temporarily unavailable. No payment was started. Your wallet funds and existing credits are still available. Try again shortly." : rpc ? "KAI is taking longer than usual to connect to Koinos. Please try again shortly." : String(message)), {
         status: response.status, code: value?.error?.code,
         retryable: rpc || [429, 502, 503, 504].includes(response.status),
       });

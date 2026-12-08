@@ -12,11 +12,12 @@ const contract = Signer.fromSeed("chat-groups-contract").getAddress();
 const apps: Awaited<ReturnType<typeof createServer>>[] = [];
 afterEach(async () => { for (const app of apps.splice(0)) await app.close(); });
 
-async function fixture(enabled = true) {
-  const deployment = { ...fixtureDeployment(), economy: "token-free" as const }, now = Date.now();
+async function fixture(enabled = true, paid = false) {
+  const deployment = { ...fixtureDeployment(), economy: "token-free" as const, memberships: paid }, now = Date.now();
   let currentOwner = owner.getAddress();
   const provider = fakeProvider({ rc: { [payer.getAddress()]: "100000000000", [relay.getAddress()]: "0" }, onRead: op => {
     if (op.entry_point === ABIS.identity.methods.get_identity!.entry_point) return encode("identity.get_identity_result", { value: { account: owner.getAddress(), owner: currentOwner } });
+    if (op.entry_point === ABIS.token.methods.get_membership!.entry_point) return encode("token.get_membership_result", { timestamp: String(now), values: [{quote:{account:owner.getAddress(),contract_id:deployment.contracts.token.address,version:1,tier:1},periods:[String(now-1000),String(now+86400000)]}] });
     return undefined;
   } });
   provider.getHeadInfo = async () => ({ head_block_time: String(now), head_topology: { id: "head", height: "100", previous: "previous" }, head_state_merkle_root: "root", last_irreversible_block: "90" });
@@ -50,6 +51,18 @@ it("uses the existing pool with an unfunded relay and shares the member's ordina
   await Transaction.prepareTransaction(another); await relay.signTransaction(another);
   await expect(f.sponsor.sponsor(another)).rejects.toThrow(/allowance exhausted/);
   expect(f.provider.sent).toHaveLength(2);
+});
+
+it("checks the group member's paid term instead of the relay wallet for daily sponsorship",async()=>{
+  const f=await fixture(true,true);
+  for(let i=1;i<=3;i++){
+    const tx=await f.sponsor.prepare(relay.getAddress(),[f.operation]);
+    tx.header!.nonce=nonceValue(i);delete tx.id;
+    await Transaction.prepareTransaction(tx);await relay.signTransaction(tx);
+    await f.sponsor.sponsor(tx);
+  }
+  expect(f.provider.sent).toHaveLength(3);
+  expect(f.service.mana!.allowance(owner.getAddress(),f.now).reservedRc).toBe("600000000");
 });
 
 it("does not sponsor group operations until explicitly configured and refuses other relay keys", async () => {
