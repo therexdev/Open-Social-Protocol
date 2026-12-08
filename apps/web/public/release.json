@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "independent-members-0.17.0",
+  "release": "chat-attachments-edit-drafts-0.17.1",
   "claimsFeedLoading": 3,
   "reactionManaPreference": 1,
   "claimsShareMenu": 1,
@@ -254,5 +254,9 @@
   "paidMembershipMana": 1,
   "independentMembershipService": 1,
   "membershipSignerRotation": 1,
-  "independentMainnetRpc": 1
+  "independentMainnetRpc": 1,
+  "chatAttachmentButtonSubmitFix": 1,
+  "confirmedEditRecovery": 1,
+  "compactPendingEdits": 1,
+  "discardUnsentEdit": 1
 }

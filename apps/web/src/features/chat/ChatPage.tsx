@@ -21,7 +21,7 @@ import {canShareChatMessage,prepareChatPost,stageChatPost} from "./shareMessage"
 
 const time=(ms:number)=>new Date(ms).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
 const date=(ms:number)=>new Date(ms).toLocaleDateString([],{month:"short",day:"numeric"});
-function ChatIcon({name,label,onClick,disabled=false}:{name:IconName;label:string;onClick:()=>void;disabled?:boolean}){return <button className="chat-icon" aria-label={label} title={label} onClick={onClick} disabled={disabled}><Icon name={name}/></button>;}
+function ChatIcon({name,label,onClick,disabled=false}:{name:IconName;label:string;onClick:()=>void;disabled?:boolean}){return <button type="button" className="chat-icon" aria-label={label} title={label} onClick={onClick} disabled={disabled}><Icon name={name}/></button>;}
 export function GroupAvatar({group,me,name}:{group:ChatGroup;me:string;name:(a:string)=>string}){
   if(group.kind==="direct"){const peer=group.members.find(m=>m.account!==me)?.account??me;return <Avatar account={peer} name={name(peer)} preview={false}/>;}
   return <span className="chat-group-avatar">{group.picture?<img src={group.picture} alt=""/>:group.name.trim().split(/\s+/).slice(0,2).map(v=>v[0]).join("").toUpperCase()||<Icon name="people"/>}</span>;

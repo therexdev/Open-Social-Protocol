@@ -923,6 +923,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .pending-posts:not(:empty) { margin-bottom: 1.1rem; }
 .pending-post { border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
 .pending-post .post-meta { color: var(--muted); }
+.pending-edit { padding: .8rem 1rem; }
+.pending-edit-status { display: flex; align-items: center; gap: .5rem; }
+.pending-edit > p { margin: .4rem 0; font-size: .85rem; color: var(--muted); }
+.pending-edit > .row { margin-top: .5rem; flex-wrap: wrap; }
 .pending-actions { border-top: 1px solid var(--border); padding-top: .75rem; }
 .pending-actions p { font-size: .85rem; color: var(--muted); }
 .post-needs-attention { border-color: var(--danger); }

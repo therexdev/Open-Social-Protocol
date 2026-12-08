@@ -336,6 +336,36 @@ describe("background publication", () => {
     expect(outcome.reconciled).toBe(true);
     expect(provider.sent).toHaveLength(0);
   });
+
+  it.each([false, true])("recognizes a confirmed edit when the attempt lookup lags (confirmation races: %s)", async races => {
+    const session = await openSession(), { protocol, indexer, provider } = chainFor(session.identity.account);
+    const postId = new Uint8Array(32).fill(81), previous = new Uint8Array(32).fill(82), hash = new Uint8Array(32).fill(83);
+    const draft = { ...newDraft(session.identity.account, { text: "Already saved", audience: 0, mediaUrls: [],
+      edit: { postId: toBase64url(postId), previousVersion: toBase64url(previous), versionNumber: 2 } }), state: "failed" as const,
+      publication: { postId: toBase64url(postId), contentHash: toBase64url(hash), epoch: 0, recipients: [], txId: "saved-edit-tx" } };
+    const read = vi.spyOn(protocol.reads.publications, "get_post").mockResolvedValue({ value: {
+      author: draft.account, state: 0, audience: 0, latest_version: hash, version_count: 2,
+    } } as never);
+    if (races) read.mockResolvedValueOnce({ value: { author: draft.account, state: 0, audience: 0, latest_version: previous, version_count: 1 } } as never);
+    await saveDraft(session, draft);
+    const outcome = await publishDraft({ session, protocol, indexer, payment: "self-only", background: true }, { draft });
+    expect(outcome).toMatchObject({ postId: toBase64url(postId), reconciled: true, txId: "saved-edit-tx" });
+    expect((await listDrafts(session))[0]?.state).toBe("published"); expect(provider.sent).toHaveLength(0);
+  });
+
+  it("keeps a conflicting edit when another payload wins the same version", async () => {
+    const session = await openSession(), { protocol, indexer, provider } = chainFor(session.identity.account);
+    const postId = new Uint8Array(32).fill(84), previous = new Uint8Array(32).fill(85), hash = new Uint8Array(32).fill(86);
+    const draft = { ...newDraft(session.identity.account, { text: "My saved changes", audience: 0, mediaUrls: [],
+      edit: { postId: toBase64url(postId), previousVersion: toBase64url(previous), versionNumber: 2 } }), state: "failed" as const,
+      publication: { postId: toBase64url(postId), contentHash: toBase64url(hash), epoch: 0, recipients: [] } };
+    vi.spyOn(protocol.reads.publications, "get_post").mockResolvedValue({ value: {
+      author: draft.account, state: 0, audience: 0, latest_version: new Uint8Array(32).fill(87), version_count: 2,
+    } } as never);
+    await saveDraft(session, draft);
+    await expect(publishDraft({ session, protocol, indexer, payment: "self-only" }, { draft })).rejects.toThrow("This post changed after the editor opened.");
+    expect((await listDrafts(session))[0]?.text).toBe("My saved changes"); expect(provider.sent).toHaveLength(0);
+  });
 });
 
 it("keeps a quote draft when the contract upgrade is absent and rejects changed or private sources before submission", async () => {

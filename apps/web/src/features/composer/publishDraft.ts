@@ -113,6 +113,15 @@ async function completeDraft(deps: PublishDeps, draft: DraftRecord, outcome: Pub
 export async function reconcileDraft(deps: PublishDeps, draft: DraftRecord): Promise<PublishOutcome | undefined> {
   const existing = await findExistingPost(deps.protocol, draft.account, draft.attemptId);
   if (existing) return completeDraft(deps, draft, { postId: toBase64url(existing), reconciled: true });
+  // RPC nodes can briefly disagree while an edit confirms. A matching version
+  // and fingerprint prove our saved payload landed even if the attempt lookup
+  // has not caught up. A version number alone could belong to another editor.
+  if (draft.edit && draft.publication?.postId === draft.edit.postId && draft.publication.contentHash) {
+    const record = (await deps.protocol.reads.publications.get_post({ post_id: bytesOf(draft.edit.postId) }))?.value;
+    if (record?.author === draft.account && record.state === LIFECYCLE.ACTIVE &&
+        record.version_count === draft.edit.versionNumber && toBase64url(record.latest_version) === draft.publication.contentHash)
+      return completeDraft(deps, draft, { postId: draft.edit.postId, txId: draft.publication.txId, reconciled: true });
+  }
   if (!draft.serverJob && draft.publication?.signedTransaction && draft.media?.some(item => item.stagedUpload || item.videoPoster?.stagedUpload)) {
     const endpoint=mediaStorageEndpoint(deps.protocol)?.replace(/\/v1\/media\/?$/, "") + "/v1/publication-jobs";
     if (endpoint.startsWith("https://")) {
@@ -189,7 +198,16 @@ export async function publishDraft(deps: PublishDeps, request: PublishRequest, p
         (parent.audience === AUDIENCE.FRIENDS && (await currentEpoch(protocol, parent.author)) !== guard.friendsEpoch))
       throw new PublishError("The readers of this thread changed. Reopen the original post to compose a new private reply.");
   };
-  await checkThread();
+  try { await checkThread(); }
+  catch (error) {
+    // Confirmation can arrive between the initial attempt lookup and this
+    // version check. Resolve the saved edit before reporting a stale editor.
+    if (draft.edit && draft.publication?.contentHash) {
+      const existing = await reconcileDraft(deps, draft);
+      if (existing) return existing;
+    }
+    throw error;
+  }
   if (audienceChanged && !draft.publication?.operations) {
     const media = request.media ?? draft.media?.map(m => ({ ...m, contentHash: bytesOf(m.contentHash) })) ?? [];
     const context={client:protocol,signer:me.signer,payment:deps.payment};

@@ -16,6 +16,34 @@ import { withoutMediaMarkers } from "./mediaPlacement";
 import { PostText } from "../feed/PostText";
 import { MediaPhoto } from "../../components/MediaPhoto";
 
+function PendingEdit({ draft }: { draft: DraftRecord }) {
+  const publishing = usePublishing(), session = useSession();
+  const [error, setError] = useState(""), [discarding, setDiscarding] = useState(false);
+  const failed = draft.state === "failed", unknown = draft.state === "unknown";
+  const conflict = failed && draft.lastError?.startsWith("This post changed after the editor opened.");
+  const discard = async () => {
+    if (!session || discarding) return;
+    setDiscarding(true); setError("");
+    try { await removeDraft(session, draft.id); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    finally { setDiscarding(false); }
+  };
+  return <aside className="post pending-post pending-edit" aria-label={`Your edit: ${failed ? "not saved" : draft.state === "published" ? "saved" : "saving"}`}>
+    <div className="pending-edit-status" role="status"><Icon name={failed ? "info" : draft.state === "published" ? "check" : "clock"} size={18}/><strong>{failed ? "Edit not saved" : unknown ? "Edit still confirming" : draft.state === "published" ? "Edit saved · updating your feed" : "Saving your edit…"}</strong></div>
+    {conflict ? <p>The published post has a newer version. Your changes are saved in Unsent drafts for review.</p> : draft.lastError ? <p>{draft.lastError}</p> : unknown ? <p>Your changes are saved while we check confirmation.</p> : null}
+    <div className="row">
+      <Link className="btn btn-ghost" to={`/post/${draft.edit!.postId}`}>Open current post</Link>
+      {unknown && <Button variant="ghost" onClick={() => void publishing.check()}>Check status</Button>}
+      {failed && <>
+        {!conflict && <Button onClick={() => { setError(""); void publishing.start({ draft }).catch(cause => setError(cause instanceof Error ? cause.message : String(cause))); }}>Try again</Button>}
+        <Link className="btn btn-ghost" to={`/compose?draft=${draft.id}`}>Review saved edit</Link>
+        <Button variant="ghost" disabled={!session || discarding} onClick={() => void discard()}>Discard edit</Button>
+      </>}
+    </div>
+    {error && <p role="alert">{error}</p>}
+  </aside>;
+}
+
 function PendingPost({ draft }: { draft: DraftRecord }) {
   const name = useProfileName(draft.account), publishing = usePublishing();
   const [localError, setLocalError] = useState("");
@@ -60,7 +88,7 @@ export function PendingPosts({ posts, indexed }: { posts: DraftRecord[]; indexed
   const session = useSession();
   useEffect(() => {
     if (!session) return;
-    for (const draft of posts) if (draft.state === "published" && indexedDraft(draft, indexed)) void removeDraft(session, draft.id).catch(() => undefined);
+    for (const draft of posts) if (indexedDraft(draft, indexed)) void removeDraft(session, draft.id).catch(() => undefined);
   }, [session, posts, indexed]);
-  return <div className="post-list pending-posts">{posts.filter(d => !indexedDraft(d, indexed)).map(d => <PendingPost key={d.id} draft={d}/>)}</div>;
+  return <div className="post-list pending-posts">{posts.filter(d => !indexedDraft(d, indexed)).map(d => d.edit ? <PendingEdit key={d.id} draft={d}/> : <PendingPost key={d.id} draft={d}/>)}</div>;
 }
