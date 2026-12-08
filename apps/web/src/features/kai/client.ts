@@ -10,6 +10,7 @@ import { submitAction, withAccountSubmission, type SubmitContext } from "../../t
 import { checkWalletTransfer, transferOutcomeUnknown, walletTransferStore, type PendingWalletTransfer } from "../wallet/walletService";
 import prepaidAbi from "./prepaid-usd-abi.json";
 import { kaiRequest } from "./request";
+import type {PaymentReview} from "../../tx/paymentReview";
 
 const PIN = {
   native: import.meta.env.VITE_OSP_KAI_NATIVE || "19GYjDBVXU7keLbYvMLazsGQn3GTWHjHkK",
@@ -249,14 +250,9 @@ export class KaiClient {
     this.state.messages=[...history,{role:"assistant",content:answer,model:request.model,finishReason:result.choices?.[0]?.finish_reason}];this.state.pendingChat=undefined;await this.save();this.syncSoon();return result;
     } finally {this.sending=false;}
   }
-  async membershipQuote(tier:number,months:number) {
-    const value=await this.call("/membership/quote",{tier,months,intentId:crypto.randomUUID()});
-    const q={...value.quote,chain_id:fromBase64url(value.quote.chain_id),nonce:fromBase64url(value.quote.nonce)} as MembershipQuote;
-    const plan=membershipTerms(tier,months), cfg=(await this.protocol.reads.token.get_membership_config({}))?.value;
-    if(!cfg || cfg.quote_signer!==PIN.verifier || q.account!==this.session.identity.account || q.payer!==this.session.identity.signer.getAddress() || q.usd_cents!==plan.totalCents || q.monthly_credits!==plan.monthlyCredits || q.version!==1 || q.tier!==tier || q.months!==months || toBase64url(q.chain_id)!==toBase64url(fromBase64url(this.protocol.chainId)))throw new Error("Membership quote does not match this account or plan.");
-    const signature=fromBase64url(value.signature), digest=await sha256(concat(new TextEncoder().encode("OSP-MEMBERSHIP-QUOTE-V1"),encode("token.membership_quote",{...q})));
-    if(Signer.recoverAddress(digest,signature)!==cfg.quote_signer)throw new Error("Membership quote signature is invalid.");
-    return {kind:"membership" as const,id:hex(q.nonce),amount:q.amount,totalCents:plan.totalCents,expiresAt:Number(q.expires_at),label:`${plan.name} · ${months} month${months===1?"":"s"}`,operations:await membershipPurchaseOperations(this.protocol,q,signature)};
+  async membershipQuote(tier:number,months:number):Promise<PaymentReview> {
+    const {MemberClient}=await import("../members/client"),client=await MemberClient.create(this.session,this.protocol);
+    try{return await client.membershipQuote(tier,months);}finally{client.close();}
   }
   async cancelChat() {
     const pending=this.state.pendingChat;if(!pending)return;
@@ -310,9 +306,9 @@ export class KaiClient {
     const store=await walletTransferStore(this.session,this.protocol), status=await checkWalletTransfer(ctx,p.transfer,store);
     if(status==="pending")return "Your payment is awaiting network confirmation. It will not be sent again.";
     if(status==="reverted"){await clear();throw new Error("The payment was rejected by the network. No membership or credits were purchased.");}
-    const result=p.kind==="credits" ? await this.call("/credits/confirm",{txId:p.transfer.transaction.id}) : await this.call("/membership/confirm",{id:p.id});
+    const result=p.kind==="credits" ? await this.call("/credits/confirm",{txId:p.transfer.transaction.id}) : await (async()=>{const {MemberClient}=await import("../members/client");const member=await MemberClient.create(this.session,this.protocol);try{return await member.confirm(p.id);}finally{member.close();}})();
     if(result.purchase?.state!=="confirmed" && result.state!=="finalized")return "Payment received. Credits will appear after irreversible confirmation.";
     await clear();return "Purchase confirmed.";
   }
 }
-export interface PaymentReview {kind:"membership"|"credits";id:string;amount:string;totalCents:number;expiresAt:number;label:string;operations:OperationJson[]}
+export type {PaymentReview} from "../../tx/paymentReview";

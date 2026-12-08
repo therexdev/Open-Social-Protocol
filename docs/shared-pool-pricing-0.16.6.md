@@ -1,3 +1,9 @@
+# Superseded by the independent Open Social 0.17.0 rollout
+
+The earlier shared KAI-server pricing installer is retired. Use
+`project-boundary-rollout-0.17.0.md`; membership pricing and signing must run in
+Open Social. The existing frontend/source below is historical context only.
+
 # Shared pool pricing — 0.16.6
 
 The Members page displays the pricing source returned by the KAI service instead

@@ -2,6 +2,7 @@ import {act} from "react";
 import {createRoot,type Root} from "react-dom/client";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {Signer} from "koilib";
+import {MemoryRouter} from "react-router-dom";
 import {newChatGroup,type ChatMessage} from "@osp/sdk";
 import {MessageBubble,sameMessageRun} from "./ChatPage";
 import type {ChatService} from "./service";
@@ -13,7 +14,7 @@ const send=vi.fn(),reply=vi.fn(),edit=vi.fn();
 const service={me:{account:me},send} as unknown as ChatService;
 const people={name:(account:string)=>account===me?"Me":"Alex"} as People;
 const message:ChatMessage={id:"one",sender:peer,device:"peer",createdAt:Date.now(),sequence:1,text:"Hello there",state:"sent",reactions:{}};
-const view=(m=message,joinedBefore=false,joinedAfter=false)=><MessageBubble message={m} group={group} channel={group.channels[0]!} people={people} service={service} onReply={reply} onEdit={edit} pinned={false} joinedBefore={joinedBefore} joinedAfter={joinedAfter}/>;
+const view=(m=message,joinedBefore=false,joinedAfter=false)=><MemoryRouter><MessageBubble message={m} group={group} channel={group.channels[0]!} people={people} service={service} onReply={reply} onEdit={edit} pinned={false} joinedBefore={joinedBefore} joinedAfter={joinedAfter}/></MemoryRouter>;
 beforeEach(async()=>{vi.clearAllMocks();box=document.createElement("div");document.body.append(box);root=createRoot(box);await act(async()=>root.render(view()));});
 afterEach(async()=>{await act(async()=>root.unmount());box.remove();});
 it("opens reaction discs outside the message layout and toggles a reaction",async()=>{

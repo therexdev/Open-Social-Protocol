@@ -1,0 +1,27 @@
+{
+  "name": "@osp/members",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Independent Open Social memberships, USD pricing and signed quotes",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node --experimental-sqlite dist/main.js",
+    "dev": "node --experimental-sqlite --import tsx src/main.ts"
+  },
+  "dependencies": {
+    "@osp/proto": "0.1.0",
+    "@osp/sdk": "0.1.0",
+    "@fastify/cors": "^11.0.0",
+    "fastify": "^5.0.0",
+    "koilib": "^9.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.0.0"
+  }
+}

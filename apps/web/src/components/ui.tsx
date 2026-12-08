@@ -184,4 +184,4 @@ export function Tabs<T extends string>({ value, options, onChange, label }: { va
     </div>
   );
 }
-import { VerificationBadge } from "../features/kai/VerificationBadge";
+import { VerificationBadge } from "../features/members/VerificationBadge";

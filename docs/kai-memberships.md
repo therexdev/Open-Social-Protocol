@@ -38,12 +38,13 @@ It does not migrate OSAT balances or change its reserve accounting. Membership
 payments use an exact KOIN approval, purchase, and zero-approval cleanup in one
 atomic transaction. Version 1 USD prices and credit allocations are checked by
 the contract. The quote signs chain, contract, account, owner, tier, term, amounts,
-expiry and a single-use nonce. Quotes last at most five minutes.
+expiry and a single-use nonce. The contract permits quotes up to five minutes; the independent service uses at most 60 seconds.
 
-KAI's existing validated price adapter issues the KOIN conversion; a raw DEX spot
-price is not accepted. Quote unavailability pauses purchases, not existing paid
-terms. Standalone credits reuse KAI's existing signed quote and two-operation
-purchase contract. The browser rebuilds those operations locally and verifies
+Open Social's independent Members service reads and verifies its chosen public
+pool reference and signs the KOIN conversion using an Open Social-owned key.
+KAI does not set or sign membership prices. Quote unavailability pauses new
+purchases; existing paid terms remain recorded in Open Social. Standalone AI
+credits reuse KAI's own signed credit quote and two-operation purchase contract. The browser rebuilds those operations locally and verifies
 the signed amount against the selected USD amount.
 
 Both flows use the Open Social signing wallet and its Mana. The shared wallet
@@ -52,45 +53,28 @@ broadcast. Unknown outcomes retain the exact transaction ID and are reconciled,
 not sent again. Membership credits are imported only after the payment's block
 is irreversible on the canonical chain. KAI keeps a durable confirmation queue.
 
-## Activation
+## Independent ownership and deployment
 
-This code is not a mainnet activation. Deploy the matching KAI backend branch
-first, with its `docs/OPEN_SOCIAL.md` configuration. The prepared mainnet file
-uses the selected sponsor address `1knyv7SgkKVnhp4DLhtadWybetD1LCbv6` for
-Open Social's membership revenue. The KAI treasury and quote signer must match
-the backend.
+Membership pricing, quote signing and the Members page belong to Open Social.
+The service is `apps/members`, deployed at
+`https://sponsor.opensocial.online/api/members` on the Open Social VPS. Its quote
+key, auth sessions, price cache and purchase intent records are separate from
+KAI. `VITE_OSP_MEMBERS_URL` overrides this Open Social endpoint.
 
-Build and test:
+The one-time transition is documented in `project-boundary-rollout-0.17.0.md`.
+It installs the independent service, retires the misplaced KAI membership issuer,
+and uses `scripts/rotate-membership-signer.ts` to rotate the existing Open Social
+contract's signer. The original contract owner and deployment payer authorize
+that transaction locally; no KAI private key is copied to Open Social. The
+contract upgrade preserves OSAT state, membership receipts, schedules and both
+payment treasuries. KAI's native pricing/verifier configuration is unchanged.
 
-```sh
-npm ci
-node scripts/build.mjs packages/proto packages/sdk apps/web
-cd packages/contracts
-node scripts/build.mjs release token
-node scripts/test.mjs token
-```
-
-Simulate the token upgrade with the existing contract seed and a separate payer:
-
-```sh
-node --import tsx scripts/activate-memberships.ts --network mainnet \
-  --treasury 1knyv7SgkKVnhp4DLhtadWybetD1LCbv6 \
-  --ai-treasury 15CM9Qr4GKREDgqnyXJ8tckPj2biERTM1T \
-  --quote-signer 1HdgLvVRbvrwnF547sbEbmSu5USTu7Gy1K
-```
-
-`--execute` is the explicit broadcast switch. The script checkpoints the signed
-upload before broadcast and checks the deployed config before setting
-`memberships: true` in the deployment manifest. Rebuild the front end afterward.
-Do not replace the existing token address. Subsequent upgrades preserve the
-configured treasuries and signer.
-
-Front-end defaults pin KAI mainnet contracts. `VITE_OSP_KAI_URL` selects the KAI
-service origin. Isolated environments also set `VITE_OSP_KAI_NATIVE`,
-`VITE_OSP_KAI_CREDITS`, `VITE_OSP_KAI_VERIFIER`, and `VITE_OSP_KAI_TREASURY`.
-These are public identifiers, never private keys. The KAI service must allow
-the deployed Open Social origin. DuckDuckGo HTML/Lite enables automatic search
-without a key. An existing backend-only `BRAVE_SEARCH_API_KEY` is optional.
+`VITE_OSP_KAI_URL` continues to select only the embedded agent/AI-credit service.
+The KAI credit contracts, credit signatures, optional KAI account connection,
+model catalog and inference belong to the permitted integration. A KAI outage
+can make its credit/agent panel unavailable while membership quoting and status
+continue independently. Profile badges and paid-member Mana use Open Social's
+own contract directly. Neither requires a KAI account or a KAI desktop update.
 
 ## Saved chats and complete replies
 

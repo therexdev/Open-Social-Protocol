@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "shared-pool-pricing-0.16.6",
+  "release": "independent-members-0.17.0",
   "claimsFeedLoading": 3,
   "reactionManaPreference": 1,
   "claimsShareMenu": 1,
@@ -252,5 +252,7 @@
   "publicChatJoinAttribution": 1,
   "chatShareChannelTargets": 1,
   "paidMembershipMana": 1,
-  "sharedPoolPricingVersion": 1
+  "independentMembershipService": 1,
+  "membershipSignerRotation": 1,
+  "independentMainnetRpc": 1
 }

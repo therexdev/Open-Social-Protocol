@@ -1,5 +1,5 @@
 import { EconomyProvider } from "../features/tokens/EconomyContext";
-import { VerificationContext } from "../features/kai/VerificationBadge";
+import { VerificationContext } from "../features/members/VerificationBadge";
 /**
  * Data-layer wiring for React: the resolved settings, the IndexerClient and (when deployed) the
  * ProtocolClient, rebuilt whenever Settings change.

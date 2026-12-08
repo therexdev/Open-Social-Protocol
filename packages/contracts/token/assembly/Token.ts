@@ -17,6 +17,7 @@ const MAX_SUPPLY: u64 = 1000000; // pilot maximum, not a mainnet economic commit
 export class Token {
   memberships: Memberships = new Memberships();
   init_memberships(args: token.init_memberships_arguments): token.init_memberships_result { this.memberships.init(args.value); return new token.init_memberships_result(); }
+  set_membership_quote_signer(args: token.set_membership_quote_signer_arguments): token.set_membership_quote_signer_result { this.memberships.setQuoteSigner(args.quote_signer); return new token.set_membership_quote_signer_result(); }
   purchase_membership(args: token.purchase_membership_arguments): token.purchase_membership_result { return new token.purchase_membership_result(this.memberships.purchase(args)); }
   get_membership_config(args: token.get_membership_config_arguments): token.get_membership_config_result { return new token.get_membership_config_result(this.memberships.config.get()); }
   get_membership(args: token.get_membership_arguments): token.get_membership_result { return new token.get_membership_result(this.memberships.list(Util.requireAddress(args.account, "account")), Util.now()); }

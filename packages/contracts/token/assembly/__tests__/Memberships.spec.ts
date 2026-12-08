@@ -4,6 +4,7 @@ import { token } from "../proto/token";
 import { identity } from "../proto/identity";
 import { Testing } from "../common/testing";
 import { QUOTE_TIME, QUOTE_CHAIN, QUOTE_SIGNER, signedMembership } from "./membershipFixture";
+import {ROTATED_SIGNER,rotatedMembership} from "./membershipRotationFixture";
 const ID=Base58.decode("122H3z8pc9z9xWpdirvsx1YsbTRwQHEEXu"),ALICE=Base58.decode("1DQzuCcTKacbs9GGScRTU1Hc8BsyARTPqe"),BOB=Base58.decode("1BrPkP7JhBwT4MuRDMWiiysGEu4XkyXuCH"),DEP=Base58.decode("1NvZvWNqDX7t93inmLBvbv6kxhpEZYRFWK");
 let c!:Memberships;
 function setup():void {
@@ -25,6 +26,26 @@ describe("Paid memberships",()=>{
   it("prices every term exactly and keeps $4 monthly on annual plans after credits",()=>{
     expect(membershipPrice(1,1)).toBe(700);expect(membershipPrice(1,3)).toBe(1800);expect(membershipPrice(1,6)).toBe(3300);expect(membershipPrice(1,12)).toBe(6000);
     expect(membershipPrice(2,12)).toBe(8400);expect(membershipPrice(3,12)).toBe(10800);
+  });
+  it("only the contract owner can rotate quote signing authority",()=>{
+    expect(()=>{c.setQuoteSigner(BOB);}).toThrow();
+    Testing.authorize([ID]);c.setQuoteSigner(BOB);
+    expect(Arrays.equal(c.config.get()!.quote_signer!,BOB)).toBe(true);
+    expect(Arrays.equal(c.config.get()!.treasury!,BOB)).toBe(true);
+    expect(Arrays.equal(c.config.get()!.ai_treasury!,DEP)).toBe(true);
+    expect(()=>{c.setQuoteSigner(new Uint8Array(2));}).toThrow();
+  });
+  it("signer rotation preserves paid receipts and rejects the previous signer's new quotes",()=>{
+    const paid=c.purchase(signedMembership());MockVM.commitTransaction();
+    Testing.authorize([ID]);c.setQuoteSigner(BOB);MockVM.commitTransaction();
+    expect(c.list(ALICE).length).toBe(1);
+    expect(c.purchases.get(paid.id!)!.quote!.amount).toBe(paid.quote!.amount);
+    Testing.authorize([ALICE]);expect(()=>{c.purchase(signedMembership());}).toThrow();
+  });
+  it("accepts the independent service's cross-runtime signature after owner rotation",()=>{
+    Testing.authorize([ID]);c.setQuoteSigner(ROTATED_SIGNER);MockVM.commitTransaction();Testing.authorize([ALICE]);
+    const value=c.purchase(rotatedMembership());expect(value.quote!.tier).toBe(2);expect(value.quote!.monthly_credits).toBe(3000);
+    expect(value.quote!.amount).toBe(9000000000);expect(c.list(ALICE).length).toBe(1);
   });
   it("rejects altered conversion, terms, allocation and payer",()=>{
     expect(()=>{const a=signedMembership();a.quote!.amount++;c.purchase(a);}).toThrow();

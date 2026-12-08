@@ -112,9 +112,9 @@ it("syncs auto-lock 0 from another tab and preserves it on reload", () => {
   } finally { stop(); }
 });
 
-it('upgrades the old mainnet RPC default to Koinos AI with public backups and preserves custom lists',()=>{
+it('upgrades old mainnet defaults to independent public RPCs and preserves custom lists',()=>{
   const store=createSettingsStore({storage:memoryStringStorage(),env});store.getState().update({network:'mainnet',rpcUrls:['https://api.koinos.io/']});
-  const result=resolveSettings(store.getState(),{env});expect(result.rpcUrls).toEqual(['https://api.koinosai.com/','https://api.koinos.io','https://api.koinosblocks.com']);
+  const result=resolveSettings(store.getState(),{env});expect(result.rpcUrls).toEqual(['https://api.koinos.io','https://api.koinosblocks.com']);
   store.getState().update({rpcUrls:['https://custom-node.test','https://backup.test']});
   expect(resolveSettings(store.getState(),{env}).rpcUrls).toEqual(['https://custom-node.test','https://backup.test']);
 });
@@ -131,4 +131,12 @@ it("defaults older devices to the right hand and preserves a left-hand choice ac
   expect(createSettingsStore({ storage, env }).getState().postActionHand).toBe("left");
   restored.getState().reset();
   expect(createSettingsStore({ storage, env }).getState().postActionHand).toBe("right");
+});
+
+it('migrates the previously shipped KAI RPC preset without changing a custom node list',()=>{
+ const store=createSettingsStore({storage:memoryStringStorage(),env});
+ for(const rpcUrls of [['https://api.koinosai.com/'],['https://api.koinosai.com/','https://api.koinos.io','https://api.koinosblocks.com']]){
+  store.getState().update({network:'mainnet',rpcUrls});expect(resolveSettings(store.getState(),{env}).rpcUrls).toEqual(['https://api.koinos.io','https://api.koinosblocks.com']);
+ }
+ store.getState().update({rpcUrls:['https://my-node.example']});expect(resolveSettings(store.getState(),{env}).rpcUrls).toEqual(['https://my-node.example']);
 });

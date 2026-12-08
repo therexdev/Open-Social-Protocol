@@ -429,6 +429,18 @@ export class Token {
     return res;
   }
 
+  set_membership_quote_signer(
+    args: token.set_membership_quote_signer_arguments
+  ): token.set_membership_quote_signer_result {
+    // const quote_signer = args.quote_signer;
+
+    // YOUR CODE HERE
+
+    const res = new token.set_membership_quote_signer_result();
+
+    return res;
+  }
+
   purchase_membership(
     args: token.purchase_membership_arguments
   ): token.purchase_membership_result {

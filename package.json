@@ -16,15 +16,16 @@
     "apps/accounts",
     "apps/web",
     "apps/extension",
-    "apps/chat"
+    "apps/chat",
+    "apps/members"
   ],
   "scripts": {
     "build": "node scripts/build.mjs packages/proto packages/sdk apps/web apps/extension && node scripts/package-browser-plugin.mjs",
-    "build:all": "node scripts/build.mjs packages/proto packages/sdk packages/contracts apps/indexer apps/sponsor apps/chat apps/web apps/extension && node scripts/package-browser-plugin.mjs",
+    "build:all": "node scripts/build.mjs packages/proto packages/sdk packages/contracts apps/indexer apps/sponsor apps/chat apps/members apps/web apps/extension && node scripts/package-browser-plugin.mjs",
     "build:contracts": "node scripts/build.mjs packages/contracts",
     "build:web": "node scripts/build.mjs packages/proto packages/sdk apps/web apps/extension && node scripts/package-browser-plugin.mjs",
     "build:extension": "node scripts/build.mjs packages/proto packages/sdk apps/extension",
-    "test": "node scripts/test.mjs",
+    "test": "node scripts/check-project-boundaries.mjs && node scripts/test.mjs",
     "test:contracts": "npm run test -w packages/contracts",
     "typecheck": "node scripts/workspaces.mjs typecheck",
     "lint": "node scripts/workspaces.mjs lint",
@@ -42,7 +43,9 @@
     "test:private-messaging:testnet": "tsc -p scripts/tsconfig.web-tests.json && node --import tsx scripts/test-private-messaging-testnet.ts",
     "package:plugin": "node scripts/package-browser-plugin.mjs",
     "accounts": "npm run start -w apps/accounts",
-    "chat": "npm run start -w apps/chat"
+    "chat": "npm run start -w apps/chat",
+    "members": "npm run start -w apps/members",
+    "check:boundaries": "node scripts/check-project-boundaries.mjs"
   },
   "devDependencies": {
     "@types/jsdom": "^30.0.0",

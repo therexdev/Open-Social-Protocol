@@ -19,7 +19,7 @@ import { ComposerPage } from "../../../web/src/features/composer/ComposerPage";
 import { PostPage } from "../../../web/src/features/post/PostPage";
 import { ProfilePage } from "../../../web/src/features/profile/ProfilePage";
 import { HandleProfilePage } from "../../../web/src/features/profile/HandleProfilePage";
-import { GroupsPage, CollectionPage } from "../../../web/src/features/library/LibraryPages";
+import { SpacesPage, CollectionPage } from "../../../web/src/features/library/LibraryPages";
 import { FriendsPage } from "../../../web/src/features/friends/FriendsPage";
 import { MessagesPage } from "../../../web/src/features/messages/MessagesPage";
 import { MusicPage } from "../../../web/src/features/music/MusicPage";
@@ -36,7 +36,7 @@ import { PostExperienceProvider } from "../../../web/src/features/feed/PostExper
 import { VideosPage } from "../../../web/src/features/media/VideosPage";
 import { ImagesPage } from "../../../web/src/features/media/ImagesPage";
 import { KaiPage } from "../../../web/src/features/kai/KaiPage";
-import { AccountPage } from "../../../web/src/features/kai/AccountPage";
+import { AccountPage } from "../../../web/src/features/members/AccountPage";
 
 function AccountGate({ children }: { children: ReactNode }) {
   const status=useVault(s=>s.status), location=useLocation();
@@ -57,7 +57,7 @@ export function ExtensionRoutes() {
     <Route path="/post/:postId" element={<PostPage/>}/>
     <Route path="/u/:account" element={<ProfilePage/>}/>
     <Route path="/me" element={<AccountGate><OwnProfile/></AccountGate>}/>
-    <Route path="/groups" element={<AccountGate><GroupsPage/></AccountGate>}/>
+    <Route path="/groups" element={<AccountGate><SpacesPage/></AccountGate>}/>
     <Route path="/collections/:id" element={<CollectionPage/>}/>
     <Route path="/friends" element={<AccountGate><FriendsPage/></AccountGate>}/>
     <Route path="/messages" element={<AccountGate><MessagesPage/></AccountGate>}/>

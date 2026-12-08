@@ -736,6 +736,7 @@ export interface MembershipQuote { chain_id: Uint8Array; contract_id: string; ac
 export interface MembershipPurchase { id: Uint8Array; quote: MembershipQuote; periods: string[]; transaction_id: Uint8Array; block_height: string; }
 export interface TokenWriteMethods {
   init_memberships: { value: MembershipConfig };
+  set_membership_quote_signer: { quote_signer: Address };
   purchase_membership: { quote: MembershipQuote; signature: Bytes };
   init_appreciation: { identity: Address; publications: Address; native_token: Address };
   deposit_appreciation: { account: Address; payer: Address; value: U64; nonce: Bytes };

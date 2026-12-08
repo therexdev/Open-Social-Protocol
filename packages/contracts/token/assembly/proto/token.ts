@@ -5895,6 +5895,77 @@ export namespace token {
     constructor() {}
   }
 
+  export class set_membership_quote_signer_arguments {
+    static encode(
+      message: set_membership_quote_signer_arguments,
+      writer: Writer
+    ): void {
+      const unique_name_quote_signer = message.quote_signer;
+      if (unique_name_quote_signer !== null) {
+        writer.uint32(10);
+        writer.bytes(unique_name_quote_signer);
+      }
+    }
+
+    static decode(
+      reader: Reader,
+      length: i32
+    ): set_membership_quote_signer_arguments {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new set_membership_quote_signer_arguments();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1:
+            message.quote_signer = reader.bytes();
+            break;
+
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    quote_signer: Uint8Array | null;
+
+    constructor(quote_signer: Uint8Array | null = null) {
+      this.quote_signer = quote_signer;
+    }
+  }
+
+  @unmanaged
+  export class set_membership_quote_signer_result {
+    static encode(
+      message: set_membership_quote_signer_result,
+      writer: Writer
+    ): void {}
+
+    static decode(
+      reader: Reader,
+      length: i32
+    ): set_membership_quote_signer_result {
+      const end: usize = length < 0 ? reader.end : reader.ptr + length;
+      const message = new set_membership_quote_signer_result();
+
+      while (reader.ptr < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          default:
+            reader.skipType(tag & 7);
+            break;
+        }
+      }
+
+      return message;
+    }
+
+    constructor() {}
+  }
+
   export class purchase_membership_arguments {
     static encode(
       message: purchase_membership_arguments,

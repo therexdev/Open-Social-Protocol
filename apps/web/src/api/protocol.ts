@@ -48,7 +48,7 @@ export function protocolReadPriority(deployment: Deployment): RpcReadPriority {
 
 export function createProtocolClient(resolved: ResolvedSettings, options: CreateProtocolOptions = {}): ProtocolClient | undefined {
   if (!resolved.deployment) return undefined;
-  const rpc = options.provider ?? new BrowserRpcProvider(resolved.rpcUrls.length > 0 ? resolved.rpcUrls : resolved.deployment.rpc, resolved.deployment.chainId, { readPriority: protocolReadPriority(resolved.deployment), batchReadEndpoints: ["https://api.koinosai.com"] });
+  const rpc = options.provider ?? new BrowserRpcProvider(resolved.rpcUrls.length > 0 ? resolved.rpcUrls : resolved.deployment.rpc, resolved.deployment.chainId, { readPriority: protocolReadPriority(resolved.deployment) });
   const sponsors = new SponsorPool(resolved.sponsorUrls, {
     expectedChainId: resolved.deployment.chainId,
     ...(options.fetch && { fetch: options.fetch as (input: string, init?: RequestInit) => Promise<Response> }),

@@ -295,5 +295,5 @@ export function App({ vault = defaultVault, settings, services }: AppProps) {
 }
 import { KaiPage } from "./features/kai/KaiPage";
 import "./features/kai/kai.css";
-import { AccountPage } from "./features/kai/AccountPage";
+import { AccountPage } from "./features/members/AccountPage";
 import { PostExperienceProvider } from "./features/feed/PostExperience";

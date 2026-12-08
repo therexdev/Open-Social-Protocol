@@ -184,7 +184,9 @@ export function resolveSettings(settings: Settings, options: ResolveOptions = {}
   const env = options.env ?? ENV;
   const deployment = deployments[settings.network];
   // Upgrade the former single mainnet default; retain custom endpoint lists.
-  const legacyMainnet = settings.network === "mainnet" && settings.rpcUrls.length === 1 && settings.rpcUrls[0]?.replace(/\/+$/, "") === "https://api.koinos.io";
+  const storedRpc=settings.rpcUrls.map(value=>value.replace(/\/+$/,""));
+  // Migrate only previously shipped defaults; preserve operator/user overrides.
+  const legacyMainnet = settings.network === "mainnet" && ((storedRpc.length === 1 && ["https://api.koinos.io","https://api.koinosai.com"].includes(storedRpc[0]!)) || JSON.stringify(storedRpc)===JSON.stringify(["https://api.koinosai.com","https://api.koinos.io","https://api.koinosblocks.com"]));
   const rpcUrls = legacyMainnet ? presetRpc(settings.network, deployments) : settings.rpcUrls.length > 0 ? settings.rpcUrls : env.rpcUrls.length > 0 ? env.rpcUrls : presetRpc(settings.network, deployments);
   const indexerUrl = (settings.indexerUrl || env.indexerUrl || deployment?.indexers?.[0] || "").replace(/\/+$/, "");
   const sponsorUrls = settings.sponsorUrls.length > 0 ? settings.sponsorUrls : env.sponsorUrls.length > 0 ? env.sponsorUrls : (deployment?.sponsors ?? []);

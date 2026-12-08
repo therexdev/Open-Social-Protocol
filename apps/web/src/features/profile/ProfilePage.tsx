@@ -132,4 +132,4 @@ export function ProfilePage({ resolvedAccount, resolvedHandle }: { resolvedAccou
     </div>
   );
 }
-import { VerificationBadge } from "../kai/VerificationBadge";
+import { VerificationBadge } from "../members/VerificationBadge";

@@ -5,7 +5,6 @@
   "contract": "1J7FY3j9vWRXBF4yUrtPNoDnJWAWdBXXci",
   "identity": "14Cd94zpxDJdozDhRR6h7aoPyjmDSEbV7y",
   "rpc": [
-    "https://api.koinosai.com/",
     "https://api.koinos.io",
     "https://api.koinosblocks.com"
   ],

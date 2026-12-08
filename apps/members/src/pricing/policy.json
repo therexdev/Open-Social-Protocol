@@ -1,0 +1,19 @@
+{
+  "rpcUrls": [
+    "https://ethereum-rpc.publicnode.com",
+    "https://eth-mainnet.public.blastapi.io"
+  ],
+  "usdtFeed": "0x3e7d1eab13ad0104d2750b8863b489d65364e32d",
+  "policy": {
+    "version": 1,
+    "windowSeconds": 0,
+    "maxPriceAgeMs": 1800000,
+    "maxQuoteMs": 60000,
+    "maxUsdtAgeMs": 86400000,
+    "maxUsdtDeviationBps": 100,
+    "maxSlippageBps": 200,
+    "minLiquidity": "1000000000000",
+    "minProbeUsdtAtoms": "10000000",
+    "usdtSource": "ethereum:chainlink:0x3e7d1eab13ad0104d2750b8863b489d65364e32d"
+  }
+}

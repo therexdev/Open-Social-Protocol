@@ -39,6 +39,15 @@ export class Memberships {
     System.require(c.version == 1 && !Arrays.equal(c.treasury!, this.id) && !Arrays.equal(c.ai_treasury!, this.id), "invalid membership configuration");
     this.config.put(c);
   }
+  setQuoteSigner(address: Uint8Array | null): void {
+    System.requireAuthority(authority.authorization_type.contract_call, this.id);
+    const c = this.config.get();
+    System.require(c != null, "memberships are not activated");
+    c!.quote_signer = Util.requireAddress(address, "membership quote signer");
+    this.config.put(c!);
+    // Existing receipts, schedules, OSAT balances and treasuries are unchanged.
+    System.event("osp.token.membership_quote_signer_updated", Protobuf.encode(c!, token.membership_config.encode), []);
+  }
   list(account: Uint8Array): token.membership_purchase[] {
     const values = this.schedules.get(account)!.values, active = new Array<token.membership_purchase>(), now = Util.now();
     for (let i = 0; i < values.length; i++) if (values[i].periods[values[i].periods.length - 1] > now) active.push(values[i]);
