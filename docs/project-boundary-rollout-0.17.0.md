@@ -10,6 +10,11 @@ Open Social membership contract currently trusts KAI's credit-verifier key, so
 both the independent service and the owner-authorized signer rotation below are
 needed. Moving a price setting alone does not separate the projects.
 
+The operator's pre-migration audit confirms KAI is on the required
+`0e696e55fc60ac24680d4cc2931ec32a2e665777` release. Open Social's sponsor and
+indexer still prefer the KAI-hosted RPC, and no independent Members service is
+listed. These read-only reports verify the starting point, not an installation.
+
 ## 1. Open Social VPS: install its independent service
 
 On **osp-harbinger**, extract `OpenSocial-Members-Service-0.17.0.zip` into a new
@@ -120,8 +125,10 @@ sudo bash use-independent-rpc.sh
 sudo node audit-project-boundaries.mjs
 ```
 
-The helper retains the installed sponsor image and Compose overrides (including
-the paid-member Mana exemption), changes only Open Social's public RPC endpoint
+The helper pins the exact running sponsor and indexer image IDs, disables image
+pulls, preserves the existing Compose overrides and verifies both image IDs after
+restart. This retains the installed sponsor code, including its Mana policy,
+while changing only Open Social's public RPC endpoint
 settings, and restarts its sponsor/indexer/chat services. It never changes KAI
 runtime settings or restores a database. Keep its printed Compose override for
 future updates. Custom frontend RPC overrides are preserved; known previously

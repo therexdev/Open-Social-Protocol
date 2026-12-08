@@ -87,6 +87,9 @@ availability.
   behavior, receipt verification and the independently rotated signer.
 - Owner-rotation checkpoint/finality tests, source-boundary guard, artifact
   checksums and an isolated bundled-service smoke with outgoing network denied.
+- Three configuration-rollout tests against a fake Docker daemon: exact image
+  and Compose-override preservation, pre-mutation refusal of ambiguous state,
+  and detection of an unexpected image after restart.
 - Live independent pool read and immediate saved-cache restart with all outgoing
   network calls disabled.
 
@@ -96,6 +99,35 @@ was submitted in this audit session.
 
 ## Coverage and remaining live verification
 
+### Operator-provided pre-migration server reports
+
+The owner supplied the following read-only audit results on 2026-12-08. They
+corroborate the source/public-endpoint findings and identify the installed base;
+they do not show that any migration command has been run.
+
+| Host | Observed installed state | Consequence |
+| --- | --- | --- |
+| `koinos-scheduler` | `kai-koin-prepaid.service` active under its own user, release `0e696e55fc60ac24680d4cc2931ec32a2e665777` | Matches the cleanup updater's required installed release |
+| `koinos-scheduler` | Open Social `legacyQuoteSigner` and native KAI `nativeCreditVerifier` both `1HdgLvVRbvrwnF547sbEbmSu5USTu7Gy1K`; native pricing still `koindx-vusdt-usd-reference` | Shared authority persists; independent Open Social service/key and contract rotation are still needed |
+| `osp-harbinger` | `osp-chat.service` active; Open Social sponsor and indexer in Docker; no `osp-members.service` listed | Existing social infrastructure is on Open Social; independent membership service is not present in the report |
+| `osp-harbinger` | Sponsor and indexer `OSP_RPC` start with `https://api.koinosai.com`, followed by the two independent public endpoints | Real remaining infrastructure dependency; apply the configuration-only RPC helper |
+
+The reported running sponsor image is
+`sha256:84cc5b9fa62fb78461d1a4e8b317dd7e1c3bc06abafaace0a30293672b27514d`;
+the indexer image is
+`sha256:380a6590111595bdcfd3528c29bda541f8957974589a69e9665727cc132b95d6`.
+The RPC helper now pins whichever exact IDs are running, disables image pulls,
+and verifies them after restart. It preserves installed application code and
+Compose overrides rather than resolving a potentially changed image tag.
+
+`openSocialUsesKaiRpc: false` on the KAI host only reports that no inspected
+Open Social infrastructure there uses that RPC. It is not a clean bill of health
+for the shared quote signer, KAI membership issuer or other server. Likewise,
+`KAI_OPEN_SOCIAL_CONFIG` remains necessary for the approved agent/credit adapter;
+deleting that entire configuration would break the permitted integration.
+
+### Remaining verification
+
 The audit covers the inspected Open Social, KAI service, KAI Core and Koin Vault
 repository snapshots and public endpoints. It does not prove the state of every
 private plugin, uninspected repository or installed machine. A redacted read-only
@@ -104,8 +136,8 @@ origins, selected public config and the dedicated quote key's permissions. Run
 it on both VPSs before and after cutover; it prints no secret key content,
 tokens, database rows or private file hashes.
 
-Private on-server reports have not been provided in this session. Service
-installation, one-time KAI cleanup, the original owner's on-chain upgrade/signer
+Pre-migration redacted server reports have been provided as recorded above.
+Service installation, one-time KAI cleanup, the original owner's on-chain upgrade/signer
 rotation and publication of the corrected frontend remain deployment steps.
 Afterward require the independent Open Social `/readiness` response to show
 `ready: true`, matching service/on-chain signer and current verified pricing.
