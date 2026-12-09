@@ -22,6 +22,7 @@ const surface = () => box.querySelector("article")!;
 function pointer(type: string, x = 160, y = 240, target: Element = surface(), pointerType = "mouse") {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
   Object.defineProperties(event, { pointerType: { value: pointerType }, pointerId: { value: 1 }, isPrimary: { value: true } }); target.dispatchEvent(event);
+  if (type === "pointermove" && vi.isFakeTimers()) vi.advanceTimersByTime(17);
 }
 it("has no extra action button and supports the context-menu keyboard shortcut and Escape", async () => {
   expect(box.querySelector("button")).toBeNull();
@@ -85,7 +86,7 @@ function touch(type: string,x:number,y:number,target:Element=surface(),identifie
   const point = { identifier,clientX:x,clientY:y,target };
   const event = new Event(type,{bubbles:true,cancelable:true});
   Object.defineProperties(event,{touches:{value:type === "touchend" || type === "touchcancel" ? [] : [point]},changedTouches:{value:[point]}});
-  target.dispatchEvent(event);return event;
+  target.dispatchEvent(event);if(type === "touchmove" && vi.isFakeTimers())vi.advanceTimersByTime(17);return event;
 }
 it("tracks a real touch past pointer cancellation, highlights on/off targets, and selects only on lift",async()=>{
   vi.useFakeTimers();
@@ -169,4 +170,42 @@ it.each(["post","message"] as const)("pulses once on hold and each new %s bubble
   await act(async()=>{touch("touchmove",700,700);touch("touchmove",targets.reply!.x,targets.reply!.y);});expect(vibrate).toHaveBeenCalledTimes(3);
   await act(async()=>{useSettings.getState().update({hapticStrength:0});touch("touchmove",700,700);touch("touchmove",targets.share!.x,targets.share!.y);});expect(vibrate).toHaveBeenCalledTimes(3);
   await act(async()=>touch("touchcancel",0,0));delete (navigator as any).vibrate;useSettings.setState({hapticStrength:3});
+});
+
+it("tracks mouse slides and lift outside the original message without leaving a stuck menu", async () => {
+  vi.useFakeTimers(); await act(async () => root.render(<View variant="message"/>));
+  await act(async () => { pointer("pointerdown", 250, 400); vi.advanceTimersByTime(400); });
+  const target = bubbleTargets().reply!;
+  await act(async () => { pointer("pointermove", target.x, target.y, document.body); pointer("pointerup", target.x, target.y, document.body); });
+  expect(run).toHaveBeenCalledExactlyOnceWith("reply"); expect(document.querySelector('[role="menu"]')).toBeNull();
+  await act(async () => { touch("touchstart", 250, 400); vi.advanceTimersByTime(400); });
+  expect(document.querySelector('[role="menu"]')).not.toBeNull();
+});
+
+it("clears every lifted bubble while sliding away, blocks text selection and ignores a native touch context menu", async () => {
+  vi.useFakeTimers(); await act(async () => root.render(<View variant="message"/>));
+  await act(async () => { touch("touchstart", 250, 400); vi.advanceTimersByTime(400); });
+  const menu = document.querySelector<HTMLElement>('[role="menu"]')!, top = menu.style.top, targets = bubbleTargets();
+  expect(parseFloat(top) + 44).toBeLessThanOrEqual(400 - 48);
+  const select = new Event("selectstart", { bubbles: true, cancelable: true });
+  await act(async () => { surface().dispatchEvent(select); surface().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 250, clientY: 400 })); });
+  expect(select.defaultPrevented).toBe(true); expect(menu.style.top).toBe(top);
+  for (const action of actions) {
+    const point = targets[action.id]!;
+    await act(async () => touch("touchmove", point.x, point.y));
+    expect([...menu.querySelectorAll(".is-target")].map(button => (button as HTMLElement).dataset.postAction)).toEqual([action.id]);
+  }
+  await act(async () => touch("touchmove", 700, 700));
+  expect(menu.querySelector(".is-target")).toBeNull();
+  await act(async () => touch("touchend", 700, 700)); expect(run).not.toHaveBeenCalled();
+});
+
+it("cancels a held gesture on interruption and recovers on the next hold", async () => {
+  vi.useFakeTimers();
+  await act(async () => { touch("touchstart", 250, 400); vi.advanceTimersByTime(400); window.dispatchEvent(new Event("blur")); });
+  expect(document.querySelector('[role="menu"]')).toBeNull(); expect(surface().hasAttribute("data-holding")).toBe(false);
+  await act(async () => { touch("touchstart", 250, 400); vi.advanceTimersByTime(400); });
+  const point = bubbleTargets().share!;
+  await act(async () => { touch("touchmove", point.x, point.y); touch("touchend", point.x, point.y); });
+  expect(run).toHaveBeenCalledExactlyOnceWith("share");
 });

@@ -11,4 +11,4 @@
 :root[data-appearance^=classic-] .feed-view-control button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);box-shadow:none}
 :root[data-appearance^=classic-] .settings-content .card,:root[data-appearance^=classic-] :is(.conversation-replies,.replies-card) .post{box-shadow:none;background:0 0}
 :root[data-appearance^=classic-] .post-action-bubble:is(:focus-visible,.is-target):not(:disabled) .post-action-disc{background:var(--accent);color:var(--accent-text)}
-@media (hover:hover) and (pointer:fine){:root[data-appearance^=classic-] .btn-primary:hover:not(:disabled){background:var(--palette-accent-strong)}:root[data-appearance^=classic-] .post-action-bubble:hover:not(:disabled) .post-action-disc{background:var(--accent);color:var(--accent-text)}}
+@media (hover:hover) and (pointer:fine){:root[data-appearance^=classic-] .btn-primary:hover:not(:disabled){background:var(--palette-accent-strong)}:root[data-appearance^=classic-] .post-action-orbit:not([data-input="touch"]) .post-action-bubble:hover:not(:disabled) .post-action-disc{background:var(--accent);color:var(--accent-text)}}

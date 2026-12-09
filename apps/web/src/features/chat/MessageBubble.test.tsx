@@ -16,7 +16,7 @@ const people={name:(account:string)=>account===me?"Me":"Alex"} as People;
 const message:ChatMessage={id:"one",sender:peer,device:"peer",createdAt:Date.now(),sequence:1,text:"Hello there",state:"sent",reactions:{}};
 const view=(m=message,joinedBefore=false,joinedAfter=false)=><MemoryRouter><MessageBubble message={m} group={group} channel={group.channels[0]!} people={people} service={service} onReply={reply} onEdit={edit} pinned={false} joinedBefore={joinedBefore} joinedAfter={joinedAfter}/></MemoryRouter>;
 beforeEach(async()=>{vi.clearAllMocks();box=document.createElement("div");document.body.append(box);root=createRoot(box);await act(async()=>root.render(view()));});
-afterEach(async()=>{await act(async()=>root.unmount());box.remove();});
+afterEach(async()=>{await act(async()=>root.unmount());box.remove();vi.useRealTimers();vi.restoreAllMocks();});
 it("opens reaction discs outside the message layout and toggles a reaction",async()=>{
   const article=box.querySelector("article")!,markup=box.querySelector(".chat-bubble")!.innerHTML;
   await act(async()=>box.querySelector<HTMLButtonElement>(".chat-bubble-menu")!.click());
@@ -50,4 +50,18 @@ it("supports keyboard dismissal, reply, and closes a menu when its message is re
   expect(reply).toHaveBeenCalledExactlyOnceWith(message);
   await act(async()=>button().click());await act(async()=>root.render(view({...message,deleted:true})));
   expect(document.querySelector('[role="menu"]')).toBeNull();
+});
+
+it("does not also swipe-reply after a held slide selects a reaction", async () => {
+  vi.useFakeTimers(); const text = box.querySelector(".chat-message-text")!;
+  const touch = (type: string, x: number, y: number) => {
+    const point = { identifier: 11, clientX: x, clientY: y, target: text }, event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { touches: { value: type === "touchend" ? [] : [point] }, changedTouches: { value: [point] } });
+    text.dispatchEvent(event);
+  };
+  await act(async () => { touch("touchstart", 150, 400); vi.advanceTimersByTime(400); });
+  const button = document.querySelector<HTMLButtonElement>('[aria-label="React 👀"]')!;
+  vi.spyOn(button, "getBoundingClientRect").mockReturnValue({ left: 220, right: 268, top: 360, bottom: 410, width: 48, height: 50 } as DOMRect);
+  await act(async () => { touch("touchmove", 244, 385); vi.advanceTimersByTime(17); touch("touchend", 244, 385); });
+  expect(send).toHaveBeenCalledOnce(); expect(reply).not.toHaveBeenCalled();
 });

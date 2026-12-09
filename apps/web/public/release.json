@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "chat-attachments-edit-drafts-0.17.1",
+  "release": "chat-gestures-previews-0.17.2",
   "claimsFeedLoading": 3,
   "reactionManaPreference": 1,
   "claimsShareMenu": 1,
@@ -258,5 +258,9 @@
   "chatAttachmentButtonSubmitFix": 1,
   "confirmedEditRecovery": 1,
   "compactPendingEdits": 1,
-  "discardUnsentEdit": 1
+  "discardUnsentEdit": 1,
+  "smoothChatHoldActions": 2,
+  "aboveThumbChatActions": 1,
+  "chatAttachmentThumbnails": 1,
+  "chatAttachmentPreviewRail": 1
 }
