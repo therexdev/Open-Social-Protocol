@@ -63,7 +63,7 @@ function schedule<T>(gate: Gate, read: boolean, priority: number, run: () => Pro
 }
 const gates = new Map<string, Gate>();
 const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
-const readOnly = new Set(["chain.read_contract", "chain.get_head_info", "chain.get_chain_id", "chain.get_account_nonce", "chain.get_account_rc", "chain.invoke_system_call", "chain.get_resource_limits", "block_store.get_blocks_by_id", "block_store.get_blocks_by_height", "transaction_store.get_transactions_by_id", "mempool.get_pending_transactions"]);
+const readOnly = new Set(["chain.read_contract", "chain.get_head_info", "chain.get_chain_id", "chain.get_account_nonce", "chain.get_account_rc", "chain.invoke_system_call", "chain.get_resource_limits", "block_store.get_blocks_by_id", "block_store.get_blocks_by_height", "transaction_store.get_transactions_by_id", "mempool.get_pending_transactions", "account_history.get_account_history"]);
 
 /** koilib's browser transport otherwise starts every concurrent read immediately,
  * and a CORS-hidden 429 becomes an unhelpful, repeatedly retried TypeError. */

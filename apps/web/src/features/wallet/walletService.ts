@@ -4,6 +4,7 @@ import { humanizeError, SubmissionDeferredError, submitAction, withAccountSubmis
 import { deriveAesKey, EncryptedStore } from "../../vault/encryptedStore";
 import { defaultStorage } from "../../vault/storage";
 import type { Session } from "../../vault/store";
+import { findSupersededTransaction, SUPERSEDED_PAYMENT_MESSAGE, type SupersededTransaction } from "../../tx/supersededTransaction";
 
 export interface WalletReview { balance: WalletBalance; to: string; amount: string; all: boolean; account: string; exchange?: "buy" | "redeem" }
 export interface PendingWalletTransfer extends WalletReview { transaction: TransactionJson; createdAt: number; kind?: "reaction-tip" }
@@ -93,7 +94,8 @@ export async function sendWalletTransfer(ctx: SubmitContext, review: WalletRevie
 }
 class WalletChainMismatchError extends Error {}
 interface WalletConfirmation { receipt: TransactionReceipt; block: { blockId: string; blockNumber?: number } }
-async function walletConfirmation(ctx: SubmitContext, pending: PendingWalletTransfer): Promise<WalletConfirmation | undefined> {
+type WalletResolution = WalletConfirmation | { superseded: SupersededTransaction };
+async function walletConfirmation(ctx: SubmitContext, pending: PendingWalletTransfer): Promise<WalletResolution | undefined> {
   const client = ctx.client;
   if (await client.provider.getChainId() !== client.chainId) throw new WalletChainMismatchError("Wallet RPC chain mismatch.");
   const id = pending.transaction.id;
@@ -102,27 +104,33 @@ async function walletConfirmation(ctx: SubmitContext, pending: PendingWalletTran
   // koilib.wait downloading full blocks on every queued tip recovery poll.
   let included;
   try { included = client.provider instanceof Provider ? await waitForInclusion(client.provider, id, 1500) : await client.provider.wait(id, "byTransactionId", 1500); }
-  catch { return undefined; }
+  catch {
+    const superseded = await findSupersededTransaction(client, pending.transaction, ctx.signer.getAddress());
+    return superseded ? { superseded } : undefined;
+  }
   const blocks = await client.provider.getBlocksById([included.blockId], { returnBlock: false, returnReceipt: true });
   const receipt = blocks.block_items.find(b => b.block_id === included.blockId)?.receipt?.transaction_receipts?.find(r => r.id === id);
   if (!receipt || receipt.rpc_error) return undefined;
   return { receipt, block: included };
 }
-async function settleWalletConfirmation(ctx: SubmitContext, pending: PendingWalletTransfer, store: TransferStore, { receipt }: WalletConfirmation): Promise<void> {
+async function settleWalletConfirmation(ctx: SubmitContext, pending: PendingWalletTransfer, store: TransferStore, resolution: WalletResolution): Promise<void> {
   const id = pending.transaction.id;
   await withAccountSubmission(ctx, async () => {
     if ((await store.load())?.transaction.id === id) await store.clear();
   });
   const key = walletActivityKey(ctx.client, pending.account, ctx.signer.getAddress());
   const current = useWalletActivity.getState().activities[key];
-  if (pending.kind !== "reaction-tip" && (!current?.transactionId || current.transactionId === id))
-    reportWalletActivity(ctx, pending, { phase: receipt.reverted ? "failed" : "confirmed", message: receipt.reverted ? "The network rejected this transaction. Review a new transaction before trying again." : walletCompleted(pending), transactionId: id });
+  if (pending.kind !== "reaction-tip" && (!current?.transactionId || current.transactionId === id)) {
+    const rejected = "superseded" in resolution || resolution.receipt.reverted;
+    const message = "superseded" in resolution ? SUPERSEDED_PAYMENT_MESSAGE : resolution.receipt.reverted ? "The network rejected this transaction. Review a new transaction before trying again." : walletCompleted(pending);
+    reportWalletActivity(ctx, pending, { phase: rejected ? "failed" : "confirmed", message, transactionId: id });
+  }
 }
-export async function checkWalletTransfer(ctx: SubmitContext, pending: PendingWalletTransfer, store: TransferStore): Promise<"confirmed" | "reverted" | "pending"> {
+export async function checkWalletTransfer(ctx: SubmitContext, pending: PendingWalletTransfer, store: TransferStore): Promise<"confirmed" | "reverted" | "superseded" | "pending"> {
   const confirmed = await walletConfirmation(ctx, pending);
   if (!confirmed) return "pending";
   await settleWalletConfirmation(ctx, pending, store, confirmed);
-  return confirmed.receipt.reverted ? "reverted" : "confirmed";
+  return "superseded" in confirmed ? "superseded" : confirmed.receipt.reverted ? "reverted" : "confirmed";
 }
 
 /** Purchases and redemptions share the encrypted pending-transaction journal. */
@@ -174,7 +182,7 @@ const reactionTips = new Map<string, Promise<unknown>>();
 const reactionIntents = new Map<string, Promise<ReactionTipResult>>();
 const nextTipCheck = () => new Promise<void>(resolve => setTimeout(resolve, 3000));
 
-async function confirmedWalletPayment(ctx: SubmitContext, pending: PendingWalletTransfer, store: TransferStore): Promise<WalletConfirmation | undefined> {
+async function confirmedWalletPayment(ctx: SubmitContext, pending: PendingWalletTransfer, store: TransferStore): Promise<WalletResolution | undefined> {
   let confirmed;
   try { confirmed = await walletConfirmation(ctx, pending); }
   catch (error) { if (error instanceof WalletChainMismatchError) throw error; return undefined; }
@@ -242,6 +250,7 @@ export function sendReactionAppreciation(ctx: SubmitContext, operations: Operati
           for (;;) {
             const confirmed = await confirmedWalletPayment(ctx, saved, store);
             if (confirmed) {
+              if ("superseded" in confirmed) throw new Error(SUPERSEDED_PAYMENT_MESSAGE);
               assertNotReverted(saved.transaction, confirmed.receipt);
               return { transaction: saved.transaction, receipt: confirmed.receipt, events: decodeReceiptEvents(confirmed.receipt, ctx.client.deployment), rcUsed: confirmed.receipt.rc_used ?? "0", sponsored: saved.transaction.header?.payer !== ctx.signer.getAddress(), sponsor: saved.transaction.header?.payer, refusals: [], block: confirmed.block };
             }

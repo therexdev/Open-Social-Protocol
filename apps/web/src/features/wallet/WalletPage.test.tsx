@@ -62,6 +62,20 @@ it("restores a pending transfer after reload and disables new sends", async () =
   expect(container.textContent).toContain("Transfer confirmed"); expect(h.send).not.toHaveBeenCalled();
 });
 
+it("clears a replaced payment with a truthful notice and re-enables review without resending", async () => {
+  h.load.mockResolvedValue({ balance: native, amount: "100000000", to: "bob", transaction: { id: "replaced-id" } });
+  await render();
+  h.check.mockImplementation(async () => { h.load.mockResolvedValue(undefined); return "superseded"; });
+  await click("Check transfer status");
+  expect(container.textContent).toContain("The saved payment request was replaced");
+  expect(container.textContent).toContain("Nothing was resent");
+  expect(container.textContent).not.toContain("The recipient received the tokens");
+  expect(container.textContent).not.toContain("replaced-id");
+  await fill("Recipient address", "bob"); await fill("Amount", "1");
+  expect([...container.querySelectorAll("button")].find(button => button.textContent === "Review transfer")?.disabled).toBe(false);
+  expect(h.send).not.toHaveBeenCalled(); expect(h.exchange).not.toHaveBeenCalled();
+});
+
 const funded = { ...native, balance: "10000000000", available: "10000000000" };
 function appreciation() {
   h.client.deployment.appreciation = true;

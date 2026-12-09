@@ -7,6 +7,7 @@ import { humanizeError } from "../../tx/submit";
 import { resolveWalletRecipient } from "./resolveRecipient";
 import { useMe, useSession, useSubmitContext } from "../session";
 import { checkWalletTransfer, sendAppreciationExchange, sendWalletTransfer, useWalletActivity, walletActivityBusy, walletActivityKey, walletTransferStore, type PendingWalletTransfer, type TransferStore, type WalletReview } from "./walletService";
+import { SUPERSEDED_PAYMENT_MESSAGE } from "../../tx/supersededTransaction";
 
 export function WalletPage() {
   const me = useMe(), { protocol } = useServices();
@@ -113,7 +114,7 @@ function WalletPanel() {
       if (state === "pending") { if (manual) setNotice("Confirmation is still pending. Your saved transaction will be checked automatically; it has not been sent again."); }
       else {
         setPending(await store.load()); setReview(undefined);
-        setNotice(state === "confirmed" ? pending.exchange === "buy" ? "Purchase confirmed. Your OSAT is available." : pending.exchange === "redeem" ? "Redemption confirmed. Your KOIN is available." : "Transfer confirmed. The recipient received the tokens." : "The network rejected the transaction. You can review a new transaction.");
+        setNotice(state === "superseded" ? SUPERSEDED_PAYMENT_MESSAGE : state === "confirmed" ? pending.exchange === "buy" ? "Purchase confirmed. Your OSAT is available." : pending.exchange === "redeem" ? "Redemption confirmed. Your KOIN is available." : "Transfer confirmed. The recipient received the tokens." : "The network rejected the transaction. You can review a new transaction.");
         await refresh();
       }
     } catch (e) { if (manual && alive.current) setError(humanizeError(e)); }

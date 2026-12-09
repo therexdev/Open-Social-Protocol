@@ -116,6 +116,33 @@ it("clears a pending transfer only after its canonical block receipt is availabl
   expect(pending).toBeUndefined();
 });
 
+function replacedPayment() {
+  const original = { ...transaction, header: { chain_id: client.chainId, nonce: "KAE=", payee: me.account, payer: other.account } } as TransactionJson;
+  const replacement = { ...original, header: { ...original.header! }, id: "replacement" };
+  client.provider.wait = vi.fn().mockRejectedValue(Error("Original not included"));
+  client.provider.call = vi.fn(async method => method === "chain.get_account_nonce" ? { nonce: "KAI=" } : { values: [{ trx: { transaction: replacement } }] }) as never;
+  client.provider.getTransactionsById = vi.fn(async () => ({ transactions: [{ transaction: replacement, containing_blocks: ["final"] }] })) as never;
+  client.provider.getHeadInfo = vi.fn(async () => ({ head_topology: { id: "head", height: "120" }, last_irreversible_block: "110" })) as never;
+  client.provider.getBlocksById = vi.fn(async () => ({ block_items: [{ block_id: "final", block_height: "100", block: { id: "final", header: { height: "100" }, transactions: [replacement] }, receipt: { transaction_receipts: [{ id: "replacement", reverted: false }] } }] })) as never;
+  client.provider.getBlocks = vi.fn(async () => [{ block_id: "final", block_height: "100" }]) as never;
+  return original;
+}
+
+it("releases a provably replaced transfer without reporting it paid or submitting anything", async () => {
+  pending = { ...review, transaction: replacedPayment(), createdAt: Date.now() };
+  expect(await checkWalletTransfer(ctx, pending, store)).toBe("superseded");
+  expect(pending).toBeUndefined(); expect(submitAction).not.toHaveBeenCalled();
+  const activity = useWalletActivity.getState().activities[walletActivityKey(client, me.account, me.signer.getAddress())];
+  expect(activity).toMatchObject({ phase: "failed" }); expect(activity?.message).toContain("Nothing was resent");
+});
+
+it("does not clear a newer journal record when an old replaced transfer finishes checking", async () => {
+  const old = { ...review, transaction: replacedPayment(), createdAt: Date.now() };
+  pending = { ...old, transaction: { ...old.transaction, id: "new-payment" } };
+  expect(await checkWalletTransfer(ctx, old, store)).toBe("superseded");
+  expect(pending?.transaction.id).toBe("new-payment"); expect(store.clear).not.toHaveBeenCalled();
+});
+
 async function tipping(post = 1) {
   client.deployment.appreciation = true;
   vi.spyOn(client.reads.token, "get_appreciation_balance").mockResolvedValue({ value: "100000000" });
@@ -206,6 +233,27 @@ it("checks an existing saved wallet payment automatically before sending a new t
   expect(submitAction).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(3000); await job;
   expect(submitAction).toHaveBeenCalledTimes(1);
+  expect(pending).toBeUndefined();
+});
+
+it("unblocks a new heart behind a provably replaced wallet payment without replaying the old payment", async () => {
+  const operations = await tipping(); pending = { ...review, transaction: replacedPayment(), createdAt: Date.now() };
+  await sendReactionAppreciation(ctx, operations, review, store);
+  expect(submitAction).toHaveBeenCalledOnce(); expect(vi.mocked(submitAction).mock.calls[0]![1]).toEqual(operations);
+  expect(pending).toBeUndefined();
+});
+
+it("ends an uncertain tip after proof of replacement and releases the next queued intent", async () => {
+  const first = await tipping(), second = await tipping(2), original = replacedPayment();
+  vi.mocked(submitAction).mockImplementationOnce(async (_ctx, _ops, options) => {
+    await options.beforeSubmit?.(); await options.beforeBroadcast?.(original);
+    throw new ActionError("Pending", new TransactionOutcomeUnknownError(original, fakeReceipt(original, { rpc_error: "timeout" })));
+  });
+  const one = expect(sendReactionAppreciation(ctx, first, review, store)).rejects.toThrow("Nothing was resent");
+  const two = sendReactionAppreciation(ctx, second, review, store);
+  await one; await two;
+  expect(submitAction).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(submitAction).mock.calls.map(call => call[1])).toEqual([first, second]);
   expect(pending).toBeUndefined();
 });
 it("saves later queued reactions for free if earlier tips spend the remaining OSAT", async () => {

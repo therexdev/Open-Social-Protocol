@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "chat-gestures-previews-0.17.2",
+  "release": "payment-recovery-0.17.3",
   "claimsFeedLoading": 3,
   "reactionManaPreference": 1,
   "claimsShareMenu": 1,
@@ -95,7 +95,7 @@
   "revisionHistoryCards": 1,
   "publicationRecovery": 2,
   "membershipBadgeImages": 1,
-  "reactionTipQueue": 2,
+  "reactionTipQueue": 3,
   "readableTransactionNotices": 1,
   "videoReels": 2,
   "masonryFeed": 1,
@@ -262,5 +262,7 @@
   "smoothChatHoldActions": 2,
   "aboveThumbChatActions": 1,
   "chatAttachmentThumbnails": 1,
-  "chatAttachmentPreviewRail": 1
+  "chatAttachmentPreviewRail": 1,
+  "supersededWalletRecovery": 1,
+  "staleTipQueueRecovery": 1
 }
