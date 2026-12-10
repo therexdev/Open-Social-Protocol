@@ -9,7 +9,7 @@ import { ComposerForm, type ComposerFormProps } from "../composer/ComposerForm";
 import { usePostContent } from "../feed/usePostContent";
 import { threadFriends } from "./replyAudience";
 
-export function PrivateReply({post,editor,onSubmitted,onCancel}:{post:PostView;editor?:ComposerFormProps;onSubmitted:NonNullable<ComposerFormProps["onSubmitted"]>;onCancel:()=>void}) {
+export function PrivateReply({post,editor,docked=false,onSubmitted,onCancel}:{post:PostView;editor?:ComposerFormProps;docked?:boolean;onSubmitted:NonNullable<ComposerFormProps["onSubmitted"]>;onCancel:()=>void}) {
   const opened = usePostContent(post);
   const { protocol, indexer } = useServices();
   const me = useVault(s => s.session?.identity.account);
@@ -47,6 +47,6 @@ export function PrivateReply({post,editor,onSubmitted,onCancel}:{post:PostView;e
       defaultAudience={moveToThread ? AUDIENCE.CUSTOM : editor?.defaultAudience ?? (restricted ? AUDIENCE.CUSTOM : AUDIENCE.EVERYONE)}
       replyGuard={restricted ? { parentHash: post.contentHash, friendsEpoch: friends?.epoch } : undefined}
       selectedAccounts={selected} collectionId={post.collectionId} audienceLocked={restricted}
-      compact onSubmitted={onSubmitted} onCancel={onCancel}/>
+      compact dockedReply={docked} onSubmitted={onSubmitted} onCancel={onCancel}/>
   </>;
 }

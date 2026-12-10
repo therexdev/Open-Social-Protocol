@@ -5,7 +5,7 @@
   "backgroundPublishing": 2,
   "privateMessaging": 2,
   "messagingContacts": 1,
-  "release": "payment-recovery-0.17.3",
+  "release": "comment-threads-0.17.4",
   "claimsFeedLoading": 3,
   "reactionManaPreference": 1,
   "claimsShareMenu": 1,
@@ -264,5 +264,11 @@
   "chatAttachmentThumbnails": 1,
   "chatAttachmentPreviewRail": 1,
   "supersededWalletRecovery": 1,
-  "staleTipQueueRecovery": 1
+  "staleTipQueueRecovery": 1,
+  "compactCommentComposer": 1,
+  "fixedCommentDock": 1,
+  "inlineCommentThreads": 1,
+  "flatReplyNesting": 1,
+  "commentParentReferences": 1,
+  "preservedCommentDrafts": 1
 }

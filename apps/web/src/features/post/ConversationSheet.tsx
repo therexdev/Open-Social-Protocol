@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { LIFECYCLE } from "@osp/sdk";
 import { useServices } from "../../api/services";
+import type { PostView } from "../../api/indexer";
 import { subscribeLiveUpdates } from "../../api/liveUpdates";
 import { Icon } from "../../components/Icon";
 import { Button, Empty, Notice, Spinner } from "../../components/ui";
@@ -11,13 +12,14 @@ import { useVault } from "../../vault/context";
 import { errorMessage } from "../../util/format";
 import { useCanAct } from "../session";
 import { usePagedPosts } from "../feed/FeedPage";
-import { PostCard } from "../feed/PostCard";
 import { usePostContent } from "../feed/usePostContent";
 import type { ConversationTarget } from "../feed/PostExperience";
 import { usePublishing } from "../composer/PublishingProvider";
 import { PendingPosts } from "../composer/PendingPosts";
-import { PrivateReply } from "./PrivateReply";
+import { ReplyEditor } from "./ReplyEditor";
 import { PostMarkdown } from "../../components/PostMarkdown";
+import { CommentThread, CommentSummary, scrollToComment } from "./CommentThread";
+import "./comments.css";
 
 /** Read and reply without replacing or remounting the underlying feed. */
 export default function ConversationSheet({ target, onClose }: { target: ConversationTarget; onClose: () => void }) {
@@ -26,7 +28,9 @@ export default function ConversationSheet({ target, onClose }: { target: Convers
   const viewer = session?.identity.account;
   const can = useCanAct(), publishing = usePublishing();
   const [post, setPost] = useState(target.post), [error, setError] = useState("");
-  const [expanded, setExpanded] = useState(false), [replying, setReplying] = useState(false);
+  const [expanded, setExpanded] = useState(false), [replying, setReplying] = useState<string>();
+  const [editors, setEditors] = useState<PostView[]>([]), [revision, setRevision] = useState(0);
+  const [keyboard, setKeyboard] = useState(false);
   const [checking, setChecking] = useState(true), [checkVersion, setCheckVersion] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null), dragged = useRef(false), title = useId();
   const drag = useRef<{ x: number; y: number; at: number; pointerId: number } | undefined>(undefined);
@@ -34,6 +38,17 @@ export default function ConversationSheet({ target, onClose }: { target: Convers
   const snippet = opened ? "content" in opened ? withoutMediaMarkers(opened.content.text) : "message" in opened ? opened.message : "This post is unavailable." : "Opening the original post…";
   const pending = publishing.posts.filter(draft => draft.replyTo === post.postId && !draft.edit);
   const replies = usePagedPosts(cursor => indexer.replies(post.postId, { viewer, ...(cursor && { cursor }), limit: 10 }), [indexer, post.postId, viewer], { indexer });
+  const jump = (id: string) => scrollToComment(dialog.current, id);
+  const startReply = (reply: PostView) => {
+    if (!can.ok || post.state !== LIFECYCLE.ACTIVE || reply.state !== LIFECYCLE.ACTIVE) return;
+    setExpanded(true);
+    setEditors(current => current.some(item => item.postId === reply.postId) ? current : [...current, reply]);
+    setReplying(reply.postId);
+  };
+  const closeEditor = (id: string) => {
+    setEditors(current => current.filter(item => item.postId !== id));
+    setReplying(current => current === id ? undefined : current);
+  };
   useEffect(() => {
     let alive = true, request = 0;
     setChecking(true); setError("");
@@ -54,11 +69,24 @@ export default function ConversationSheet({ target, onClose }: { target: Convers
     return () => { el?.close?.(); document.documentElement.style.overflow = overflow; previous?.focus?.({ preventScroll: true }); };
   }, []);
   useEffect(() => {
+    const viewport = window.visualViewport, el = dialog.current;
+    if (!el) return;
+    const update = () => {
+      const height = viewport?.height ?? window.innerHeight;
+      const bottom = Math.max(0, window.innerHeight - height - (viewport?.offsetTop ?? 0));
+      el.style.setProperty("--comments-height", `${height}px`);
+      el.style.setProperty("--comments-bottom", `${bottom}px`);
+      setKeyboard(window.innerHeight - height > 120);
+    };
+    update(); viewport?.addEventListener("resize", update); viewport?.addEventListener("scroll", update); window.addEventListener("resize", update);
+    return () => { viewport?.removeEventListener("resize", update); viewport?.removeEventListener("scroll", update); window.removeEventListener("resize", update); };
+  }, []);
+  useEffect(() => {
     if (!pending.length) return;
     const timer = setInterval(() => { if (document.visibilityState !== "hidden") { void replies.refresh(true); target.onChanged?.(); } }, 3000);
     return () => clearInterval(timer);
   }, [pending.length, replies.refresh, target.onChanged]);
-  return createPortal(<dialog ref={dialog} className={`conversation-sheet${expanded ? " is-expanded" : ""}`} aria-labelledby={title} data-no-swipe
+  return createPortal(<dialog ref={dialog} className={`conversation-sheet${expanded ? " is-expanded" : ""}${replying ? " is-writing" : ""}${keyboard ? " has-keyboard" : ""}`} aria-labelledby={title} data-no-swipe
     onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientY < rect.top || event.clientX < rect.left || event.clientX > rect.right) onClose(); } }}>
     <div className="conversation-top"
       onPointerDown={event => {
@@ -98,13 +126,18 @@ export default function ConversationSheet({ target, onClose }: { target: Convers
       {replies.error && <Notice kind="error">{replies.error} <Button onClick={() => void replies.refresh()}>Retry</Button></Notice>}
       <PendingPosts posts={pending} indexed={replies.items}/>
       {!replies.loading && !replies.items.length && !pending.length && <Empty>Start the conversation.</Empty>}
-      <div className="conversation-replies">{replies.items.map(reply => <PostCard key={`${reply.postId}:${reply.contentHash}`} post={reply} onChanged={() => void replies.refresh(true)}/>)}</div>
+      <div className="conversation-replies">{replies.items.map(reply => <CommentThread key={`${viewer ?? "public"}:${reply.postId}`} post={reply} onReply={startReply} jump={jump} revision={revision} onChanged={() => { void replies.refresh(true); target.onChanged?.(); }}/>)}</div>
       {replies.loading && <Spinner label="Loading replies"/>}
       {replies.hasMore && <Button onClick={() => void replies.more()} disabled={replies.loading}>Load more replies</Button>}
     </div>
     <div className="conversation-reply-dock">
-      {can.ok && post.state === LIFECYCLE.ACTIVE ? replying ? <PrivateReply post={post} onCancel={() => setReplying(false)} onSubmitted={() => { setReplying(false); void replies.refresh(true); target.onChanged?.(); }}/>
-        : <button type="button" className="conversation-compose-prompt" disabled={checking || !!error} onClick={() => { setExpanded(true); setReplying(true); }}><Icon name="message"/><span>Join the conversation…</span><Icon name="edit" size={18}/></button>
+      {can.ok && post.state === LIFECYCLE.ACTIVE ? <>
+        {editors.map(reply => <div key={`${viewer ?? "public"}:${reply.postId}`} className="conversation-editor-slot" hidden={replying !== reply.postId}>
+          {reply.postId !== post.postId && <button type="button" className="conversation-replying-to" onClick={() => jump(reply.postId)}><span>Replying to</span><CommentSummary post={reply}/></button>}
+          <ReplyEditor postId={reply.postId} active={replying === reply.postId} onCancel={() => closeEditor(reply.postId)} onSubmitted={() => { closeEditor(reply.postId); setRevision(value => value + 1); void replies.refresh(true); target.onChanged?.(); }}/>
+        </div>)}
+        {!replying && <button type="button" className="conversation-compose-prompt" disabled={checking || !!error} onClick={() => startReply(post)}><Icon name="message"/><span>Join the conversation…</span><Icon name="edit" size={18}/></button>}
+        </>
         : <p className="hint">{can.reason || "This post is no longer accepting replies."} {!viewer && <Link to="/welcome" onClick={onClose}>Join Open Social</Link>}</p>}
     </div>
   </dialog>, document.body);

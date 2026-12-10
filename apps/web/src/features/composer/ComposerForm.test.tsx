@@ -84,6 +84,25 @@ async function click(label: string) {
 }
 
 describe("ComposerForm direct publishing", () => {
+  it("publishes a docked reply to the exact parent while keeping actions outside its scrolling body", async () => {
+    transport.hosted = true;
+    container = document.createElement("div"); document.body.append(container); root = createRoot(container);
+    transport.start.mockImplementation(async (request: PublishRequest) => request.draft);
+    const onSubmitted = vi.fn();
+    await act(async () => root.render(<ComposerForm replyTo="nested-comment" defaultAudience={AUDIENCE.CUSTOM} selectedAccounts={["reader"]}
+      audienceLocked dockedReply replyGuard={{ parentHash: "private-parent-version" }} onSubmitted={onSubmitted} onCancel={() => {}}/>));
+    const form = container.querySelector("form")!;
+    expect(form.classList.contains("composer-docked-reply")).toBe(true);
+    expect(form.querySelector(".composer-reply-body .composer-tools")).toBeNull();
+    expect(form.querySelector(":scope > .composer-tools .composer-submit")).not.toBeNull();
+    expect(container.textContent).not.toContain("100,000 characters left");
+    expect(container.querySelector<HTMLSelectElement>("select")!.disabled).toBe(true);
+    await act(async () => setPostText(richInput(), "Reply within the same conversation"));
+    await click("Post");
+    expect(transport.start.mock.calls[0]![0].draft).toMatchObject({ replyTo: "nested-comment", audience: AUDIENCE.CUSTOM,
+      selectedAccounts: ["reader"], replyGuard: { parentHash: "private-parent-version" }, text: "Reply within the same conversation" });
+    expect(onSubmitted).toHaveBeenCalledOnce();
+  });
   it("opens a shared chat message as editable text and publishes only after Post is selected", async () => {
     transport.hosted = true;
     container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);

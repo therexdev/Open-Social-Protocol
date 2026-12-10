@@ -15,7 +15,7 @@ import { PollCard } from "../polls/PollCard";
 import { OsatEarned } from "../tipping/OsatEarned";
 import { PostEconomyActions } from "../tokens/PostEconomyActions";
 /** One post in a list or on its page: author, audience, decrypted body, media, reactions. */
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AUDIENCE, LIFECYCLE } from "@osp/sdk";
 import type { PostView } from "../../api/indexer";
@@ -139,6 +139,8 @@ export interface PostCardProps {
   reel?: { active: boolean; nearby?: boolean; mediaIndex: number };
   presentation?: "image";
   eagerMedia?: boolean;
+  /** Comments stay inside their conversation rather than opening another post. */
+  comment?: { onReply: () => void; onReplies: () => void; reference?: ReactNode };
 }
 
 const standaloneClaim = ({ post, expanded, reel, presentation }: PostCardProps) => !expanded && !reel && presentation !== "image" && post.state === LIFECYCLE.ACTIVE && post.audience === AUDIENCE.EVERYONE && !post.collectionId && !!post.poll?.definition.forecast;
@@ -148,7 +150,7 @@ export function PostCard(props: PostCardProps) {
 }
 
 /** Reuse verified, locally opened content when a tag result has already read it. */
-export function OpenedPostCard({ post: original, onChanged, expanded = false, content, reel, presentation, eagerMedia }: PostCardProps & { content: PostContent | undefined }) {
+export function OpenedPostCard({ post: original, onChanged, expanded = false, content, reel, presentation, eagerMedia, comment }: PostCardProps & { content: PostContent | undefined }) {
   const navigate = useNavigate(), article = useRef<HTMLElement>(null);
   const post = useLivePostStats(original, article, !standaloneClaim({ post: original, expanded, reel, presentation }));
   const name = useProfileName(post.author);
@@ -206,16 +208,16 @@ export function OpenedPostCard({ post: original, onChanged, expanded = false, co
   </div>;
 
   return (
-    <article ref={article} tabIndex={expanded ? undefined : 0} aria-keyshortcuts="Shift+F10" data-openable={!expanded && !showKai || undefined}
+    <article ref={article} tabIndex={expanded || comment ? undefined : 0} aria-keyshortcuts="Shift+F10" data-openable={!expanded && !comment && !showKai || undefined}
       onClick={event => {
-        if (expanded || showKai || turn || event.defaultPrevented || (event.target as Element).closest(POST_CONTROL) || window.getSelection()?.toString()) return;
+        if (expanded || comment || showKai || turn || event.defaultPrevented || (event.target as Element).closest(POST_CONTROL) || window.getSelection()?.toString()) return;
         navigate(`/post/${post.postId}`);
       }}
-      onKeyDown={event => { if (!expanded && !showKai && !turn && event.target === event.currentTarget && event.key === "Enter") { event.preventDefault(); navigate(`/post/${post.postId}`); } }}
+      onKeyDown={event => { if (!expanded && !comment && !showKai && !turn && event.target === event.currentTarget && event.key === "Enter") { event.preventDefault(); navigate(`/post/${post.postId}`); } }}
       className={`post post-${audience === AUDIENCE.EVERYONE ? "public" : "friends"}${showKai ? " is-assistant" : ""}${turn ? ` post-turn-${turn}` : ""}${reel ? " reel-post" : ""}${presentation === "image" ? " image-post" : ""}`} aria-label={`Post by ${name}`}>
       {experience && <PostActionMenu host={article} disabled={showKai || !!turn} actions={[
               { id: "appreciate", label: "Appreciate", icon: "heart", disabled: !can.ok || deleted, run: () => reaction.current?.open() },
-              { id: "reply", label: "Reply", icon: "message", run: () => experience.openConversation(post, onChanged) },
+              { id: "reply", label: "Reply", icon: "message", disabled: !!comment && (!can.ok || deleted), run: () => comment ? comment.onReply() : experience.openConversation(post, onChanged) },
               { id: "share", label: "Share", icon: "share", run: () => share.current?.open() },
               { id: "kai", label: "Ask KAI", icon: "kai", disabled: !readable || deleted, run: ask },
             ]}/>}
@@ -234,7 +236,8 @@ export function OpenedPostCard({ post: original, onChanged, expanded = false, co
           ))}
         </div>
       )}
-      {post.replyTo && !expanded && (
+      {comment?.reference}
+      {post.replyTo && !expanded && !comment && (
         <p className="muted">
           Reply to <Link to={`/post/${post.replyTo}`}>a post</Link>
         </p>
@@ -248,7 +251,7 @@ export function OpenedPostCard({ post: original, onChanged, expanded = false, co
       <footer className="post-footer">
         <PostEconomyActions post={post} onChanged={onChanged}>
           <ReactionPicker ref={reaction} author={post.author} id={post.postId} reactions={post.reactions} disabled={deleted} onChanged={onChanged}/>
-          {experience ? <Button variant="ghost" className="engagement-icon" title="Comments" aria-label={`Comments (${post.replyCount})`} onClick={() => experience.openConversation(post, onChanged)}><Icon name="message" size={18}/>{post.replyCount || ""}</Button> : expanded
+          {comment ? <><Button variant="ghost" className="engagement-icon" title="Reply to comment" aria-label="Reply to comment" disabled={!can.ok || deleted} onClick={comment.onReply}><Icon name="message" size={18}/></Button>{post.replyCount > 0 && <Button variant="ghost" className="comment-replies-count" onClick={comment.onReplies}>{post.replyCount} {post.replyCount === 1 ? "reply" : "replies"}</Button>}</> : experience ? <Button variant="ghost" className="engagement-icon" title="Comments" aria-label={`Comments (${post.replyCount})`} onClick={() => experience.openConversation(post, onChanged)}><Icon name="message" size={18}/>{post.replyCount || ""}</Button> : expanded
             ? <a className="btn btn-ghost engagement-icon" title="Comments" aria-label={`Comments (${post.replyCount})`} href="#post-comments"><Icon name="message" size={18}/>{post.replyCount || ""}</a>
             : <Link className="btn btn-ghost engagement-icon" title="Comments" aria-label={`Comments (${post.replyCount})`} to={`/post/${post.postId}#post-comments`}><Icon name="message" size={18}/>{post.replyCount || ""}</Link>}
           <ShareMenu ref={share} post={post} canQuote={canQuote}/>

@@ -1,0 +1,89 @@
+/* The comment list owns scrolling. The compact reply and its actions stay docked. */
+dialog.conversation-sheet {
+  bottom: calc(var(--comments-bottom, 0px) + 8px);
+  height: min(calc(var(--comments-height, 100dvh) * .64), 720px);
+  max-height: calc(var(--comments-height, 100dvh) - 16px);
+}
+dialog.conversation-sheet.is-expanded { height: calc(var(--comments-height, 100dvh) * .88); }
+dialog.conversation-sheet.has-keyboard { height: calc(var(--comments-height, 100dvh) - 16px); transition: none; }
+.conversation-sheet > .conversation-original { min-height: 0; max-height: 100px; overflow: hidden; }
+.conversation-sheet.is-writing > .conversation-original { max-height: 48px; margin-bottom: 6px; padding-block: 6px; }
+.conversation-sheet.is-writing .conversation-original .conversation-snippet { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.conversation-sheet.has-keyboard > .conversation-original { display: none; }
+.conversation-sheet > .conversation-reply-dock {
+  flex: 0 0 auto; min-height: 0; max-height: none; overflow: visible;
+  padding: 8px 14px max(8px, env(safe-area-inset-bottom));
+}
+.conversation-editor-slot[hidden], .comment-thread-children[hidden] { display: none !important; }
+.conversation-reply-dock .composer-docked-reply {
+  display: flex; flex-direction: column; min-height: 0; max-height: min(430px, calc(var(--comments-height, 100dvh) * .58));
+  margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+}
+.composer-docked-reply .composer-reply-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 2px; }
+.composer-docked-reply .composer-identity { padding: 0; margin: 0 0 6px; gap: 7px; }
+.composer-docked-reply .composer-identity > .avatar { width: 30px; height: 30px; flex: 0 0 30px; font-size: .75rem; }
+.composer-docked-reply .composer-identity-controls { flex-direction: row !important; align-items: center; gap: 6px !important; }
+.composer-docked-reply .composer-author-row { flex: 1; min-width: 0; gap: 6px; }
+.composer-docked-reply .composer-author-row strong { font-size: .8125rem; }
+.composer-docked-reply .composer-author-row .field { flex: 1; }
+.composer-docked-reply .composer-identity select { width: 100%; max-width: 170px; min-height: 30px; height: 30px; padding: 2px 22px 2px 7px; font-size: .75rem; }
+.composer-docked-reply .composer-modes { flex: none; display: flex; flex-wrap: nowrap; }
+.composer.composer-docked-reply .composer-modes .btn { min-height: 32px; height: 32px; padding: 3px 6px; font-size: .75rem; }
+.composer-docked-reply .composer-record-menu > summary::before { display: none !important; }
+.composer-docked-reply .composer-format-toggle { width: 32px; }
+.composer-docked-reply .composer-record-options { left: auto; right: 0; }
+.composer-docked-reply .composer-record-menu > summary::marker { content: ""; }
+.composer-docked-reply .composer-content { padding: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.composer-docked-reply .composer-content > .field { margin: 0; }
+.composer-docked-reply .composer-content > .field > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.conversation-reply-dock .composer-docked-reply .rich-post-content { min-height: 58px; max-height: min(120px, calc(var(--comments-height, 100dvh) * .22)); overflow-y: auto; padding: 8px 10px; font-size: 16px; white-space: pre-wrap; }
+.composer-docked-reply .rich-post-content p { margin-block: 0 4px; }
+.composer-docked-reply .composer-privacy { margin: 4px 0 0; font-size: .6875rem; }
+.composer-docked-reply .composer-privacy > summary { min-height: 22px; }
+.composer-docked-reply .composer-privacy > p { margin-block: 4px; }
+.composer-docked-reply > .composer-tools { flex: none; margin: 6px 0 0; gap: 6px; }
+.composer-docked-reply > .composer-tools .btn { min-height: 36px; padding: 5px 10px; font-size: .8125rem; }
+.composer-docked-reply > .composer-tools .composer-submit { min-width: 66px; }
+.composer-docked-reply .composer-media-summary { margin-block: 6px; }
+.composer-docked-reply .composer-media-thumb { width: 40px; height: 40px; flex-basis: 40px; }
+.conversation-replying-to { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 0 2px 6px; border: 0; background: none; color: var(--muted); text-align: left; font: inherit; font-size: .6875rem; cursor: pointer; }
+.conversation-replying-to > span:first-child { flex: none; }
+.conversation-replying-to .avatar { width: 20px; height: 20px; flex: 0 0 20px; }
+.conversation-replying-to .comment-summary-text { flex-direction: row; align-items: baseline; gap: 5px; }
+.conversation-replying-to .comment-summary-text > strong { max-width: 100px; }
+.conversation-replying-to .comment-summary-text > span { flex: 1; }
+
+.comment-thread { min-width: 0; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.comment-thread .comment-anchor { outline: none; scroll-margin-top: 8px; }
+.comment-thread .comment-anchor:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.comment-thread .post { margin: 0; }
+.comment-thread .post-header > .avatar { width: 34px; height: 34px; flex: 0 0 34px; }
+.comment-thread .post-heading .post-author { font-size: .875rem; }
+.comment-thread .post-meta { font-size: .6875rem; }
+.comment-thread .comment-thread-children { margin-left: 16px; padding-left: 10px; border-left: 1px solid var(--border); }
+.comment-thread-preview { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 44px; margin: 0 0 4px; padding: 6px 10px; text-align: left; color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; font: inherit; font-size: .75rem; cursor: pointer; }
+.comment-thread-preview > .avatar { width: 26px; height: 26px; flex: 0 0 26px; }
+.comment-summary-text { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; gap: 2px; }
+.comment-summary-text > * { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.comment-summary-text > strong { color: var(--text); }
+.comment-thread-toggle { flex: none; margin-left: auto; color: var(--accent); font-weight: 600; }
+.comment-thread-preview[aria-expanded=true] > .icon:last-child { transform: rotate(180deg); }
+.comment-reply-reference { display: flex; align-items: center; gap: 5px; width: 100%; min-width: 0; min-height: 32px; margin: 0 0 7px; padding: 4px 6px; border: 0; border-radius: 7px; background: var(--surface-2); color: var(--muted); font: inherit; font-size: .6875rem; text-align: left; cursor: pointer; }
+.comment-reply-reference > span:nth-child(2) { flex: none; }
+.comment-reply-reference .avatar { width: 18px; height: 18px; flex: 0 0 18px; }
+.comment-reply-reference .comment-summary-text { flex-direction: row; gap: 5px; align-items: baseline; }
+.comment-reply-reference .comment-summary-text > strong { max-width: 100px; }
+.comment-reply-reference .comment-summary-text > span { flex: 1; }
+.post-footer .comment-replies-count { min-height: 32px; margin-left: -6px; padding: 3px; color: var(--muted); font-size: .6875rem; }
+.comment-thread :is(.comment-thread-preview,.comment-reply-reference):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 380px) {
+  .composer-docked-reply .composer-author-row > strong { display: none; }
+  .comment-thread-toggle { font-size: .6875rem; }
+}
+@media (max-height: 500px) {
+  .conversation-sheet.is-writing .conversation-top .conversation-heading { padding-bottom: 5px; }
+  .conversation-sheet.is-writing .conversation-grab { height: 16px; min-height: 16px; }
+  .conversation-sheet.is-writing > .conversation-original { display: none; }
+  .conversation-sheet > .conversation-reply-dock { padding-block: 5px; }
+  .conversation-reply-dock .composer-docked-reply .rich-post-content { min-height: 42px; }
+}

@@ -18,8 +18,8 @@ it("moves an older public comment into the current private thread audience while
   const parent = { postId: "parent", contentHash: "current-private-version", author: "parent-author", audience: AUDIENCE.CUSTOM } as PostView;
   const original: ComposerFormProps = { edit: { postId: "comment", previousVersion: "original-public-version", versionNumber: 2, text: "Updated reply", audience: AUDIENCE.EVERYONE }, defaultAudience: AUDIENCE.EVERYONE };
   try {
-    await act(async () => root.render(<PrivateReply post={parent} editor={original} onSubmitted={() => {}} onCancel={() => {}}/>));
-    expect(fixture.editor).toMatchObject({ defaultAudience: AUDIENCE.CUSTOM, audienceLocked: true, replyTo: "parent",
+    await act(async () => root.render(<PrivateReply post={parent} editor={original} docked onSubmitted={() => {}} onCancel={() => {}}/>));
+    expect(fixture.editor).toMatchObject({ defaultAudience: AUDIENCE.CUSTOM, audienceLocked: true, replyTo: "parent", dockedReply: true,
       edit: { ...original.edit, audience: AUDIENCE.CUSTOM }, replyGuard: { parentHash: parent.contentHash } });
     expect(fixture.editor!.selectedAccounts).toEqual(["parent-author", "comment-author", "another-reader"]);
     expect(original.edit!.audience).toBe(AUDIENCE.EVERYONE);

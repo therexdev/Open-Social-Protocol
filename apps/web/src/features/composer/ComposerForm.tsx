@@ -16,7 +16,7 @@ import { GroupPicker } from "./GroupPicker";
 import { AccountPicker } from "../library/AccountPicker";
 import { stagePhoto, prepareArchivedPhoto } from "./archivePhoto";
 /** Text, audience and attachments, saved to the publishing queue with one action. */
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AUDIENCE, LIMITS, POST_TEXT_MAX_CHARACTERS, voiceStorageUnits, validatePoll, PHOTO_MAX_BYTES, HOSTED_MEDIA_DEFAULT_MAX_BYTES, HOSTED_FILE_MAX_BYTES, MUSIC_MAX_BYTES, VOICE_MAX_BYTES, photoCost, requirePhotoLibrary } from "@osp/sdk";
 import { usesExternalMedia } from "../../api/mediaStorage";
 import { Button, Field, Notice } from "../../components/ui";
@@ -54,11 +54,12 @@ export interface ComposerFormProps {
   galleryOnly?: boolean;
   audienceLocked?: boolean;
   compact?: boolean;
+  dockedReply?: boolean;
   onSubmitted?: (draft: DraftRecord) => void;
   onCancel?: () => void;
 }
 
-export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, replyGuard, edit, initialMode = "post", initialFiles, initialText = "", defaultAudience = AUDIENCE.EVERYONE, selectedAccounts = [], collectionId: fixedCollectionId, galleryOnly = false, audienceLocked = false, compact = false, onSubmitted, onCancel }: ComposerFormProps) {
+export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, replyGuard, edit, initialMode = "post", initialFiles, initialText = "", defaultAudience = AUDIENCE.EVERYONE, selectedAccounts = [], collectionId: fixedCollectionId, galleryOnly = false, audienceLocked = false, compact = false, dockedReply = false, onSubmitted, onCancel }: ComposerFormProps) {
   const account = useVault((s) => s.account) ?? "";
   const session = useVault(s => s.session), vault = useVaultStore();
   const { resolved, protocol, indexer } = useServices();
@@ -278,15 +279,23 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
   const friendsExplanation =
     "Only your friends can read this. It is encrypted on your device with a key shared with your friends; people you add as friends later also receive that key, so they can read all your earlier friends-only posts. Removing or blocking a friend switches to a new key for your later posts but cannot take back copies they already have.";
   const everyoneExplanation = "Anyone on the network, including people without an account, can read this. It is stored in the clear.";
+  const Body = dockedReply ? "div" : Fragment;
+  const actions = <div className="composer-tools">
+    <Button disabled={attaching || capturing || busy || needsGroup || !can.ok || media.length >= maxAttachments || !!edit?.mediaItems?.length || !!draft?.edit?.mediaItems?.length} onClick={() => fileInput.current?.click()}><Icon name="upload" size={18}/>Upload</Button>
+    {!galleryOnly && !collectionId && !edit && !draft?.edit && !replyTo && <Button variant={pollEnabled ? "primary" : "default"} disabled={encrypted || busy || attaching || capturing || !!draft?.publication} aria-pressed={pollEnabled} onClick={() => setPollEnabled(v => !v)}><Icon name="poll" size={18}/>Poll</Button>}
+    <Button className="composer-submit" type="submit" variant="primary" busy={busy} disabled={link.loading || attaching || capturing || needsGroup || !ready || !can.ok || tooLong || ((galleryOnly || text.trim().length === 0) && !media.length && !quote)}>{busy ? "Saving…" : editingPost ? "Save changes" : "Post"}</Button>
+    {onCancel && <Button variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>}
+  </div>;
 
   return (
     <form
-      className={`composer ${compact ? "composer-compact" : ""}`.trim()}
+      className={`composer ${compact ? "composer-compact" : ""}${dockedReply ? " composer-docked-reply" : ""}`.trim()}
       onSubmit={(e) => {
         e.preventDefault();
         void prepare();
       }}
     >
+      <Body {...(dockedReply ? { className: "composer-reply-body" } : {})}>
       {onClose && <Button variant="ghost" className="composer-close" aria-label="Close composer" disabled={busy} onClick={onClose}><Icon name="close"/></Button>}
       <div className="composer-identity"><Avatar account={account}/><div className="composer-identity-controls"><div className="composer-author-row"><strong>You</strong><Field label="Who can read it">{id => <select id={id} value={groupAudience || collectionId ? "group" : audience} disabled={audienceLocked || !!fixedCollectionId || !!draft?.collectionId || !!draft?.publication?.operations || draft?.state === "unknown" || draft?.state === "submitting" || pollEnabled || editingPost && !visibilityEditable || attaching || capturing || busy || !editingPost && media.length > 0} onChange={event => {
         const group = event.target.value === "group";
@@ -318,22 +327,17 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
         <MediaCapture key={`${account}:${session ? "open" : "locked"}:${recordingKind}`} kind={recordingKind} hosted={hosted} recordingOnly onChange={value => { if (value) void addUploads([value.file], value); }} onBusyChange={setCapturing} disabled={!can.ok || needsGroup || attaching || busy}/>
       </div>}
       <div className="composer-content">
-      <Field label={pollEnabled ? "Your poll question" : edit ? "Edit your post" : replyTo ? "Your reply" : <span className="visually-hidden">Write a post</span>} hint={hosted || pollEnabled ? tooLong ? `${(-remaining).toLocaleString()} characters over the limit` : `${remaining.toLocaleString()} characters left` : tooLong ? `${-remaining} bytes over the limit` : `${remaining} bytes left`}>
+      <Field label={dockedReply ? <span className="visually-hidden">Your reply</span> : pollEnabled ? "Your poll question" : edit ? "Edit your post" : replyTo ? "Your reply" : <span className="visually-hidden">Write a post</span>} hint={dockedReply && !tooLong ? undefined : hosted || pollEnabled ? tooLong ? `${(-remaining).toLocaleString()} characters over the limit` : `${remaining.toLocaleString()} characters left` : tooLong ? `${-remaining} bytes over the limit` : `${remaining} bytes left`}>
         {id => <RichPostEditor id={id} account={account} value={text} onValueChange={setText}
           maxLength={pollEnabled ? 500 : hosted ? POST_TEXT_MAX_CHARACTERS : LIMITS.maxEnvelopeBytes} invalid={tooLong}
           label={pollEnabled ? "Your poll question" : edit ? "Edit your post" : replyTo ? "Your reply" : "Write a post"}
           placeholder={pollEnabled ? "Ask a question…" : replyTo ? "Write a reply…" : "Write a post…"}
-          media={media.map((m,i) => ({ id: m.id ?? String(i), label: `Media ${i + 1}`, mime: m.mime, preview: previews.current.get(m.url) }))} formattingVisible={formattingVisible} formattingId={formattingId} required={!galleryOnly && !media.length && !quote}/>}
+          media={media.map((m,i) => ({ id: m.id ?? String(i), label: `Media ${i + 1}`, mime: m.mime, preview: previews.current.get(m.url) }))} compact={dockedReply} formattingVisible={formattingVisible} formattingId={formattingId} required={!galleryOnly && !media.length && !quote}/>}
       </Field>
       </div>
       <details className="composer-privacy"><summary><Icon name={encrypted ? "lock" : "globe"} size={16}/>{encrypted ? collectionId || groupAudience ? "Only space members can read this post." : audience === AUDIENCE.CUSTOM ? "Only selected people can read this post." : "Only your friends can read this post." : "Anyone can read this post."}</summary><p>{audience === AUDIENCE.CUSTOM ? "Encrypted for selected accounts. Removing access creates a new version; earlier copies and keys cannot be taken back." : encrypted ? friendsExplanation : everyoneExplanation}</p></details>
       <MediaSummary media={media} previews={previews.current} disabled={busy} onEdit={() => setEditingMedia(true)}/>
-      <div className="composer-tools">
-        <Button disabled={attaching || capturing || busy || needsGroup || !can.ok || media.length >= maxAttachments || !!edit?.mediaItems?.length || !!draft?.edit?.mediaItems?.length} onClick={() => fileInput.current?.click()}><Icon name="upload" size={18}/>Upload</Button>
-        {!galleryOnly && !collectionId && !edit && !draft?.edit && !replyTo && <Button variant={pollEnabled ? "primary" : "default"} disabled={encrypted || busy || attaching || capturing || !!draft?.publication} aria-pressed={pollEnabled} onClick={() => setPollEnabled(v => !v)}><Icon name="poll" size={18}/>Poll</Button>}
-        <Button className="composer-submit" type="submit" variant="primary" busy={busy} disabled={link.loading || attaching || capturing || needsGroup || !ready || !can.ok || tooLong || ((galleryOnly || text.trim().length === 0) && !media.length && !quote)}>{busy ? "Saving…" : editingPost ? "Save changes" : "Post"}</Button>
-        {onCancel && <Button variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>}
-      </div>
+      {!dockedReply && actions}
       {quote && <div className="composer-quote"><QuotePreview quote={quote}/>{!edit && !draft?.edit && <Button variant="ghost" onClick={() => setQuote(undefined)}><Icon name="close" size={16}/>Remove shared post</Button>}</div>}
       {link.loading&&<div className="link-preview-loading" role="status">Loading link preview…<Button variant="ghost" aria-label="Remove link preview" onClick={link.dismiss}><Icon name="close" size={16}/></Button></div>}
       {link.preview&&<LinkPreview value={link.preview} onClose={link.dismiss}/>}
@@ -372,7 +376,8 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
       {!tokenFree && <p className="hint">Publishing uses 1 usage unit.{videoUploads > 0 && ` Video upload fee: ${videoUploads * 100} ${currency}.`}{voiceUnits > 0 && ` Voice storage: ${voiceUnits} usage units.`}{photoUnits > 0 && ` Photo storage: ${photoUnits} usage units.`}</p>}
       {error && <Notice kind="error">{error}</Notice>}
       {!can.ok && <Notice kind="warning">{can.reason}</Notice>}
-
+      </Body>
+      {dockedReply && actions}
     </form>
   );
 }
