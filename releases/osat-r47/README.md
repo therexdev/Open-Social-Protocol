@@ -22,6 +22,8 @@ The initial 3,000 KOIN allowance covers all sales combined. One 12-month Diamond
 
 ## Recovery and source
 
+For the interrupted r47 rollout with a confirmed funding receipt and the OSAT Members service already staged, use the updated command with the resume argument on osp-harbinger. This requires the funding intent, its final receipt and the Members override. It checks the old quotes before requesting the two keys. Only the Members service user reads the local journal. The launcher reads the same irreversible block through both Koinos nodes and requires matching block IDs and timestamps at or beyond the last recorded expiry. It keeps past orders and the original transaction journal intact.
+
 If SSH disconnects, use the same release command again. The journal in /var/lib/osp-osat-v3 contains public transaction details. A pending ID is checked for finality without rebroadcasting. If the ID remains unknown or a transaction reverted, preserve the journal and review the exact ID. Do not delete the journal, rerun an older deployment tool or restore an old live balance database. Service backups are under /var/backups/osp and /var/backups/kai-osat-membership-v2. Restoring the website does not reverse an on-chain change.
 
 The server bundle includes the contract binaries and ABIs, OSP and sponsor source patches, the bundled mainnet reader and transaction code. The scheduler bundle contains the updated observer and scheduler installer. Keep server packages off the website. The generic protocol checkout can operate without KAI on other deployments. This release configures KAI for this existing token.
